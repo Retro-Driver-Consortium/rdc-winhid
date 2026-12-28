@@ -1,0 +1,31 @@
+group=nt-legacy blobs platform/src/common/winusbnt/aml.h=38f638e910248356f713d1406bea260b0aa851e0 platform/src/host/nt/usbos.h=f89a5759191301aaaea694b9d64a1f32f24b6923 platform/src/host/nt/winusbnt.h=7f5f3a35454c047cbd52326c5f5de68a9a6febe8 platform/src/host/nt/winusbver.h=01421c3eed56aee724ab7b17f5e0ddb6b112b271 platform/src/i2c/i2chidnt/i2cbus.h=d36e2a9ac25ad34340dbfb0d9861322401c27b0a src/core/engine/nt/ptp.c=062e674f7eeee6bc66192255f312b4fdf148114d src/core/engine/nt/ptp.h=c51415ba83b859eecb36f8462211e77f45776ed6 src/core/hid/nt/hidin.c=604f910c18b3706ae60f7ad8d2c55a19b7badd8d src/core/hid/nt/hidparse.c=ec358cc7f79b1f1beca9428450e851ef9c07350f src/core/hid/test/trace/fixture.h=94e2b0ddc65a3769ad90bc92b675b915ed0f6489 src/core/hid/test/trace/nt.c=8e69f37ecdb21e7e054150d9a10717c72f2aa4c4 src/core/hid/test/trace/scenarios.py=ad9f64d476d4171635f513435cf3346eb491fff3 src/core/hid/test/trace/trace.py=d93ffb1f84071f6c64e5c754b66db92628a10c04 src/core/hid/test/trace/walk.inc=162fad31f0284beadb94e6540c7373c7ed17bbeb src/core/i2chid/nt/i2chid.h=0a34182446dfa9c59db6fd1ffea50956c149792d src/core/touch/core/twcfg.c=7dac1d6c56121bafe4dc8c8581608f37dccde0ed src/core/touch/core/twcore.h=c13145b0e304c310b5932954bf7b9f07e9d972d9 src/core/touch/core/twgest.c=9098a916594e26283e538365e5d7fc224bc21918 src/core/touch/core/twhid.c=3cacca02bbf5516e45284d0bbcc9b4cd632ea802 src/core/touch/core/twproto.h=bb8e8dd12069922f5c612faeb2d181e9c3215461 src/core/touch/host/touchhost.c=22f22126115b637166d8491b59953465f3314d5a src/core/touch/host/touchhost.h=2c6e4c7dbc9aa95863e6b09608b285c48ee605eb src/include/rdchset.h=67c1c77042017753a28d716f878b20c2e791e891 src/include/touch.h=020274d49d3a505756418f72339385102cfe6087 src/nt/rdchsetrd.h=a33bf2328e568c895f8546ce5bf18745ba96e558 src/nt/usbinput.h=b72ed7873267c1bb135ed53a9b3d372f1a583c77 src/platform.commit=d8aca142f4007c2d3407b86fe27f51780f83444c
+descriptor 24 sha256=44ffb5da3b2b1d1bab86005f5ba6ba407f9b162c2d13579ffbeccc4f69e97786
+callback tag=8 type=0 bytes=1 data=00000000 depth=1 item app=00010006 collection=00010006 logical=0 page=7 id=0 bit=0 size=16 count=8 log=0,231 range=00070000..000700e7
+walk rc=0 ids=0 slots=1
+report-size id=0 input=128 output=0 feature=0
+keyboard rc=0 found=1 ids=0 id=0 bits=128
+array valid=1 size=16 count=8 min=0 off=0 logmin=0
+bitmap valid=0 min=0 count=0 off=0
+modifier-offsets 0 0 0 0 0 0 0 0
+led-layout valid=0 id=0 bits=0 offsets=0,0,0
+led-mask 0 payload 0
+led-mask 1 payload 0
+led-mask 2 payload 0
+led-mask 3 payload 0
+led-mask 4 payload 0
+led-mask 5 payload 0
+led-mask 6 payload 0
+led-mask 7 payload 0
+led-short-buffer 0
+wake-worker
+add 1
+report 16 e4 00 04 00 05 00 06 00 07 00 08 00 09 00 0a 00
+to-boot rc=1 boot 8 10 00 04 05 06 07 08 09
+keys clock=1000 context=0 count=7 1d/02 1e/00 30/00 2e/00 20/00 12/00 21/00
+report 6 01 00 e0 00 00 00
+to-boot rc=1 boot 8 00 00 01 01 01 01 01 01
+keys clock=1000 context=0 count=1 1d/03
+report 4 00 00 00 00
+to-boot rc=1 boot 8 00 00 00 00 00 00 00 00
+keys clock=1000 context=0 count=6 1e/01 30/01 2e/01 20/01 12/01 21/01
+remove

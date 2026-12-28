@@ -1,0 +1,469 @@
+group=nt-legacy blobs src/core/engine/nt/ptp.c=61c80984ab62fe9c22356408b12bab747b509e94 src/core/engine/nt/ptp.h=bcd36685e3045cba2b88a790ad22ab72f86fde80 src/core/ps2/nt/ps2pad.c=06250e812177921d0a86386c1d94a49ca9c364a6 src/core/ps2/nt/ps2pad.h=976e1668d889e9fa1fdcdf84d0cf416630e36e42 src/core/ps2/nt/test/tps2pad.c=41734034be3b774b55e3caea306b9624d6a272b9 src/core/ps2/test/trace/trace.h=cd21e8e221b818290b06ca94bdcb38a5284ac125 src/core/touch/test/host/parity-stubs/winusbnt.h=1f12e36e9d5e4fd97100ee91b55b68fe4018cce9 src/include/rdchset.h=67c1c77042017753a28d716f878b20c2e791e891 src/nt/rdchsetrd.h=a33bf2328e568c895f8546ce5bf18745ba96e558 src/nt/usbinput.h=b72ed7873267c1bb135ed53a9b3d372f1a583c77
+feed B4 ms=10720
+packet-state buffered=1 frames=0 resyncs=0
+feed 34 ms=10720
+packet-state buffered=2 frames=0 resyncs=0
+feed 56 ms=10720
+packet-state buffered=3 frames=0 resyncs=0
+feed 32 ms=10720
+packet-state buffered=4 frames=0 resyncs=0
+feed 78 ms=10720
+packet-state buffered=5 frames=0 resyncs=0
+feed 9A ms=10720
+contacts ms=10720 n=2 buttons=4 0:1232,632 1:1504,360
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=4
+packet-state buffered=0 frames=1 resyncs=0
+tick ms=10732
+engine-tick ms=10732
+packet-state buffered=0 frames=1 resyncs=0
+ok   elantech: v2 two-contact packet yields both absolute positions
+feed C4 ms=10732
+packet-state buffered=1 frames=1 resyncs=0
+feed 03 ms=10732
+packet-state buffered=2 frames=1 resyncs=0
+feed 34 ms=10732
+packet-state buffered=3 frames=1 resyncs=0
+feed 82 ms=10732
+packet-state buffered=4 frames=1 resyncs=0
+feed 02 ms=10732
+packet-state buffered=5 frames=1 resyncs=0
+feed 56 ms=10732
+contacts ms=10732 n=4 buttons=4 0:820,1402 1:820,1402 2:820,1402 3:820,1402
+packet-state buffered=0 frames=2 resyncs=0
+tick ms=10744
+engine-tick ms=10744
+packet-state buffered=0 frames=2 resyncs=0
+ok   elantech: v2 fourth-finger bit extends the contact count
+feed 84 ms=10744
+packet-state buffered=1 frames=0 resyncs=0
+feed 03 ms=10744
+packet-state buffered=2 frames=0 resyncs=0
+feed 34 ms=10744
+packet-state buffered=3 frames=0 resyncs=0
+feed 02 ms=10744
+packet-state buffered=4 frames=0 resyncs=0
+feed 02 ms=10744
+packet-state buffered=5 frames=0 resyncs=0
+feed 56 ms=10744
+packet-state buffered=0 frames=0 resyncs=0
+tick ms=10756
+engine-tick ms=10756
+packet-state buffered=0 frames=0 resyncs=0
+ok   elantech: v3 two-contact head waits for its tail
+feed 8C ms=10756
+packet-state buffered=1 frames=0 resyncs=0
+feed 06 ms=10756
+packet-state buffered=2 frames=0 resyncs=0
+feed 78 ms=10756
+packet-state buffered=3 frames=0 resyncs=0
+feed 0C ms=10756
+packet-state buffered=4 frames=0 resyncs=0
+feed 04 ms=10756
+packet-state buffered=5 frames=0 resyncs=0
+feed 9A ms=10756
+contacts ms=10756 n=2 buttons=4 0:820,1402 1:1656,822
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=4
+packet-state buffered=0 frames=1 resyncs=0
+tick ms=10768
+engine-tick ms=10768
+packet-state buffered=0 frames=1 resyncs=0
+ok   elantech: v3 head and tail supply the two positions in one frame
+probe ms=10768 sink=1
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E9 ms=10768
+queued FA time=10768
+queued 00 time=10768
+queued 00 time=10768
+queued 64 time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+read 50 ms=10768
+read-result 00 time=10768
+read 50 ms=10768
+read-result 00 time=10768
+read 50 ms=10768
+read-result 64 time=10768
+send F6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E9 ms=10768
+queued FA time=10768
+queued 3C time=10768
+queued 03 time=10768
+queued C8 time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+read 50 ms=10768
+read-result 3C time=10768
+read 50 ms=10768
+read-result 03 time=10768
+read 50 ms=10768
+read-result C8 time=10768
+send F6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send F5 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E9 ms=10768
+queued FA time=10768
+queued 3C time=10768
+queued 03 time=10768
+queued C8 time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+read 50 ms=10768
+read-result 3C time=10768
+read 50 ms=10768
+read-result 03 time=10768
+read 50 ms=10768
+read-result C8 time=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 01 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E9 ms=10768
+queued FA time=10768
+queued 46 time=10768
+queued 1F time=10768
+queued 01 time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+read 50 ms=10768
+read-result 46 time=10768
+read 50 ms=10768
+read-result 1F time=10768
+read 50 ms=10768
+read-result 01 time=10768
+send F8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 02 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E9 ms=10768
+queued FA time=10768
+queued 00 time=10768
+queued 10 time=10768
+queued 0A time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+read 50 ms=10768
+read-result 00 time=10768
+read 50 ms=10768
+read-result 10 time=10768
+read 50 ms=10768
+read-result 0A time=10768
+send F8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 03 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E9 ms=10768
+queued FA time=10768
+queued 00 time=10768
+queued 00 time=10768
+queued 00 time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+read 50 ms=10768
+read-result 00 time=10768
+read 50 ms=10768
+read-result 00 time=10768
+read 50 ms=10768
+read-result 00 time=10768
+send F8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E9 ms=10768
+queued FA time=10768
+queued 7B time=10768
+queued B8 time=10768
+queued D0 time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+read 50 ms=10768
+read-result 7B time=10768
+read 50 ms=10768
+read-result B8 time=10768
+read 50 ms=10768
+read-result D0 time=10768
+send F8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send F8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 07 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send F8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 00 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send F8 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send 01 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+send E6 ms=10768
+queued FA time=10768
+read 30 ms=10768
+read-result FA time=10768
+send-result 1 ms=10768
+probe-result 2 version=4 bounds=0,3000,0,2000 ms=10768
+feed 00 ms=10768
+packet-state buffered=1 frames=0 resyncs=0
+feed 03 ms=10768
+packet-state buffered=2 frames=0 resyncs=0
+feed 00 ms=10768
+packet-state buffered=3 frames=0 resyncs=0
+feed 10 ms=10768
+packet-state buffered=4 frames=0 resyncs=0
+feed 00 ms=10768
+packet-state buffered=5 frames=0 resyncs=0
+feed 00 ms=10768
+contacts ms=10768 n=0 buttons=0
+packet-state buffered=0 frames=1 resyncs=0
+tick ms=10780
+engine-tick ms=10780
+packet-state buffered=0 frames=1 resyncs=0
+ok   elantech: v4 status alone supplies no valid positions
+feed 10 ms=10780
+packet-state buffered=1 frames=1 resyncs=0
+feed 43 ms=10780
+packet-state buffered=2 frames=1 resyncs=0
+feed E8 ms=10780
+packet-state buffered=3 frames=1 resyncs=0
+feed 31 ms=10780
+packet-state buffered=4 frames=1 resyncs=0
+feed 84 ms=10780
+packet-state buffered=5 frames=1 resyncs=0
+feed B0 ms=10780
+contacts ms=10780 n=1 buttons=0 0:1000,800
+packet-state buffered=0 frames=2 resyncs=0
+tick ms=10792
+engine-tick ms=10792
+packet-state buffered=0 frames=2 resyncs=0
+feed 10 ms=10792
+packet-state buffered=1 frames=2 resyncs=0
+feed 45 ms=10792
+packet-state buffered=2 frames=2 resyncs=0
+feed DC ms=10792
+packet-state buffered=3 frames=2 resyncs=0
+feed 51 ms=10792
+packet-state buffered=4 frames=2 resyncs=0
+feed 84 ms=10792
+packet-state buffered=5 frames=2 resyncs=0
+feed 4C ms=10792
+contacts ms=10792 n=2 buttons=0 0:1000,800 1:1500,900
+packet-state buffered=0 frames=3 resyncs=0
+tick ms=10804
+engine-tick ms=10804
+packet-state buffered=0 frames=3 resyncs=0
+ok   elantech: v4 heads map to the advertised contact IDs
+feed 30 ms=10804
+packet-state buffered=1 frames=3 resyncs=0
+feed FD ms=10804
+packet-state buffered=2 frames=3 resyncs=0
+feed FC ms=10804
+packet-state buffered=3 frames=3 resyncs=0
+feed 52 ms=10804
+packet-state buffered=4 frames=3 resyncs=0
+feed 02 ms=10804
+packet-state buffered=5 frames=3 resyncs=0
+feed 07 ms=10804
+contacts ms=10804 n=2 buttons=0 0:985,820 1:1510,865
+packet-state buffered=0 frames=4 resyncs=0
+tick ms=10816
+engine-tick ms=10816
+packet-state buffered=0 frames=4 resyncs=0
+ok   elantech: v4 weighted signed deltas move the primary and secondary contacts
+feed 00 ms=10816
+packet-state buffered=1 frames=4 resyncs=0
+feed 02 ms=10816
+packet-state buffered=2 frames=4 resyncs=0
+feed 00 ms=10816
+packet-state buffered=3 frames=4 resyncs=0
+feed 10 ms=10816
+packet-state buffered=4 frames=4 resyncs=0
+feed 00 ms=10816
+packet-state buffered=5 frames=4 resyncs=0
+feed 00 ms=10816
+contacts ms=10816 n=1 buttons=0 1:1510,865
+packet-state buffered=0 frames=5 resyncs=0
+tick ms=10828
+engine-tick ms=10828
+packet-state buffered=0 frames=5 resyncs=0
+ok   elantech: v4 status releases only the contact whose bit cleared

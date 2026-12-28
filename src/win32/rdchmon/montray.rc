@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "buildid.h"
+#include "rdchver.h"
+
+/* The report reads each program's version and build from here. */
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION RDCH_PRODUCT_VERSION_PARTS
+FILEOS 0x00000004L
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "Build", RDCH_BUILD
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
+
+201 ICON "status-touching.ico"
+202 ICON "status-pen.ico"
+203 ICON "status-ready.ico"
+204 ICON "status-disabled.ico"
+205 ICON "status-fault.ico"
+206 ICON "status-idle.ico"
+/* Ready with the last-used type (record 0013, section 14.5). */
+207 ICON "status-pad.ico"
+208 ICON "status-stick.ico"
+209 ICON "status-screen.ico"
+210 ICON "status-stylus.ico"
+/* In use: the same four, filled green (make-inuse-icons.py). */
+211 ICON "status-pad-inuse.ico"
+212 ICON "status-stick-inuse.ico"
+213 ICON "status-screen-inuse.ico"
+214 ICON "status-stylus-inuse.ico"

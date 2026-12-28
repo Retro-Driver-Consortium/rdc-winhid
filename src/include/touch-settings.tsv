@@ -1,0 +1,55 @@
+# Append the Touch* rows to the one settings table in record 0001 section 12.1.
+# TouchHoldTime supplies the existing row of that name.
+# The settings check in scripts/ will read this file, including SerialTouch.
+# List-valued TouchCal* data, when added, is a hexadecimal string (type string).
+name	touchwin_name	type	default	min	max	meaning
+TouchHoldTime	HoldTime	u32	900	0 or 200	5000	Press and hold threshold in ms. Zero disables hold. Nonzero range is 200..5000.
+TouchTwoFingerTapTime	TwoFingerTapTime	u32	350	50	2000	Longest two-finger tap in ms.
+TouchDoubleTapTime	DoubleTapTime	u32	500	100	2000	Maximum interval to the second tap in ms.
+TouchTapSlop	TapSlop	u32	1000	50	20000	Movement threshold for a tap or hold in units of 1/65536 of the screen.
+TouchDoubleTapSlop	DoubleTapSlop	u32	2500	0	20000	Maximum separation of the two taps in screen units.
+TouchScrollStep	ScrollStep	u32	2600	200	30000	Finger travel per wheel notch in screen units.
+TouchZoomStep	ZoomStep	u32	15	2	200	Change in finger separation per zoom notch, in percent.
+TouchRotation	Rotation	u32	0	0	270	Clockwise screen rotation in degrees. Allowed values are 0, 90, 180 and 270.
+TouchSwapXY	SwapXY	u32	0	0	1	Swap the X and Y axes.
+TouchInvertX	InvertX	u32	0	0	1	Invert the X axis.
+TouchInvertY	InvertY	u32	0	0	1	Invert the Y axis.
+TouchXMin	XMin	u32	0	0	65535	Raw X coordinate mapped to the left edge.
+TouchXMax	XMax	u32	65535	0	65535	Raw X coordinate mapped to the right edge.
+TouchYMin	YMin	u32	0	0	65535	Raw Y coordinate mapped to the top edge.
+TouchYMax	YMax	u32	65535	0	65535	Raw Y coordinate mapped to the bottom edge.
+TouchHold	RightClickHold	u32	1	0	1	Press and hold produces a right click.
+TouchTwoFingerTap	TwoFingerTap	u32	1	0	1	Two-finger tap produces a right click.
+TouchTwoFingerScroll	TwoFingerScroll	u32	1	0	1	Two-finger motion scrolls.
+TouchPinchZoom	PinchZoom	u32	1	0	1	Pinch produces Ctrl plus wheel.
+TouchNaturalScroll	NaturalScroll	u32	1	0	1	Scroll content follows the fingers.
+TouchHorizontalScroll	HorizontalScroll	u32	1	0	1	Enable sideways scrolling.
+TouchDoubleTapSnap	DoubleTapSnap	u32	1	0	1	Place the second tap at the first tap's location.
+TouchPenHold	PenHold	u32	0	0	1	Enable press and hold for pen input.
+TouchMultiFinger	MultiFinger	u32	1	0	1	Enable three- and four-finger taps and swipes.
+TouchThreeFingerTap	ThreeFingerTap	u32	1	0	10	Action for a three-finger tap.
+TouchThreeFingerLeft	ThreeFingerLeft	u32	3	0	10	Action for a three-finger swipe left.
+TouchThreeFingerRight	ThreeFingerRight	u32	2	0	10	Action for a three-finger swipe right.
+TouchThreeFingerUp	ThreeFingerUp	u32	4	0	10	Action for a three-finger swipe up.
+TouchThreeFingerDown	ThreeFingerDown	u32	5	0	10	Action for a three-finger swipe down.
+TouchFourFingerTap	FourFingerTap	u32	0	0	10	Action for a four-finger tap.
+TouchFourFingerLeft	FourFingerLeft	u32	6	0	10	Action for a four-finger swipe left.
+TouchFourFingerRight	FourFingerRight	u32	7	0	10	Action for a four-finger swipe right.
+TouchFourFingerUp	FourFingerUp	u32	0	0	10	Action for a four-finger swipe up.
+TouchFourFingerDown	FourFingerDown	u32	0	0	10	Action for a four-finger swipe down.
+TouchFeedback	Feedback	u32	1	0	1	Reserved for visual feedback. It has no effect yet.
+TouchNative	Native	u32	0	0	2	0 automatic, 1 native, 2 translate. The USB INF supplies TouchNativeAuto (1 on Windows 7 client, 0 on fallback models).
+TouchZoomCtrlHold	ZoomCtrlHold	u32	0	0	10000	Time in ms to keep Ctrl down after zoom. On Windows 95, 98 and Me the default is 1500 for I2C and serial screens; a USB touch screen has 0.
+SerialTouch	Serial	string	off	-	-	Serial port and controller, for example COM2 [baud] [auto|elo|mtouch|penmount|egalax].
+SerialDevice	-	string		-	-	Optional absolute NT device path for the legacy NT serial reader.
+TouchEnable	-	u32	1	0	1	Enable touch-screen input. Values outside 0..1 use the default.
+# Record 0002 section 9. Ranges are inclusive unless the meaning lists allowed values.
+# HoldTime accepts 0 (host clears TWF_HOLD) or 200..5000 ms (core clamps the threshold).
+# USB registry DWORDs above 0x7FFFFFFF use the setting's default.
+# Native is a three-way host policy. The core exposes Native as a boolean with the same default of zero.
+# Serial and TouchEnable are host settings outside tw_config_names.
+# Actions: 0 none, 1 middle click, 2 Alt + Tab, 3 Alt + Shift + Tab, 4 Ctrl + Esc, 5 Windows + D,
+# 6 Alt + Left, 7 Alt + Right, 8 Alt + F4, 9 Windows + Tab, 10 right click.
+# not carried	TapTime	Pad tap timing belongs to the PTP engine and its Touchpad settings (section 5.1).
+# not carried	PadSpeed	Pad pointer speed belongs to the PTP engine and its Touchpad settings (section 5.1).
+# not carried	DebugPort	The host controls diagnostic output through DebugLevel (section 9).

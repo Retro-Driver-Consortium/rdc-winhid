@@ -1,0 +1,26 @@
+# Text files: ASCII, CRLF in the working tree
+* text=auto eol=crlf
+
+# Windows command scripts and INFs need CRLF
+*.cmd text eol=crlf
+*.inf text eol=crlf
+
+# QEMU patches apply to a tree with LF line endings: kept byte for byte
+*.patch -text
+
+# Generated ACPI tables are binary.
+tests/guests/i2ctouch/ssdt-i2chid.aml binary
+
+# Captured guest screen templates are binary.
+tests/guests/rdchid-readings/screen-templates/*.png binary
+
+# Original status icon resources are binary.
+src/win32/rdchmon/*.ico binary
+
+# Portable scripts run with LF line endings
+*.sh text eol=lf
+*.py text eol=lf
+
+# Published files are stored byte for byte, to hash as the inventories list them.
+# Last, so that no rule above changes them.
+releases/** -text

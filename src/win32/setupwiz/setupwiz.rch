@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The frame of the Setup wizard. A .rc builds its template as
+ *     IDD_SETUPWIZ DIALOG 0, 0, 314, 222 ... BEGIN
+ *         SETUPWIZ_HEAD  its Devices controls  SETUPWIZ_FOOT
+ *     END
+ * so that Tab goes from the Devices controls to the buttons. It must fit
+ * 640 by 480 beside the taskbar. The font is chosen when it is opened. */
+#define SETUPWIZ_STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU
+#define SETUPWIZ_HEAD \
+    LTEXT "", IDC_WIZ_HEADING, 6, 4, 302, 9 \
+    LTEXT "", IDC_WIZ_SUB, 6, 14, 302, 9
+#define SETUPWIZ_FOOT \
+    LTEXT "", IDC_WIZ_INTRO, 6, 30, 302, 80 \
+    EDITTEXT IDC_WIZ_BODY, 6, 26, 302, 170, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP \
+    CONTROL "Restart &now", IDC_WIZ_NOW, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 6, 176, 150, 10 \
+    CONTROL "Restart &later", IDC_WIZ_LATER, "BUTTON", BS_AUTORADIOBUTTON, 6, 188, 150, 10 \
+    LTEXT "", IDC_WIZ_BAR, 6, 60, 302, 11 \
+    PUSHBUTTON "< &Back", IDC_WIZ_BACK, 148, 204, 50, 14 \
+    DEFPUSHBUTTON "&Next >", IDOK, 200, 204, 50, 14 \
+    PUSHBUTTON "Cancel", IDCANCEL, 258, 204, 50, 14
+

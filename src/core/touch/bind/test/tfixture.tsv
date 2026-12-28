@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Lookup fixture for tbtest.c; generated into tbfix.inc by build.sh. Rows do not overlap.
+vid	pid	mi	bcd	class	transport	decoder	quirks	start	group	source
+1234	0001	whole	0000-00FF	*	hid	hid	-	-	none	A
+1234	0001	whole	0100-ffff	*	hid	hid	-	-	none	B
+1234	0001	01	*	03	hid	hid	-	-	none	C
+1234	0001	01	*	FF	vendor	panjit	-	-	pen-touch:tab1	D
+1234	0001	02	0000-7FFF	0A	vendor	nexio	-	nexio	none	E
+1234	0003	00	*	*	hid	hid	-	-	none	test-only F

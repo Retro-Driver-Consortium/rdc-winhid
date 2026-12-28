@@ -1,0 +1,793 @@
+USB device, bcdUSB 0200h, class 00h, subclass 00h, protocol 00h, EP0 max packet 64
+  VID 04F3h, PID 2D4Ah, bcdDevice 0100h, manufacturer index 1, product index 2, serial index 0, configurations 1
+0000  12 01 00 02 00 00 00 40 F3 04 4A 2D 00 01 01 02
+0010  00 01
+USB configuration 1, total length 34, interfaces 1, string index 0, attributes 80h, bMaxPower 50
+Interface 0, alternate 0, endpoints 1, class 03h, subclass 00h, protocol 00h, string index 0
+HID descriptor, bcdHID 0111h, country 0, descriptors 1
+  Descriptor type 22h, wDescriptorLength 945
+Endpoint 81h, Interrupt, wMaxPacketSize 64, bInterval 4
+0000  09 02 22 00 01 01 00 80 32 09 04 00 00 01 03 00
+0010  00 00 09 21 11 01 00 01 22 B1 03 07 05 81 03 40
+0020  00 04
+0000  05 0D 09 04 A1 01 85 01 09 22 A1 02 09 42 15 00
+0010  25 01 75 01 95 01 81 02 75 01 81 03 75 06 09 51
+0020  25 3F 81 02 26 FF 00 75 08 09 48 81 02 09 49 81
+0030  02 95 01 05 01 A4 26 50 0D 75 10 55 0F 65 11 09
+0040  30 35 00 46 35 01 95 02 81 02 26 50 07 46 AE 00
+0050  09 31 81 02 B4 C0 05 0D 09 22 A1 02 05 0D 09 42
+0060  15 00 25 01 75 01 95 01 81 02 75 01 81 03 75 06
+0070  09 51 25 3F 81 02 26 FF 00 75 08 09 48 81 02 09
+0080  49 81 02 95 01 05 01 A4 26 50 0D 75 10 55 0F 65
+0090  11 09 30 35 00 46 35 01 95 02 81 02 26 50 07 46
+00A0  AE 00 09 31 81 02 B4 C0 05 0D 09 22 A1 02 05 0D
+00B0  09 42 15 00 25 01 75 01 95 01 81 02 75 01 81 03
+00C0  75 06 09 51 25 3F 81 02 26 FF 00 75 08 09 48 81
+00D0  02 09 49 81 02 95 01 05 01 A4 26 50 0D 75 10 55
+00E0  0F 65 11 09 30 35 00 46 35 01 95 02 81 02 26 50
+00F0  07 46 AE 00 09 31 81 02 B4 C0 05 0D 09 22 A1 02
+0100  05 0D 09 42 15 00 25 01 75 01 95 01 81 02 75 01
+0110  81 03 75 06 09 51 25 3F 81 02 26 FF 00 75 08 09
+0120  48 81 02 09 49 81 02 95 01 05 01 A4 26 50 0D 75
+0130  10 55 0F 65 11 09 30 35 00 46 35 01 95 02 81 02
+0140  26 50 07 46 AE 00 09 31 81 02 B4 C0 05 0D 09 22
+0150  A1 02 05 0D 09 42 15 00 25 01 75 01 95 01 81 02
+0160  75 01 81 03 75 06 09 51 25 3F 81 02 26 FF 00 75
+0170  08 09 48 81 02 09 49 81 02 95 01 05 01 A4 26 50
+0180  0D 75 10 55 0F 65 11 09 30 35 00 46 35 01 95 02
+0190  81 02 26 50 07 46 AE 00 09 31 81 02 B4 C0 05 0D
+01A0  09 22 A1 02 05 0D 09 42 15 00 25 01 75 01 95 01
+01B0  81 02 75 01 81 03 75 06 09 51 25 3F 81 02 26 FF
+01C0  00 75 08 09 48 81 02 09 49 81 02 95 01 05 01 A4
+01D0  26 50 0D 75 10 55 0F 65 11 09 30 35 00 46 35 01
+01E0  95 02 81 02 26 50 07 46 AE 00 09 31 81 02 B4 C0
+01F0  05 0D 09 22 A1 02 05 0D 09 42 15 00 25 01 75 01
+0200  95 01 81 02 75 01 81 03 75 06 09 51 25 3F 81 02
+0210  26 FF 00 75 08 09 48 81 02 09 49 81 02 95 01 05
+0220  01 A4 26 50 0D 75 10 55 0F 65 11 09 30 35 00 46
+0230  35 01 95 02 81 02 26 50 07 46 AE 00 09 31 81 02
+0240  B4 C0 05 0D 09 22 A1 02 05 0D 09 42 15 00 25 01
+0250  75 01 95 01 81 02 75 01 81 03 75 06 09 51 25 3F
+0260  81 02 26 FF 00 75 08 09 48 81 02 09 49 81 02 95
+0270  01 05 01 A4 26 50 0D 75 10 55 0F 65 11 09 30 35
+0280  00 46 35 01 95 02 81 02 26 50 07 46 AE 00 09 31
+0290  81 02 B4 C0 05 0D 09 22 A1 02 05 0D 09 42 15 00
+02A0  25 01 75 01 95 01 81 02 75 01 81 03 75 06 09 51
+02B0  25 3F 81 02 26 FF 00 75 08 09 48 81 02 09 49 81
+02C0  02 95 01 05 01 A4 26 50 0D 75 10 55 0F 65 11 09
+02D0  30 35 00 46 35 01 95 02 81 02 26 50 07 46 AE 00
+02E0  09 31 81 02 B4 C0 05 0D 09 22 A1 02 05 0D 09 42
+02F0  15 00 25 01 75 01 95 01 81 02 75 01 81 03 75 06
+0300  09 51 25 3F 81 02 26 FF 00 75 08 09 48 81 02 09
+0310  49 81 02 95 01 05 01 A4 26 50 0D 75 10 55 0F 65
+0320  11 09 30 35 00 46 35 01 95 02 81 02 26 50 07 46
+0330  AE 00 09 31 81 02 B4 C0 05 0D 09 56 55 00 65 00
+0340  27 FF FF FF 7F 95 01 75 20 81 02 09 54 25 7F 95
+0350  01 75 08 81 02 85 0A 09 55 25 0A B1 02 85 44 06
+0360  00 FF 09 C5 15 00 26 FF 00 75 08 96 00 01 B1 02
+0370  C0 06 FF 01 09 01 A1 01 85 02 15 00 26 FF 00 75
+0380  08 95 40 09 00 81 02 C0 06 00 FF 09 01 A1 01 85
+0390  03 75 08 95 3F 09 01 91 02 C0 06 01 FF 09 01 A1
+03A0  01 85 04 15 00 26 FF 00 75 08 95 13 09 00 81 02
+03B0  C0
+Items
+0000  05 0D           Usage Page 0Dh Digitizers
+0002  09 04           Usage 0Dh Digitizers:04h Touch Screen
+0004  A1 01           Collection Application 01h
+0006  85 01             Report ID 01h
+0008  09 22             Usage 0Dh Digitizers:22h Finger
+000A  A1 02             Collection Logical 02h
+000C  09 42               Usage 0Dh Digitizers:42h Tip Switch
+000E  15 00               Logical Minimum 0
+0010  25 01               Logical Maximum 1
+0012  75 01               Report Size 01h
+0014  95 01               Report Count 01h
+0016  81 02               Input 02h
+0018  75 01               Report Size 01h
+001A  81 03               Input 03h
+001C  75 06               Report Size 06h
+001E  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+0020  25 3F               Logical Maximum 63
+0022  81 02               Input 02h
+0024  26 FF 00            Logical Maximum 255
+0027  75 08               Report Size 08h
+0029  09 48               Usage 0Dh Digitizers:48h Width
+002B  81 02               Input 02h
+002D  09 49               Usage 0Dh Digitizers:49h Height
+002F  81 02               Input 02h
+0031  95 01               Report Count 01h
+0033  05 01               Usage Page 01h Generic Desktop
+0035  A4                  Push 00h
+0036  26 50 0D            Logical Maximum 3408
+0039  75 10               Report Size 10h
+003B  55 0F               Unit Exponent -1
+003D  65 11               Unit 11h
+003F  09 30               Usage 01h Generic Desktop:30h X
+0041  35 00               Physical Minimum 0
+0043  46 35 01            Physical Maximum 309
+0046  95 02               Report Count 02h
+0048  81 02               Input 02h
+004A  26 50 07            Logical Maximum 1872
+004D  46 AE 00            Physical Maximum 174
+0050  09 31               Usage 01h Generic Desktop:31h Y
+0052  81 02               Input 02h
+0054  B4                  Pop 00h
+0055  C0                End Collection 00h
+0056  05 0D             Usage Page 0Dh Digitizers
+0058  09 22             Usage 0Dh Digitizers:22h Finger
+005A  A1 02             Collection Logical 02h
+005C  05 0D               Usage Page 0Dh Digitizers
+005E  09 42               Usage 0Dh Digitizers:42h Tip Switch
+0060  15 00               Logical Minimum 0
+0062  25 01               Logical Maximum 1
+0064  75 01               Report Size 01h
+0066  95 01               Report Count 01h
+0068  81 02               Input 02h
+006A  75 01               Report Size 01h
+006C  81 03               Input 03h
+006E  75 06               Report Size 06h
+0070  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+0072  25 3F               Logical Maximum 63
+0074  81 02               Input 02h
+0076  26 FF 00            Logical Maximum 255
+0079  75 08               Report Size 08h
+007B  09 48               Usage 0Dh Digitizers:48h Width
+007D  81 02               Input 02h
+007F  09 49               Usage 0Dh Digitizers:49h Height
+0081  81 02               Input 02h
+0083  95 01               Report Count 01h
+0085  05 01               Usage Page 01h Generic Desktop
+0087  A4                  Push 00h
+0088  26 50 0D            Logical Maximum 3408
+008B  75 10               Report Size 10h
+008D  55 0F               Unit Exponent -1
+008F  65 11               Unit 11h
+0091  09 30               Usage 01h Generic Desktop:30h X
+0093  35 00               Physical Minimum 0
+0095  46 35 01            Physical Maximum 309
+0098  95 02               Report Count 02h
+009A  81 02               Input 02h
+009C  26 50 07            Logical Maximum 1872
+009F  46 AE 00            Physical Maximum 174
+00A2  09 31               Usage 01h Generic Desktop:31h Y
+00A4  81 02               Input 02h
+00A6  B4                  Pop 00h
+00A7  C0                End Collection 00h
+00A8  05 0D             Usage Page 0Dh Digitizers
+00AA  09 22             Usage 0Dh Digitizers:22h Finger
+00AC  A1 02             Collection Logical 02h
+00AE  05 0D               Usage Page 0Dh Digitizers
+00B0  09 42               Usage 0Dh Digitizers:42h Tip Switch
+00B2  15 00               Logical Minimum 0
+00B4  25 01               Logical Maximum 1
+00B6  75 01               Report Size 01h
+00B8  95 01               Report Count 01h
+00BA  81 02               Input 02h
+00BC  75 01               Report Size 01h
+00BE  81 03               Input 03h
+00C0  75 06               Report Size 06h
+00C2  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+00C4  25 3F               Logical Maximum 63
+00C6  81 02               Input 02h
+00C8  26 FF 00            Logical Maximum 255
+00CB  75 08               Report Size 08h
+00CD  09 48               Usage 0Dh Digitizers:48h Width
+00CF  81 02               Input 02h
+00D1  09 49               Usage 0Dh Digitizers:49h Height
+00D3  81 02               Input 02h
+00D5  95 01               Report Count 01h
+00D7  05 01               Usage Page 01h Generic Desktop
+00D9  A4                  Push 00h
+00DA  26 50 0D            Logical Maximum 3408
+00DD  75 10               Report Size 10h
+00DF  55 0F               Unit Exponent -1
+00E1  65 11               Unit 11h
+00E3  09 30               Usage 01h Generic Desktop:30h X
+00E5  35 00               Physical Minimum 0
+00E7  46 35 01            Physical Maximum 309
+00EA  95 02               Report Count 02h
+00EC  81 02               Input 02h
+00EE  26 50 07            Logical Maximum 1872
+00F1  46 AE 00            Physical Maximum 174
+00F4  09 31               Usage 01h Generic Desktop:31h Y
+00F6  81 02               Input 02h
+00F8  B4                  Pop 00h
+00F9  C0                End Collection 00h
+00FA  05 0D             Usage Page 0Dh Digitizers
+00FC  09 22             Usage 0Dh Digitizers:22h Finger
+00FE  A1 02             Collection Logical 02h
+0100  05 0D               Usage Page 0Dh Digitizers
+0102  09 42               Usage 0Dh Digitizers:42h Tip Switch
+0104  15 00               Logical Minimum 0
+0106  25 01               Logical Maximum 1
+0108  75 01               Report Size 01h
+010A  95 01               Report Count 01h
+010C  81 02               Input 02h
+010E  75 01               Report Size 01h
+0110  81 03               Input 03h
+0112  75 06               Report Size 06h
+0114  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+0116  25 3F               Logical Maximum 63
+0118  81 02               Input 02h
+011A  26 FF 00            Logical Maximum 255
+011D  75 08               Report Size 08h
+011F  09 48               Usage 0Dh Digitizers:48h Width
+0121  81 02               Input 02h
+0123  09 49               Usage 0Dh Digitizers:49h Height
+0125  81 02               Input 02h
+0127  95 01               Report Count 01h
+0129  05 01               Usage Page 01h Generic Desktop
+012B  A4                  Push 00h
+012C  26 50 0D            Logical Maximum 3408
+012F  75 10               Report Size 10h
+0131  55 0F               Unit Exponent -1
+0133  65 11               Unit 11h
+0135  09 30               Usage 01h Generic Desktop:30h X
+0137  35 00               Physical Minimum 0
+0139  46 35 01            Physical Maximum 309
+013C  95 02               Report Count 02h
+013E  81 02               Input 02h
+0140  26 50 07            Logical Maximum 1872
+0143  46 AE 00            Physical Maximum 174
+0146  09 31               Usage 01h Generic Desktop:31h Y
+0148  81 02               Input 02h
+014A  B4                  Pop 00h
+014B  C0                End Collection 00h
+014C  05 0D             Usage Page 0Dh Digitizers
+014E  09 22             Usage 0Dh Digitizers:22h Finger
+0150  A1 02             Collection Logical 02h
+0152  05 0D               Usage Page 0Dh Digitizers
+0154  09 42               Usage 0Dh Digitizers:42h Tip Switch
+0156  15 00               Logical Minimum 0
+0158  25 01               Logical Maximum 1
+015A  75 01               Report Size 01h
+015C  95 01               Report Count 01h
+015E  81 02               Input 02h
+0160  75 01               Report Size 01h
+0162  81 03               Input 03h
+0164  75 06               Report Size 06h
+0166  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+0168  25 3F               Logical Maximum 63
+016A  81 02               Input 02h
+016C  26 FF 00            Logical Maximum 255
+016F  75 08               Report Size 08h
+0171  09 48               Usage 0Dh Digitizers:48h Width
+0173  81 02               Input 02h
+0175  09 49               Usage 0Dh Digitizers:49h Height
+0177  81 02               Input 02h
+0179  95 01               Report Count 01h
+017B  05 01               Usage Page 01h Generic Desktop
+017D  A4                  Push 00h
+017E  26 50 0D            Logical Maximum 3408
+0181  75 10               Report Size 10h
+0183  55 0F               Unit Exponent -1
+0185  65 11               Unit 11h
+0187  09 30               Usage 01h Generic Desktop:30h X
+0189  35 00               Physical Minimum 0
+018B  46 35 01            Physical Maximum 309
+018E  95 02               Report Count 02h
+0190  81 02               Input 02h
+0192  26 50 07            Logical Maximum 1872
+0195  46 AE 00            Physical Maximum 174
+0198  09 31               Usage 01h Generic Desktop:31h Y
+019A  81 02               Input 02h
+019C  B4                  Pop 00h
+019D  C0                End Collection 00h
+019E  05 0D             Usage Page 0Dh Digitizers
+01A0  09 22             Usage 0Dh Digitizers:22h Finger
+01A2  A1 02             Collection Logical 02h
+01A4  05 0D               Usage Page 0Dh Digitizers
+01A6  09 42               Usage 0Dh Digitizers:42h Tip Switch
+01A8  15 00               Logical Minimum 0
+01AA  25 01               Logical Maximum 1
+01AC  75 01               Report Size 01h
+01AE  95 01               Report Count 01h
+01B0  81 02               Input 02h
+01B2  75 01               Report Size 01h
+01B4  81 03               Input 03h
+01B6  75 06               Report Size 06h
+01B8  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+01BA  25 3F               Logical Maximum 63
+01BC  81 02               Input 02h
+01BE  26 FF 00            Logical Maximum 255
+01C1  75 08               Report Size 08h
+01C3  09 48               Usage 0Dh Digitizers:48h Width
+01C5  81 02               Input 02h
+01C7  09 49               Usage 0Dh Digitizers:49h Height
+01C9  81 02               Input 02h
+01CB  95 01               Report Count 01h
+01CD  05 01               Usage Page 01h Generic Desktop
+01CF  A4                  Push 00h
+01D0  26 50 0D            Logical Maximum 3408
+01D3  75 10               Report Size 10h
+01D5  55 0F               Unit Exponent -1
+01D7  65 11               Unit 11h
+01D9  09 30               Usage 01h Generic Desktop:30h X
+01DB  35 00               Physical Minimum 0
+01DD  46 35 01            Physical Maximum 309
+01E0  95 02               Report Count 02h
+01E2  81 02               Input 02h
+01E4  26 50 07            Logical Maximum 1872
+01E7  46 AE 00            Physical Maximum 174
+01EA  09 31               Usage 01h Generic Desktop:31h Y
+01EC  81 02               Input 02h
+01EE  B4                  Pop 00h
+01EF  C0                End Collection 00h
+01F0  05 0D             Usage Page 0Dh Digitizers
+01F2  09 22             Usage 0Dh Digitizers:22h Finger
+01F4  A1 02             Collection Logical 02h
+01F6  05 0D               Usage Page 0Dh Digitizers
+01F8  09 42               Usage 0Dh Digitizers:42h Tip Switch
+01FA  15 00               Logical Minimum 0
+01FC  25 01               Logical Maximum 1
+01FE  75 01               Report Size 01h
+0200  95 01               Report Count 01h
+0202  81 02               Input 02h
+0204  75 01               Report Size 01h
+0206  81 03               Input 03h
+0208  75 06               Report Size 06h
+020A  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+020C  25 3F               Logical Maximum 63
+020E  81 02               Input 02h
+0210  26 FF 00            Logical Maximum 255
+0213  75 08               Report Size 08h
+0215  09 48               Usage 0Dh Digitizers:48h Width
+0217  81 02               Input 02h
+0219  09 49               Usage 0Dh Digitizers:49h Height
+021B  81 02               Input 02h
+021D  95 01               Report Count 01h
+021F  05 01               Usage Page 01h Generic Desktop
+0221  A4                  Push 00h
+0222  26 50 0D            Logical Maximum 3408
+0225  75 10               Report Size 10h
+0227  55 0F               Unit Exponent -1
+0229  65 11               Unit 11h
+022B  09 30               Usage 01h Generic Desktop:30h X
+022D  35 00               Physical Minimum 0
+022F  46 35 01            Physical Maximum 309
+0232  95 02               Report Count 02h
+0234  81 02               Input 02h
+0236  26 50 07            Logical Maximum 1872
+0239  46 AE 00            Physical Maximum 174
+023C  09 31               Usage 01h Generic Desktop:31h Y
+023E  81 02               Input 02h
+0240  B4                  Pop 00h
+0241  C0                End Collection 00h
+0242  05 0D             Usage Page 0Dh Digitizers
+0244  09 22             Usage 0Dh Digitizers:22h Finger
+0246  A1 02             Collection Logical 02h
+0248  05 0D               Usage Page 0Dh Digitizers
+024A  09 42               Usage 0Dh Digitizers:42h Tip Switch
+024C  15 00               Logical Minimum 0
+024E  25 01               Logical Maximum 1
+0250  75 01               Report Size 01h
+0252  95 01               Report Count 01h
+0254  81 02               Input 02h
+0256  75 01               Report Size 01h
+0258  81 03               Input 03h
+025A  75 06               Report Size 06h
+025C  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+025E  25 3F               Logical Maximum 63
+0260  81 02               Input 02h
+0262  26 FF 00            Logical Maximum 255
+0265  75 08               Report Size 08h
+0267  09 48               Usage 0Dh Digitizers:48h Width
+0269  81 02               Input 02h
+026B  09 49               Usage 0Dh Digitizers:49h Height
+026D  81 02               Input 02h
+026F  95 01               Report Count 01h
+0271  05 01               Usage Page 01h Generic Desktop
+0273  A4                  Push 00h
+0274  26 50 0D            Logical Maximum 3408
+0277  75 10               Report Size 10h
+0279  55 0F               Unit Exponent -1
+027B  65 11               Unit 11h
+027D  09 30               Usage 01h Generic Desktop:30h X
+027F  35 00               Physical Minimum 0
+0281  46 35 01            Physical Maximum 309
+0284  95 02               Report Count 02h
+0286  81 02               Input 02h
+0288  26 50 07            Logical Maximum 1872
+028B  46 AE 00            Physical Maximum 174
+028E  09 31               Usage 01h Generic Desktop:31h Y
+0290  81 02               Input 02h
+0292  B4                  Pop 00h
+0293  C0                End Collection 00h
+0294  05 0D             Usage Page 0Dh Digitizers
+0296  09 22             Usage 0Dh Digitizers:22h Finger
+0298  A1 02             Collection Logical 02h
+029A  05 0D               Usage Page 0Dh Digitizers
+029C  09 42               Usage 0Dh Digitizers:42h Tip Switch
+029E  15 00               Logical Minimum 0
+02A0  25 01               Logical Maximum 1
+02A2  75 01               Report Size 01h
+02A4  95 01               Report Count 01h
+02A6  81 02               Input 02h
+02A8  75 01               Report Size 01h
+02AA  81 03               Input 03h
+02AC  75 06               Report Size 06h
+02AE  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+02B0  25 3F               Logical Maximum 63
+02B2  81 02               Input 02h
+02B4  26 FF 00            Logical Maximum 255
+02B7  75 08               Report Size 08h
+02B9  09 48               Usage 0Dh Digitizers:48h Width
+02BB  81 02               Input 02h
+02BD  09 49               Usage 0Dh Digitizers:49h Height
+02BF  81 02               Input 02h
+02C1  95 01               Report Count 01h
+02C3  05 01               Usage Page 01h Generic Desktop
+02C5  A4                  Push 00h
+02C6  26 50 0D            Logical Maximum 3408
+02C9  75 10               Report Size 10h
+02CB  55 0F               Unit Exponent -1
+02CD  65 11               Unit 11h
+02CF  09 30               Usage 01h Generic Desktop:30h X
+02D1  35 00               Physical Minimum 0
+02D3  46 35 01            Physical Maximum 309
+02D6  95 02               Report Count 02h
+02D8  81 02               Input 02h
+02DA  26 50 07            Logical Maximum 1872
+02DD  46 AE 00            Physical Maximum 174
+02E0  09 31               Usage 01h Generic Desktop:31h Y
+02E2  81 02               Input 02h
+02E4  B4                  Pop 00h
+02E5  C0                End Collection 00h
+02E6  05 0D             Usage Page 0Dh Digitizers
+02E8  09 22             Usage 0Dh Digitizers:22h Finger
+02EA  A1 02             Collection Logical 02h
+02EC  05 0D               Usage Page 0Dh Digitizers
+02EE  09 42               Usage 0Dh Digitizers:42h Tip Switch
+02F0  15 00               Logical Minimum 0
+02F2  25 01               Logical Maximum 1
+02F4  75 01               Report Size 01h
+02F6  95 01               Report Count 01h
+02F8  81 02               Input 02h
+02FA  75 01               Report Size 01h
+02FC  81 03               Input 03h
+02FE  75 06               Report Size 06h
+0300  09 51               Usage 0Dh Digitizers:51h Contact Identifier
+0302  25 3F               Logical Maximum 63
+0304  81 02               Input 02h
+0306  26 FF 00            Logical Maximum 255
+0309  75 08               Report Size 08h
+030B  09 48               Usage 0Dh Digitizers:48h Width
+030D  81 02               Input 02h
+030F  09 49               Usage 0Dh Digitizers:49h Height
+0311  81 02               Input 02h
+0313  95 01               Report Count 01h
+0315  05 01               Usage Page 01h Generic Desktop
+0317  A4                  Push 00h
+0318  26 50 0D            Logical Maximum 3408
+031B  75 10               Report Size 10h
+031D  55 0F               Unit Exponent -1
+031F  65 11               Unit 11h
+0321  09 30               Usage 01h Generic Desktop:30h X
+0323  35 00               Physical Minimum 0
+0325  46 35 01            Physical Maximum 309
+0328  95 02               Report Count 02h
+032A  81 02               Input 02h
+032C  26 50 07            Logical Maximum 1872
+032F  46 AE 00            Physical Maximum 174
+0332  09 31               Usage 01h Generic Desktop:31h Y
+0334  81 02               Input 02h
+0336  B4                  Pop 00h
+0337  C0                End Collection 00h
+0338  05 0D             Usage Page 0Dh Digitizers
+033A  09 56             Usage 0Dh Digitizers:56h Scan Time
+033C  55 00             Unit Exponent 0
+033E  65 00             Unit 00h
+0340  27 FF FF FF 7F    Logical Maximum 2147483647
+0345  95 01             Report Count 01h
+0347  75 20             Report Size 20h
+0349  81 02             Input 02h
+034B  09 54             Usage 0Dh Digitizers:54h Contact Count
+034D  25 7F             Logical Maximum 127
+034F  95 01             Report Count 01h
+0351  75 08             Report Size 08h
+0353  81 02             Input 02h
+0355  85 0A             Report ID 0Ah
+0357  09 55             Usage 0Dh Digitizers:55h Contact Count Maximum
+0359  25 0A             Logical Maximum 10
+035B  B1 02             Feature 02h
+035D  85 44             Report ID 44h
+035F  06 00 FF          Usage Page Vendor FF00h
+0362  09 C5             Usage Vendor FF00h:C5h
+0364  15 00             Logical Minimum 0
+0366  26 FF 00          Logical Maximum 255
+0369  75 08             Report Size 08h
+036B  96 00 01          Report Count 0100h
+036E  B1 02             Feature 02h
+0370  C0              End Collection 00h
+0371  06 FF 01        Usage Page 01FFh
+0374  09 01           Usage 01FFh:01h
+0376  A1 01           Collection Application 01h
+0378  85 02             Report ID 02h
+037A  15 00             Logical Minimum 0
+037C  26 FF 00          Logical Maximum 255
+037F  75 08             Report Size 08h
+0381  95 40             Report Count 40h
+0383  09 00             Usage 01FFh:00h
+0385  81 02             Input 02h
+0387  C0              End Collection 00h
+0388  06 00 FF        Usage Page Vendor FF00h
+038B  09 01           Usage Vendor FF00h:01h
+038D  A1 01           Collection Application 01h
+038F  85 03             Report ID 03h
+0391  75 08             Report Size 08h
+0393  95 3F             Report Count 3Fh
+0395  09 01             Usage Vendor FF00h:01h
+0397  91 02             Output 02h
+0399  C0              End Collection 00h
+039A  06 01 FF        Usage Page Vendor FF01h
+039D  09 01           Usage Vendor FF01h:01h
+039F  A1 01           Collection Application 01h
+03A1  85 04             Report ID 04h
+03A3  15 00             Logical Minimum 0
+03A5  26 FF 00          Logical Maximum 255
+03A8  75 08             Report Size 08h
+03AA  95 13             Report Count 13h
+03AC  09 00             Usage Vendor FF01h:00h
+03AE  81 02             Input 02h
+03B0  C0              End Collection 00h
+Report table
+Input report 01h: 928 bits, 116 bytes
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 8, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 9, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 10, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 16, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 24, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 32, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 64, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 96, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 97, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 98, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 104, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 112, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 120, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 152, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 184, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 185, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 186, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 192, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 200, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 208, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 240, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 272, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 273, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 274, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 280, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 288, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 296, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 328, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 360, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 361, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 362, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 368, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 376, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 384, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 416, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 448, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 449, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 450, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 456, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 464, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 472, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 504, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 536, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 537, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 538, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 544, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 552, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 560, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 592, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 624, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 625, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 626, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 632, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 640, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 648, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 680, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 712, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 713, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 714, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 720, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 728, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 736, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 768, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:22h Finger
+    Bit 800, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 801, size 1, count 1
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 802, size 6, count 1, usage 0Dh Digitizers:51h Contact Identifier
+      Logical 0..63, physical 0..63, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 808, size 8, count 1, usage 0Dh Digitizers:48h Width
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 816, size 8, count 1, usage 0Dh Digitizers:49h Height
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 824, size 16, count 2, usage 01h Generic Desktop:30h X (last usage repeats 1)
+      Logical 0..3408, physical 0..309, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+    Bit 856, size 16, count 2, usage 01h Generic Desktop:31h Y (last usage repeats 1)
+      Logical 0..1872, physical 0..174, unit 00000011h, exponent -1
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen
+    Bit 888, size 32, count 1, usage 0Dh Digitizers:56h Scan Time
+      Logical 0..2147483647, physical 0..2147483647, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 920, size 8, count 1, usage 0Dh Digitizers:54h Contact Count
+      Logical 0..127, physical 0..127, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+Input report 02h: 520 bits, 65 bytes
+  01FFh:01h
+    Bit 8, size 8, count 64, usage 01FFh:00h (last usage repeats 63)
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+Input report 04h: 160 bits, 20 bytes
+  Vendor FF01h:01h
+    Bit 8, size 8, count 19, usage Vendor FF01h:00h (last usage repeats 18)
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+Output report 03h: 512 bits, 64 bytes
+  Vendor FF00h:01h
+    Bit 8, size 8, count 63, usage Vendor FF00h:01h (last usage repeats 62)
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+Feature report 0Ah: 16 bits, 2 bytes
+  0Dh Digitizers:04h Touch Screen
+    Bit 8, size 8, count 1, usage 0Dh Digitizers:55h Contact Count Maximum
+      Logical 0..10, physical 0..10, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+Feature report 44h: 2056 bits, 257 bytes
+  0Dh Digitizers:04h Touch Screen
+    Bit 8, size 8, count 256, usage Vendor FF00h:C5h (last usage repeats 255)
+      Logical 0..255, physical 0..255, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+Findings
+Input report 01h is 116 bytes; the interrupt IN endpoint carries 64: one report takes 2 transfers.
+Input report 02h is 65 bytes; the interrupt IN endpoint carries 64: one report takes 2 transfers.
+The driver reads 128 bytes (2 packets) for input report 01h of 116 bytes.
+No Device Mode feature.
+No In Range usage.
+Vendor collections: FF00:0001, FF01:0001. The driver ignored 2 collections.

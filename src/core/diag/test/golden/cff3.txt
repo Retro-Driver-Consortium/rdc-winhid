@@ -1,0 +1,96 @@
+USB device, bcdUSB 0200h, class 00h, subclass 00h, protocol 00h, EP0 max packet 64
+  VID 0430h, PID 056Ah, bcdDevice 0100h, manufacturer index 1, product index 2, serial index 0, configurations 1
+0000  12 01 00 02 00 00 00 40 30 04 6A 05 00 01 01 02
+0010  00 01
+USB configuration 1, total length 34, interfaces 1, string index 0, attributes 80h, bMaxPower 50
+Interface 0, alternate 0, endpoints 1, class 03h, subclass 00h, protocol 00h, string index 0
+HID descriptor, bcdHID 0111h, country 0, descriptors 1
+  Descriptor type 22h, wDescriptorLength 105
+Endpoint 81h, Interrupt, wMaxPacketSize 8, bInterval 4
+0000  09 02 22 00 01 01 00 80 32 09 04 00 00 01 03 00
+0010  00 00 09 21 11 01 00 01 22 69 00 07 05 81 03 08
+0020  00 04
+0000  05 0D 09 04 A1 01 09 20 A1 00 09 42 15 00 25 01
+0010  75 01 95 01 81 02 95 07 81 03 05 01 15 00 26 FF
+0020  3F 55 0E 65 11 35 00 46 61 0A 75 10 95 01 09 30
+0030  81 02 46 C9 07 75 10 95 01 09 31 81 02 C0 05 0D
+0040  55 0C 66 01 10 47 FF FF 00 00 27 FF FF 00 00 75
+0050  10 95 01 09 56 81 02 06 00 FF 09 C5 15 00 26 FF
+0060  00 75 08 96 00 01 B1 02 C0
+Items
+0000  05 0D           Usage Page 0Dh Digitizers
+0002  09 04           Usage 0Dh Digitizers:04h Touch Screen
+0004  A1 01           Collection Application 01h
+0006  09 20             Usage 0Dh Digitizers:20h Stylus
+0008  A1 00             Collection Physical 00h
+000A  09 42               Usage 0Dh Digitizers:42h Tip Switch
+000C  15 00               Logical Minimum 0
+000E  25 01               Logical Maximum 1
+0010  75 01               Report Size 01h
+0012  95 01               Report Count 01h
+0014  81 02               Input 02h
+0016  95 07               Report Count 07h
+0018  81 03               Input 03h
+001A  05 01               Usage Page 01h Generic Desktop
+001C  15 00               Logical Minimum 0
+001E  26 FF 3F            Logical Maximum 16383
+0021  55 0E               Unit Exponent -2
+0023  65 11               Unit 11h
+0025  35 00               Physical Minimum 0
+0027  46 61 0A            Physical Maximum 2657
+002A  75 10               Report Size 10h
+002C  95 01               Report Count 01h
+002E  09 30               Usage 01h Generic Desktop:30h X
+0030  81 02               Input 02h
+0032  46 C9 07            Physical Maximum 1993
+0035  75 10               Report Size 10h
+0037  95 01               Report Count 01h
+0039  09 31               Usage 01h Generic Desktop:31h Y
+003B  81 02               Input 02h
+003D  C0                End Collection 00h
+003E  05 0D             Usage Page 0Dh Digitizers
+0040  55 0C             Unit Exponent -4
+0042  66 01 10          Unit 1001h
+0045  47 FF FF 00 00    Physical Maximum 65535
+004A  27 FF FF 00 00    Logical Maximum 65535
+004F  75 10             Report Size 10h
+0051  95 01             Report Count 01h
+0053  09 56             Usage 0Dh Digitizers:56h Scan Time
+0055  81 02             Input 02h
+0057  06 00 FF          Usage Page Vendor FF00h
+005A  09 C5             Usage Vendor FF00h:C5h
+005C  15 00             Logical Minimum 0
+005E  26 FF 00          Logical Maximum 255
+0061  75 08             Report Size 08h
+0063  96 00 01          Report Count 0100h
+0066  B1 02             Feature 02h
+0068  C0              End Collection 00h
+Report table
+Input report 00h: 56 bits, 7 bytes
+  0Dh Digitizers:04h Touch Screen > 0Dh Digitizers:20h Stylus
+    Bit 0, size 1, count 1, usage 0Dh Digitizers:42h Tip Switch
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Data, Variable, Absolute (00000002h)
+    Bit 1, size 1, count 7
+      Logical 0..1, physical 0..1, unit 00000000h, exponent 0
+      Constant, Variable, Absolute (00000003h)
+    Bit 8, size 16, count 1, usage 01h Generic Desktop:30h X
+      Logical 0..16383, physical 0..2657, unit 00000011h, exponent -2
+      Data, Variable, Absolute (00000002h)
+    Bit 24, size 16, count 1, usage 01h Generic Desktop:31h Y
+      Logical 0..16383, physical 0..1993, unit 00000011h, exponent -2
+      Data, Variable, Absolute (00000002h)
+  0Dh Digitizers:04h Touch Screen
+    Bit 40, size 16, count 1, usage 0Dh Digitizers:56h Scan Time
+      Logical 0..65535, physical 0..65535, unit 00001001h, exponent -4
+      Data, Variable, Absolute (00000002h)
+Feature report 00h: 2048 bits, 256 bytes
+  0Dh Digitizers:04h Touch Screen
+    Bit 0, size 8, count 256, usage Vendor FF00h:C5h (last usage repeats 255)
+      Logical 0..255, physical 0..65535, unit 00001001h, exponent -4
+      Data, Variable, Absolute (00000002h)
+Findings
+The driver reads 8 bytes (1 packet) for input report of 7 bytes.
+No Contact Count Maximum feature.
+No Device Mode feature.
+No In Range usage.

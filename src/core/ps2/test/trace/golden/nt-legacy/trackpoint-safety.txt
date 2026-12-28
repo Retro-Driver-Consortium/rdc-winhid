@@ -1,0 +1,131 @@
+group=nt-legacy blobs src/core/engine/nt/ptp.h=bcd36685e3045cba2b88a790ad22ab72f86fde80 src/core/ps2/nt/ps2pad.h=976e1668d889e9fa1fdcdf84d0cf416630e36e42 src/core/ps2/test/trace/trace.h=cd21e8e221b818290b06ca94bdcb38a5284ac125 src/core/ps2/test/ttpoint.c=347a0973307a211b55ae5088c2d0c2aa3994d4ca src/core/ps2/tpoint.c=ff939a2bf83119f1350277ab72969a2531e532d0 src/core/ps2/tpoint.h=5f6f0b6be6a8b537648808fb627c634d5b3d0206 src/core/touch/test/host/parity-stubs/winusbnt.h=1f12e36e9d5e4fd97100ee91b55b68fe4018cce9 src/nt/usbinput.h=b72ed7873267c1bb135ed53a9b3d372f1a583c77
+send E2
+send-result 1
+send 2D
+send-result 1
+Read 50
+read-result 0D time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 2D
+send-result 1
+send 01
+send-result 1
+send E2
+send-result 1
+send 20
+send-result 1
+Read 50
+read-result 82 time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 20
+send-result 1
+send 80
+send-result 1
+send E2
+send-result 1
+send 23
+send-result 1
+Read 50
+read-result 83 time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 23
+send-result 1
+send 01
+send-result 1
+send E2
+send-result 1
+send 2D
+send-result 1
+Read 50
+read-result 0C time=0
+send E2
+send-result 1
+send 20
+send-result 1
+Read 50
+read-result 02 time=0
+send E2
+send-result 1
+send 23
+send-result 1
+Read 50
+read-result 82 time=0
+send E2
+send-result 1
+send 23
+send-result 1
+Read 50
+read-result 82 time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 23
+send-result 1
+send 01
+send-result 1
+send E2
+send-result 1
+send 2D
+send-result 1
+Read 50
+read-result 0C time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 2D
+send-result 1
+send 01
+send-result 1
+send E2
+send-result 1
+send 2D
+send-result 1
+Read 50
+read-result 01 time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 2D
+send-result 1
+send 01
+send-result 0
+send E2
+send-result 1
+send 2D
+send-result 1
+Read 50
+read-result 01 time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 2D
+send-result 1
+send 01
+send-result 1
+send E2
+send-result 1
+send 20
+send-result 1
+Read 50
+read-result 80 time=0
+send E2
+send-result 1
+send 47
+send-result 1
+send 20
+send-result 1
+send 80
+send-result 0

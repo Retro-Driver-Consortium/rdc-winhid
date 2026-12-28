@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef FAKEWIN_SETUPAPI_H
+#define FAKEWIN_SETUPAPI_H
+typedef HANDLE HDEVINFO;
+typedef struct { DWORD cbSize, DevInst; } SP_DEVINFO_DATA, *PSP_DEVINFO_DATA;
+enum { DIGCF_PRESENT = 2, DIGCF_ALLCLASSES = 4, SPDRP_DEVICEDESC = 0, SPDRP_SERVICE = 4, SPDRP_FRIENDLYNAME = 12 };
+#endif

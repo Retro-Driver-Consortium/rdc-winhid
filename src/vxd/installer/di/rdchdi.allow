@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The import list of RDCHDI.EXE, the Windows 95, 98 and Me device install
+# helper (record 0033 sections 2 and 11; AGENTS.md rule 4a), read by
+# check_imports.py. A 16-bit image binds by ordinal, and a system whose
+# module lacks one refuses to load the program before any call, so each
+# row is MODULE!#ordinal, then the name the import library that bound it
+# gives the ordinal (the Windows 98 DDK's setupx.lib for SETUPX, Open
+# Watcom's windows.lib for KERNEL and USER), then why the helper imports it.
+#
+# check_imports.py holds the image to this list exactly (an import not here
+# fails, and so does a row the image does not import), and each row to
+# win16-exports.csv: its module must define the ordinal under that name,
+# compared without case, on each of the seven editions of record 0033
+# section 3.2. win16exports.py makes the table from the installation media.
+#
+# Arrived as rdc-usb-windows's scripts/imports/rdcudi.exe-win16.allow
+# (its rows less SETUPX!#43 SUREGENUMKEY, which only the removestale job
+# used); the six SETUPX rows of the section job are this repository's.
+#
+# IMPORT        NAME                 USE
+SETUPX!#406     DIGETCLASSDEVSEX     install, remove: the enumerator's devices
+SETUPX!#351     DIGETINFCLASS        install: the INF's class
+SETUPX!#303     DICREATEDEVICEINFO   install, remove: the devnode's DEVICE_INFO
+SETUPX!#300     DIBUILDCOMPATDRVLIST install: the compatible list
+SETUPX!#301     DIBUILDCLASSDRVLIST  install: the class route (CLASSID)
+SETUPX!#412     DIBUILDDRIVERINDEX   index
+SETUPX!#308     DICALLCLASSINSTALLER install, remove
+SETUPX!#305     DIDESTROYDEVICEINFOLIST install, remove
+SETUPX!#38      CTLGETLDDPATH        install, section: LDID_SRCPATH saved
+SETUPX!#508     CTLSETLDDPATH        install, section: LDID_SRCPATH set and restored
+SETUPX!#47      SUREGOPENKEY         the VersionNumber read, a no-match's ids
+SETUPX!#50      SUREGQUERYVALUEEX    the VersionNumber read, a no-match's ids
+SETUPX!#39      SUREGCLOSEKEY        the VersionNumber read, a no-match's ids
+SETUPX!#2       IPOPEN               section: the INF opened
+SETUPX!#4       IPCLOSE              section: the INF closed
+SETUPX!#101     GENINSTALL           section: the install section run
+SETUPX!#200     VCPOPEN              section: the copy session opened
+SETUPX!#201     VCPCLOSE             section: the copy session closed
+SETUPX!#213     VCPUICALLBACKPROC    section: the engine's copy callback
+KERNEL!#3       GETVERSION           the 3.95 check
+KERNEL!#74      OPENFILE             the job and result files
+KERNEL!#81      _LCLOSE              the job and result files
+KERNEL!#82      _LREAD               the job file
+KERNEL!#86      _LWRITE              the result file
+KERNEL!#90      LSTRLEN              the result file's lines
+KERNEL!#30      WAITEVENT            Open Watcom's Win16 startup
+KERNEL!#49      GETMODULEFILENAME    Open Watcom's Win16 startup
+KERNEL!#91      INITTASK             Open Watcom's Win16 startup
+USER!#268       GLOBALADDATOM        install: the INF's path atom
+USER!#269       GLOBALDELETEATOM     install: the INF's path atom
+USER!#271       GLOBALGETATOMNAME    install: a node's INF name
+USER!#47        ISWINDOW             the HWND line's check
+USER!#5         INITAPP              Open Watcom's Win16 startup

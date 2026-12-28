@@ -1,0 +1,70 @@
+REGEDIT4
+; RDCPS2.REG - register rdcps2.sys on Windows NT 4.0.
+; See docs/using/nt-settings.md for settings.
+; Setup moves an installed platform input service's values and disables it
+; after saving its Start value (record 0001, 7.7, task 5.8).
+; Disable i8042prt separately if installed, after saving its Start value.
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\RDCPS2]
+"DisplayName"="PS/2 Pointing Device (RDC)"
+"Type"=dword:00000001
+"Start"=dword:00000001
+"ErrorControl"=dword:00000001
+"Group"="Pointer Port"
+"ImagePath"="System32\\drivers\\rdcps2.sys"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\RDCPS2\Parameters]
+"Ps2"=dword:00000002
+"Ps2Byd"=dword:00000000
+"Ps2Touchpad"=dword:00000001
+"DebugLevel"=dword:00000001
+"DebugPort"=dword:00000000
+"BootWaitMs"=dword:000005dc
+"NoPollTimer"=dword:00000000
+"TimerResolution"=dword:00000001
+"ClockCheck"=dword:00000001
+"DisableKeyboard"=dword:00000000
+"DisableMouse"=dword:00000000
+"MouseSpeed"=dword:00000064
+"MouseAccel"=dword:00000000
+"MouseInvertWheel"=dword:00000000
+"MouseSwapButtons"=dword:00000000
+"TouchpadTap"=dword:00000001
+"TouchpadTapTime"=dword:000000fa
+"TouchpadTapDrag"=dword:00000001
+"TouchpadScroll"=dword:00000002
+"TouchpadSpeed"=dword:00000064
+"TouchpadScrollSpeed"=dword:00000064
+"TouchpadAccel"=dword:00000001
+"TouchpadSwipe"=dword:00000001
+"TouchpadTwoFingerRight"=dword:00000001
+"TouchpadCornerRight"=dword:00000001
+"TouchpadEdgeScroll"=dword:00000002
+"Ps2MouseRate"=dword:00000064
+"Ps2MouseResolution"=dword:00000002
+"TouchpadDragLock"=dword:00000000
+"TouchpadPinch"=dword:00000000
+"WheelMode"=dword:00000000
+"StickMiddleScroll"=dword:00000001
+"StickPressSelect"=dword:ffffffff
+"StickSensitivity"=dword:ffffffff
+"StickSpeed"=dword:ffffffff
+"StickInertia"=dword:ffffffff
+"StickReach"=dword:ffffffff
+"StickDragHyst"=dword:ffffffff
+"StickMinDrag"=dword:ffffffff
+"StickThresh"=dword:ffffffff
+"StickUpThresh"=dword:ffffffff
+"StickZTime"=dword:ffffffff
+"StickJenks"=dword:ffffffff
+"StickDriftTime"=dword:ffffffff
+"StickMiddleButton"=dword:ffffffff
+"StickTwoHand"=dword:ffffffff
+"StickSkipBack"=dword:ffffffff
+"StickExtDevice"=dword:ffffffff
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Kbdclass\Parameters]
+"ConnectMultiplePorts"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Mouclass\Parameters]
+"ConnectMultiplePorts"=dword:00000001

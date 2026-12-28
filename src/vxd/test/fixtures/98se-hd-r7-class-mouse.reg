@@ -1,0 +1,20 @@
+REGEDIT4
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Mouse]
+@="Mouse"
+"Installer"="SetupX.Dll, Mouse_ClassInstaller"
+"Icon"="-2"
+"Link"="{4d36e96f-e325-11ce-bfc1-08002be10318}"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Mouse\0000]
+"DevLoader"="*vmouse"
+"MouseType"="PS2"
+"NoSetupUI"="1"
+"InfPath"="MSMOUSE.INF"
+"InfSection"="StdPS2"
+"ProviderName"="Microsoft"
+"DriverDate"=" 4-23-1999"
+"DriverDesc"="Standard PS/2 Port Mouse"
+"MatchingDeviceId"="*PNP0F0E"
+
+

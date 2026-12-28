@@ -1,0 +1,207 @@
+name: Bug report
+description: Something does not work, or the machine crashes
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. These are hobby drivers for operating systems
+        that left support long ago, so bugs are expected - what makes a
+        report useful is being able to tell your machine apart from everybody
+        else's.
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 95
+        - Windows 98 first edition
+        - Windows 98 SE
+        - Windows ME
+        - Windows NT 3.1
+        - Windows NT 3.5
+        - Windows NT 3.51
+        - Windows NT 4.0
+        - Windows 2000
+        - Windows XP, 32-bit
+        - Windows XP x64
+        - Windows Vista, 32-bit
+        - Windows Vista, 64-bit
+        - Windows 7, 32-bit
+        - Windows 7, 64-bit
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: rdc-winhid version
+      description: The version of the release you downloaded - it is at the top of its readme.txt.
+      placeholder: "the version from readme.txt"
+    validations:
+      required: true
+
+  - type: input
+    id: platform
+    attributes:
+      label: rdc-platform-drivers installed, and which version
+      description: The I2C controller, GPIO and ACPI table support that HID over I2C devices use comes from rdc-platform-drivers. Say whether it is installed and its version, or write "not installed". Leave this blank if the problem has nothing to do with I2C.
+      placeholder: "e.g. installed, 0.2.0.0 / not installed"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: folder
+    attributes:
+      label: Which folder of the download the drivers came from
+      description: >-
+        Each folder has its own SETUP.EXE, which you run from the fully
+        extracted zip. 95 is
+        Windows 95. 98-me is Windows 98 first edition, 98 SE and ME. nt3-4 is
+        Windows NT 3.1 to 4.0. nt-x86 and nt-x64 are the 32-bit and 64-bit
+        Windows 2000 and later. tools holds RDCHCF32.EXE.
+      options:
+        - "95"
+        - 98-me
+        - nt3-4
+        - nt-x86
+        - nt-x64
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: machine
+    attributes:
+      label: Machine make and model
+      description: As specific as you can - the input devices follow the machine. Name any other maker's driver for the same device that was on the machine before.
+      placeholder: "Dell Latitude D800 / Acer Aspire One / self-built, B650M board"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: device
+    attributes:
+      label: Kind of device
+      options:
+        - PS/2 keyboard
+        - PS/2 mouse
+        - PS/2 touch pad (Synaptics, ALPS or Elantech)
+        - Pointing stick
+        - SMBus touch pad (Synaptics RMI4 or ELAN)
+        - HID over I2C keyboard, mouse, touch pad or touch screen
+        - USB touch screen or pen
+        - USB touch pad
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: controller
+    attributes:
+      label: Controller or device ID
+      description: For an SMBus pad, the SMBus controller's PCI vendor:device. For a USB device, its USB vendor:product. RDCHCF32's Devices page and report list the model and PNP ID of each input device. Leave it blank if you do not know it.
+      placeholder: "8086:9D23 / 0430:056A"
+    validations:
+      required: false
+
+  - type: input
+    id: acpi
+    attributes:
+      label: ACPI ID of the I2C device
+      description: For a HID over I2C device, its ACPI ID, as the hardware ID in Device Manager shows it. Leave it blank if you do not know it or the device is not on I2C.
+      placeholder: "e.g. SYNA3602"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: What the problem is about
+      options:
+        - Setup or the installer
+        - Keyboard or mouse not working
+        - Touch pad motion, taps, scrolling or gestures
+        - Touch screen or pen, including calibration or orientation
+        - The wheel program or helper (RDCWHL, RDCHMON)
+        - The settings program, Control Panel applet or tray icon
+        - RDCHCF32 or its report
+        - Uninstall
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: |
+        What you did, what you expected, and what the machine did instead. Say
+        what the device is and who makes it, and whether it works with the
+        driver that came with your Windows. For a Setup problem, say which
+        page or message it stopped on. If Device Manager shows a problem code
+        on the device, give it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: Step by step, from a fresh boot if you can. Say whether it happens every time or only sometimes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or photos
+      description: |
+        Drag images in here. **A photo of the screen taken with a phone is fine and is
+        often the only thing possible** - a machine that has crashed cannot take a
+        screenshot. Useful shots: the crash or blue screen in full, Setup's
+        message, the device's Properties page in Device Manager (including any
+        error code), and RDCHCF32's Devices page.
+    validations:
+      required: false
+
+  - type: textarea
+    id: report
+    attributes:
+      label: RDCHCF32 report
+      description: |
+        **Privacy first: GitHub issues are public.** The report lists the
+        input devices with their model and PNP ID, the drivers' log, the
+        settings and details of the machine. It replaces many private
+        fields (serial numbers, network names, MAC addresses, account names
+        and similar) with a placeholder, but a filter can miss something.
+        Read the report before you upload it.
+
+        RDCHCF32.EXE is in the download's tools folder. In its window:
+
+            File > Save Report...                  (Ctrl+S)
+            File > Quick save (report + snapshot)  (saves the report, a
+                                                    snapshot and the settings
+                                                    in one folder)
+
+        From a command prompt, use START /W so the batch waits:
+
+            start /w RDCHCF32 /report report.txt
+
+        If you can, raise the logging level first: select the driver, set
+        the level to 2 (diagnostic), choose Set log level, make the problem
+        happen, and then save the report. Level 2 fills the log quickly and
+        adds pointer and touch packets; the log never records typed keys.
+        Set it back to 1 afterwards.
+
+        If RDCHCF32 cannot start on NT 3.1 or 3.5, the Diagnostics and
+        Parameters keys of each affected driver can be saved with REGEDT32
+        (Registry > Save Key) instead.
+
+        The log cannot capture a crash; for a crash, the photo above is what
+        helps.
+    validations:
+      required: false

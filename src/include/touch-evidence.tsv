@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The descriptor evidence of each shipped id of touch-ids.txt (record 0030, section 4.1):
+# the id as listed (without its package tags), the interface classes its dumps show, and the
+# repository file that records the dump. gen_tbprof.py checks the profile rows against it.
+id	classes	dump
+USB\VID_04F3&PID_2D4A	03	docs/design/0002-touch.md
+USB\VID_0430&PID_056A	03	docs/issues/0003-panasonic-cf-f3-touch-screen.md

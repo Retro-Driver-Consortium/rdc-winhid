@@ -1,0 +1,9 @@
+group=dos9x-pkg-hid blobs platform/src/common/winusb9x/acpi.h=5871e14d49aa7d5e0b91caa47f99bc3bba4799a1 platform/src/common/winusb9x/core.h=7878240874c291c0460aad1c32416cd0c84b845c platform/src/common/winusb9x/platpublish.h=087bc88bacd21ec419fb6582f18f473ae02cde5f platform/src/common/winusb9x/winapi.h=48140cbd7aa4cb5b125afe81257d87fb55de2312 platform/src/i2c/i2chid/i2cbus.h=f3b6ad0206dffaee60d514f8ca064e102046af44 src/core/hid/hidwalk.c=697edfaec47c1fc20f3ec8bdd59dcbf20283fb31 src/core/hid/hidwalk.h=c36e79c97869864ee5ac7de15f51174119fadf2f src/core/hid/test/trace/dos.c=b4d0b4f7fe2db4c5bf1ef322586890e39fd837c3 src/core/hid/test/trace/fixture.h=94e2b0ddc65a3769ad90bc92b675b915ed0f6489 src/core/hid/test/trace/scenarios.py=7c7f500ea8999dd9c60e6fdf1a630b00711c86c5 src/core/hid/test/trace/trace.py=190deacbc0d8bc504a7f0c8a1386bd0208f53575 src/core/store/rdchword.h=51113266d945f4a3cd6366368ba76fc9bc85fc3d src/dos/core/hidmouse.c=48535e435239f13b30068c99cc4afa45232c160b src/dos/core/usb.h=596eb6813e3d866f2b41d0ebc25e437c8d410580 src/include/hidtrace.h=0949ac483e4c3653def072cdc58479c6a93bbcd8 src/include/rdchdiag.h=809b856c54a6b0155a190774eede2a512b431048 src/include/wh_types.h=5b20b2cb5a7b9fa4b19583bbbd4431c40a8736cd src/platform.commit=ea7dbd8eb976ca2b3a78818e43d86c8f58dc34f3 src/vxd/hidlog.h=c3a9bcdaee27b0ba8a5fb94b97b3a7215a7e9166
+descriptor 94 sha256=9c3520570d898b1f2bb059d58ffb23057243fe7841583cdb973d035cc0f31e73
+package-log hidmouse: mouse, 3 buttons, wheel
+new 1
+report 6 04 01 05 fb 00 00
+relative 5 -5 0 0 1
+report 4 01 01 40 80
+report 2 05 80
+free

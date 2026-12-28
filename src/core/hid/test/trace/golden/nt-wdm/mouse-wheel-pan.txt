@@ -1,0 +1,176 @@
+group=nt-wdm blobs platform/src/common/winusbnt/aml.h=38f638e910248356f713d1406bea260b0aa851e0 platform/src/host/nt/usbos.h=f89a5759191301aaaea694b9d64a1f32f24b6923 platform/src/host/nt/winusbnt.h=7f5f3a35454c047cbd52326c5f5de68a9a6febe8 platform/src/host/nt/winusbver.h=01421c3eed56aee724ab7b17f5e0ddb6b112b271 platform/src/i2c/i2chidnt/i2cbus.h=d36e2a9ac25ad34340dbfb0d9861322401c27b0a src/core/engine/nt/ptp.c=062e674f7eeee6bc66192255f312b4fdf148114d src/core/engine/nt/ptp.h=c51415ba83b859eecb36f8462211e77f45776ed6 src/core/hid/nt/hidin.c=604f910c18b3706ae60f7ad8d2c55a19b7badd8d src/core/hid/nt/hidparse.c=ec358cc7f79b1f1beca9428450e851ef9c07350f src/core/hid/test/trace/fixture.h=94e2b0ddc65a3769ad90bc92b675b915ed0f6489 src/core/hid/test/trace/nt.c=8e69f37ecdb21e7e054150d9a10717c72f2aa4c4 src/core/hid/test/trace/scenarios.py=ad9f64d476d4171635f513435cf3346eb491fff3 src/core/hid/test/trace/trace.py=d93ffb1f84071f6c64e5c754b66db92628a10c04 src/core/hid/test/trace/walk.inc=162fad31f0284beadb94e6540c7373c7ed17bbeb src/core/i2chid/nt/i2chid.h=0a34182446dfa9c59db6fd1ffea50956c149792d src/core/touch/core/twcfg.c=7dac1d6c56121bafe4dc8c8581608f37dccde0ed src/core/touch/core/twcore.h=c13145b0e304c310b5932954bf7b9f07e9d972d9 src/core/touch/core/twgest.c=9098a916594e26283e538365e5d7fc224bc21918 src/core/touch/core/twhid.c=3cacca02bbf5516e45284d0bbcc9b4cd632ea802 src/core/touch/core/twproto.h=bb8e8dd12069922f5c612faeb2d181e9c3215461 src/core/touch/host/touchhost.c=22f22126115b637166d8491b59953465f3314d5a src/core/touch/host/touchhost.h=2c6e4c7dbc9aa95863e6b09608b285c48ee605eb src/include/rdchset.h=67c1c77042017753a28d716f878b20c2e791e891 src/include/touch.h=020274d49d3a505756418f72339385102cfe6087 src/nt/rdchsetrd.h=a33bf2328e568c895f8546ce5bf18745ba96e558 src/nt/usbinput.h=b72ed7873267c1bb135ed53a9b3d372f1a583c77 src/platform.commit=d8aca142f4007c2d3407b86fe27f51780f83444c
+descriptor 63 sha256=9f090e1afc59f19569521d0f670478921e8e3abf8df631af6c6c311c3b417a3a
+callback tag=8 type=0 bytes=1 data=00000002 depth=2 item app=00010002 collection=00010001 logical=0 page=9 id=0 bit=0 size=1 count=3 log=0,1 range=00090001..00090003
+callback tag=8 type=0 bytes=1 data=00000001 depth=2 item app=00010002 collection=00010001 logical=0 page=9 id=0 bit=3 size=5 count=1 log=0,1
+callback tag=8 type=0 bytes=1 data=00000006 depth=2 item app=00010002 collection=00010001 logical=0 page=1 id=0 bit=8 size=8 count=3 log=-127,127 usage=00010030 usage=00010031 usage=00010038
+callback tag=8 type=0 bytes=1 data=00000006 depth=2 item app=00010002 collection=00010001 logical=0 page=c id=0 bit=32 size=8 count=1 log=-127,127 usage=000c0238
+walk rc=0 ids=0 slots=1
+report-size id=0 input=40 output=0 feature=0
+mouse rc=0
+mouse-layout ids=0 id=0 bits=40 kind=0 first=1 second=0 app=0
+field Buttons 1 0 1 0 0 3 0 0 1
+field Buttons2 0 0 0 0 0 0 0 0 0
+field X 1 0 8 1 1 1 8 -127 127
+field Y 1 0 8 1 1 1 16 -127 127
+field Wheel 1 0 8 1 1 1 24 -127 127
+field Pan 1 0 8 1 1 1 32 -127 127
+field Tip 0 0 0 0 0 0 0 0 0
+field Barrel 0 0 0 0 0 0 0 0 0
+field InRange 0 0 0 0 0 0 0 0 0
+field ContactId 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Eraser 0 0 0 0 0 0 0 0 0
+field Invert 0 0 0 0 0 0 0 0 0
+field Barrel2 0 0 0 0 0 0 0 0 0
+mouse2 called=1 rc=-7
+mouse-layout ids=0 id=0 bits=0 kind=0 first=0 second=0 app=0
+field Buttons 0 0 0 0 0 0 0 0 0
+field Buttons2 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+field Wheel 0 0 0 0 0 0 0 0 0
+field Pan 0 0 0 0 0 0 0 0 0
+field Tip 0 0 0 0 0 0 0 0 0
+field Barrel 0 0 0 0 0 0 0 0 0
+field InRange 0 0 0 0 0 0 0 0 0
+field ContactId 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Eraser 0 0 0 0 0 0 0 0 0
+field Invert 0 0 0 0 0 0 0 0 0
+field Barrel2 0 0 0 0 0 0 0 0 0
+HidParsePtp rc=-7
+ptp valid=0 ids=0 id=0 fingers=0 mode=0,0,0,0,0
+finger 0
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 1
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 2
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 3
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 4
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+field Count 0 0 0 0 0 0 0 0 0
+field Button 0 0 0 0 0 0 0 0 0
+PtpParse rc=-7
+ptp valid=0 ids=0 id=0 fingers=0 mode=0,0,0,0,0
+finger 0
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 1
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 2
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 3
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+finger 4
+field Tip 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Id 0 0 0 0 0 0 0 0 0
+field X 0 0 0 0 0 0 0 0 0
+field Y 0 0 0 0 0 0 0 0 0
+field Count 0 0 0 0 0 0 0 0 0
+field Button 0 0 0 0 0 0 0 0 0
+field Extra[0] 0 0 0 0 0 0 0 0 0
+field Extra[1] 0 0 0 0 0 0 0 0 0
+field PadType 0 0 0 0 0 0 0 0 0
+pad-type-bits 0
+report 5 05 fb 07 ff 02
+mouse-layout ids=0 id=0 bits=40 kind=0 first=1 second=0 app=0
+field Buttons 1 0 1 0 0 3 0 0 1 1 0 1
+field Buttons2 0 0 0 0 0 0 0 0 0
+field X 1 0 8 1 1 1 8 -127 127 -5
+field Y 1 0 8 1 1 1 16 -127 127 7
+field Wheel 1 0 8 1 1 1 24 -127 127 -1
+field Pan 1 0 8 1 1 1 32 -127 127 2
+field Tip 0 0 0 0 0 0 0 0 0
+field Barrel 0 0 0 0 0 0 0 0 0
+field InRange 0 0 0 0 0 0 0 0 0
+field ContactId 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Eraser 0 0 0 0 0 0 0 0 0
+field Invert 0 0 0 0 0 0 0 0 0
+field Barrel2 0 0 0 0 0 0 0 0 0
+report 5 02 7f 81 01 fe
+mouse-layout ids=0 id=0 bits=40 kind=0 first=1 second=0 app=0
+field Buttons 1 0 1 0 0 3 0 0 1 0 1 0
+field Buttons2 0 0 0 0 0 0 0 0 0
+field X 1 0 8 1 1 1 8 -127 127 127
+field Y 1 0 8 1 1 1 16 -127 127 -127
+field Wheel 1 0 8 1 1 1 24 -127 127 1
+field Pan 1 0 8 1 1 1 32 -127 127 -2
+field Tip 0 0 0 0 0 0 0 0 0
+field Barrel 0 0 0 0 0 0 0 0 0
+field InRange 0 0 0 0 0 0 0 0 0
+field ContactId 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Eraser 0 0 0 0 0 0 0 0 0
+field Invert 0 0 0 0 0 0 0 0 0
+field Barrel2 0 0 0 0 0 0 0 0 0
+report 1 00
+mouse-layout ids=0 id=0 bits=40 kind=0 first=1 second=0 app=0
+field Buttons 1 0 1 0 0 3 0 0 1 0 0 0
+field Buttons2 0 0 0 0 0 0 0 0 0
+field X 1 0 8 1 1 1 8 -127 127 0
+field Y 1 0 8 1 1 1 16 -127 127 0
+field Wheel 1 0 8 1 1 1 24 -127 127 0
+field Pan 1 0 8 1 1 1 32 -127 127 0
+field Tip 0 0 0 0 0 0 0 0 0
+field Barrel 0 0 0 0 0 0 0 0 0
+field InRange 0 0 0 0 0 0 0 0 0
+field ContactId 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Eraser 0 0 0 0 0 0 0 0 0
+field Invert 0 0 0 0 0 0 0 0 0
+field Barrel2 0 0 0 0 0 0 0 0 0
+report 5 00 00 00 00 00
+mouse-layout ids=0 id=0 bits=40 kind=0 first=1 second=0 app=0
+field Buttons 1 0 1 0 0 3 0 0 1 0 0 0
+field Buttons2 0 0 0 0 0 0 0 0 0
+field X 1 0 8 1 1 1 8 -127 127 0
+field Y 1 0 8 1 1 1 16 -127 127 0
+field Wheel 1 0 8 1 1 1 24 -127 127 0
+field Pan 1 0 8 1 1 1 32 -127 127 0
+field Tip 0 0 0 0 0 0 0 0 0
+field Barrel 0 0 0 0 0 0 0 0 0
+field InRange 0 0 0 0 0 0 0 0 0
+field ContactId 0 0 0 0 0 0 0 0 0
+field Conf 0 0 0 0 0 0 0 0 0
+field Eraser 0 0 0 0 0 0 0 0 0
+field Invert 0 0 0 0 0 0 0 0 0
+field Barrel2 0 0 0 0 0 0 0 0 0

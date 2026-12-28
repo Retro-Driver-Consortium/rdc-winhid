@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+ADVAPI32.DLL!RegCloseKey
+ADVAPI32.DLL!RegDeleteValueA
+ADVAPI32.DLL!RegFlushKey
+ADVAPI32.DLL!RegOpenKeyExA
+ADVAPI32.DLL!RegQueryValueExA
+ADVAPI32.DLL!RegSetValueExA
+KERNEL32.DLL!CloseHandle
+KERNEL32.DLL!CreateDirectoryA
+KERNEL32.DLL!CreateFileA
+KERNEL32.DLL!CreateMutexA
+KERNEL32.DLL!DeleteFileA
+KERNEL32.DLL!DeviceIoControl
+KERNEL32.DLL!FlushFileBuffers
+KERNEL32.DLL!GetFileAttributesA
+KERNEL32.DLL!GetLastError
+KERNEL32.DLL!GetModuleHandleA
+KERNEL32.DLL!GetProcAddress
+KERNEL32.DLL!GetVersion
+KERNEL32.DLL!MoveFileA
+KERNEL32.DLL!ReadFile
+KERNEL32.DLL!ReleaseMutex
+KERNEL32.DLL!SetFilePointer
+KERNEL32.DLL!SetLastError
+KERNEL32.DLL!Sleep
+KERNEL32.DLL!WaitForSingleObject
+KERNEL32.DLL!WriteFile

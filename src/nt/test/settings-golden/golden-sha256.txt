@@ -1,0 +1,1 @@
+2b06e2f96dfb87ddb0644d2dd89ae52c131202ad1a71b5fb4b93016e5e2642d6  golden/nt-settings.tsv

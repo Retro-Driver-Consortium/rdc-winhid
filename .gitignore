@@ -1,0 +1,7 @@
+out/
+/temp/
+tools/
+external/
+__pycache__/
+*.pyc
+/build/host-*/

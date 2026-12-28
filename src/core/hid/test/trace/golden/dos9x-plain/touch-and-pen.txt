@@ -1,0 +1,10 @@
+group=dos9x-plain blobs platform/src/common/winusb9x/acpi.h=eb240bf16e02558641a562b85bea6b3d8830c15e platform/src/common/winusb9x/core.h=6f6adfd3d582495ed070e405f9f53ba3a2f9353e platform/src/common/winusb9x/winapi.h=658e0d08d26dbf6a72e900b1e2e2f69156ccd0e1 platform/src/i2c/i2chid/i2cbus.h=3660df8a052a4038519be4be818f479701aabd23 src/core/hid/test/trace/dos.c=2f8257544783d10f13aa1e0aa24f207e45e2aa31 src/core/hid/test/trace/fixture.h=94e2b0ddc65a3769ad90bc92b675b915ed0f6489 src/core/hid/test/trace/scenarios.py=ad9f64d476d4171635f513435cf3346eb491fff3 src/core/hid/test/trace/trace.py=d93ffb1f84071f6c64e5c754b66db92628a10c04 src/dos/core/hidmouse.c=2d8ff72d341288b062685711c4603571dfc87547 src/dos/core/usb.h=2e956df13a71544721e1c90d5eee2fd2585beebf src/include/hidtrace.h=0949ac483e4c3653def072cdc58479c6a93bbcd8 src/platform.commit=d8aca142f4007c2d3407b86fe27f51780f83444c
+descriptor 104 sha256=99342dee2f106c7797e06a2a4335711a5246fb682a56176572c62d54af445b87
+log hidmouse: tablet / touch screen, 1 buttons
+new 1
+report 4 02 03 30 70
+absolute 12336 28784 0 0 1
+report 4 03 07 ff 00
+report 4 02 00 00 00
+absolute 0 0 0 0 0
+free

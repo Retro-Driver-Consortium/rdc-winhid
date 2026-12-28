@@ -1,0 +1,25 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; Host fixture: a generic HID INF standing in for the system's own, the
+; prior binding a USB row hands back to.
+
+[Version]
+Signature="$CHICAGO$"
+Class=HIDClass
+Provider=%Provider%
+
+[Manufacturer]
+%Provider%=Generic
+
+[Generic]
+%Hid.Desc%=HID_Inst,USB\VID_0430&PID_056A
+
+[HID_Inst]
+AddReg=HID_AddReg
+
+[HID_AddReg]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,hidusb.sys
+
+[Strings]
+Provider="Generic"
+Hid.Desc="USB Human Interface Device"

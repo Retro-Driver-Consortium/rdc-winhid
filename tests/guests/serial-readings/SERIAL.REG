@@ -1,0 +1,6 @@
+REGEDIT4
+
+; SPDX-License-Identifier: GPL-2.0-or-later
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\RDCTSER\Parameters]
+"SerialTouch"="COM1 9600 elo"

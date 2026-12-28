@@ -1,0 +1,88 @@
+# layout.txt - the files the module tests need, staged as WINUSB 1.4 laid
+# them out. Three columns per line: input path, WINUSB 1.4's
+# path under src/, and the SHA-256 of the file here. The hash is of the
+# file's bytes with CRLF line endings normalised to LF, so it reads the
+# same whatever line endings a checkout gives the working tree. stage.py
+# checks each hash before it copies; a file changed here without this map
+# being updated stops the run.
+# tp.h is carried by all three test folders; the copies are identical and
+# stage as one file (src/tests/host/tp/tp.h).
+#
+src/core/engine/dos9x/ptp.c src/core/ptp.c a40fa09efc96f44d9dd3d4268a0235b7907495b664419e4140b54c5ab4ca6ad1
+src/common/winusb9x/acpi.c src/core/acpi.c 52f27a2883a87689be9c3a0fd1257db6f9462daefb7b9eba83a58edfed2b8832
+src/common/winusb9x/acpi.h src/core/acpi.h 632cd7f6e8988664680d48650e5fb5fd9f02afd5470d0e4b1333d274338dcd18
+src/core/i2chid/dos9x/i2c.c src/core/i2c.c 4f5930b7b8d5e14e93eeece78a123c49dd204236f69814a2f8c52790ebc4b169
+src/i2c/i2chid/i2cbus.h src/core/i2cbus.h 61774b7396b45c37d1c19865b0cda99c0071c2b4cb024fa779cab85d2d36e1c6
+src/core/smbus/dos9x/smbtp.c src/core/smbtp.c 44dc068c2a073b674b1107f87b3283e1d50cef5d0ed914c6d8af53b329bd0a58
+src/input/ps2tp/ps2vxd.h src/core/ps2vxd.h 2bd5baff8a9227b6c329aea76ae0aca48c456998ea134767e851fb0a03cf0687
+src/core/ps2/dos9x/ps2.c src/core/ps2.c 40cf6e1676b0adf5a19d8edb11bf8301902df33ba5b77cb76d8d23dd62fa5bf1
+src/core/ps2/dos9x/ps2tp.c src/core/ps2tp.c 77168efc2b76af2ff85a6338eb9ecdb215bc12b76f946dcd4ce3f2df28f8e523
+src/core/ps2/ps2.c src/core/ps2pad.c 899a21b65c5b13ab7c448d5dced7949d7ef7163342f72a41f6566a785ab95c83
+src/core/ps2/synaptics.c src/core/synaptics.c 1223fc35b71201b05faf13de4742f0641ff4fa99c3f50fdc14e984511ede2c78
+src/core/ps2/elan.c src/core/elan.c 77c4e4d20e96032c0fa022d98128d0260305ae691013958a9fe43e35b72215c9
+src/core/ps2/alps.c src/core/alps.c a3b0857d7db166468053cc43ca712deb5444ab6fd7b3eac3d2e26b13cdadd9b3
+src/core/ps2/alps_v3.c src/core/alps_v3.c 2686e4b3e609e3851655359a8ecf6576f254af1594bb0c177b41e42cc58296bb
+src/core/ps2/alps_v7.c src/core/alps_v7.c e38464b879b4232d579c84b98d9c4aa28f9417557f3108ba14408c3d74865715
+src/core/ps2/alps_v1.c src/core/alps_v1.c a7b3815d3a511dbeade65c534ccd41c3417d4f19927dd3a462cc6cfc49e881aa
+src/core/ps2/alps_v4.c src/core/alps_v4.c 681da3c8c386d0c0a731407b7fd60e8591ac42415fd38f8c3be8f4622fe1c4b1
+src/core/ps2/alps_v6.c src/core/alps_v6.c ab642e637337b514a3b69c280c44ca0d09737bda26d969c2c4872abc35ecb296
+src/core/ps2/alps_v8.c src/core/alps_v8.c a2fd5e8283938d3859821792b2cade48d0df5aa91df6db2c131f2e4fe39498db
+src/core/ps2/synold.c src/core/synold.c c149c51888964ac974fa0603e4995040ce510d432a24dbae6a904732a297a33e
+src/core/ps2/elan_v1.c src/core/elan_v1.c e7c730b52dade88e727f01fd97cb3d761d606bffb5d69bad16b947126bdacbc0
+src/core/ps2/focaltech.c src/core/focaltech.c 5b39bdb43d4043e0f00471b6ae528aaa4f5af91e7c8efb060f22a642c1608e6c
+src/core/ps2/cypress.c src/core/cypress.c d46184a0274f88e7ddffdd0e3aac868598e4b43c47de2c95946188c83c17db8e
+src/core/ps2/sentelic.c src/core/sentelic.c 3e48e2b067c5b9a09116f50b295c5c0f0420d3fa8467eb390780e2703fe2a5de
+src/core/ps2/lifebook.c src/core/lifebook.c 33bef36ac9a913cd74b46f121857f520c61f3a44a560e522ef741683e92739a7
+src/core/ps2/byd.c src/core/byd.c 120ec9126a67a9a575aa71a535a42d5880dddc01f43417bf3c0889105c69be3d
+src/core/ps2/vmmouse.c src/core/vmmouse.c f05c183e9dcc72bb4b4d7c2ca249bc9be22ab82be9becb06f5b67c31bdf5fc13
+src/core/ps2/ps2opt.c src/core/ps2opt.c 6306956827acb746b85987ad37bba70762a495c8b01f20360f271bfd377d0870
+src/core/ps2/tpoint.c src/core/tpoint.c 6df2c1b7a70997c65ec1c8a1ae3bbd3f03be7613ccc1dc571ce42e0386e234d4
+src/core/ps2/ps2.h src/core/ps2.h 8641b73ad87760e92e98ba9f2f3211d3f01e73fa323f7432b42f2208435863e6
+src/core/ps2/ps2priv.h src/core/ps2priv.h b25902c883e0053b1bedc1e051fafc515a5e04b47432d5e4460fbe5ad8e24bb2
+src/core/ps2/tpoint.h src/core/tpoint.h 40dab8fb9a9cb53111a9ae40b9f3cd219ada7fb0744686242e52cadfa2b71ac3
+src/core/ps2/dos9x/ps2host.h src/core/dos9x/ps2host.h 9faed001b2e0b9bf0b0bafe15233c1c23287d5864139096bb4a65378aa9834e1
+src/core/ps2/elan-stick.h src/core/elan-stick.h e3026f966b5f1df7470added34fb41a177c0aeb60030accb79744972b627dc52
+src/core/i2chid/dos9x/test/i2ctest.c src/tests/host/tp/i2ctest.c 646d40a3cd10a474c55f530dd33744b3390f239632588cb65100fd816d5f8d6a
+src/i2c/i2chid/test/acpitest.c src/tests/host/tp/acpitest.c f40ccdcd4204ded63da2ce4296a3538718d747f0a53ebcd40f4872ac3d06c2c4
+src/i2c/i2chid/test/acpiidtest.c src/tests/host/tp/acpiidtest.c e9e7855c4a9afdfec4e27c24666bf6ae1f65fb71893afb10ea3da283c20dc7d1
+src/i2c/i2chid/test/acpiidtables.inc src/tests/host/tp/acpiidtables.inc bce542ac1ca278eac23a7e31bc221400c1abcf0c7b4bf1f9c76cb0e7adb6723b
+src/core/i2chid/dos9x/test/tp.h src/tests/host/tp/tp.h 44d83ae7e1e6bde0c31798b11434c6265cd604f71df64dec5714e047d061c4e5
+src/core/smbus/dos9x/test/smbtest.c src/tests/host/tp/smbtest.c 02fdc31e51e5622025925f11584396263c00720b03f4c404490fe42372d579ab
+src/core/smbus/dos9x/test/tp.h src/tests/host/tp/tp.h 44d83ae7e1e6bde0c31798b11434c6265cd604f71df64dec5714e047d061c4e5
+src/core/ps2/dos9x/test/ps2test.c src/tests/host/tp/ps2test.c c0a889085f5dd94c00b8a503b76c84d2d5fedcf710706692e3dbbbe4aed643d7
+src/core/ps2/dos9x/test/ps2model.h src/tests/host/tp/ps2model.h c406eddb86077a27c81afaa8a78066305ab114f7e4cab4926d9b5ad1339e68bb
+src/core/ps2/dos9x/test/tp.h src/tests/host/tp/tp.h 44d83ae7e1e6bde0c31798b11434c6265cd604f71df64dec5714e047d061c4e5
+src/i2c/i2chid/dwi2c.c src/core/dwi2c.c c559e744d05d25bd30d218ff2b4a4a3978ed84a4af40cc128f1f3502b9287954
+src/dos/core/hidmouse.c src/core/hidmouse.c c3ac4e9bdfb3c92390d31df6d31e9a3d45bc3852be1a940df113a3f11263814b
+src/i2c/i2chid/test/ownertest.c src/tests/host/tp/ownertest.c 7aaf2614986a8480f4a54e297a11d91f445ca0ca44208a6aef93a409cb8db911
+src/i2c/i2chid/test/resolvetest.c src/tests/host/tp/resolvetest.c 960c229ad17a6896f096188cc3fd22d55fc03e9d6ec10281cfb921de86ec71e6
+src/i2c/i2chid/i2cif.h src/core/i2cif.h 2c2ce3dd9694f6152cdd6b64f3fb421c646522e2f01b77440c1156744a3d11b9
+src/i2c/i2chid/i2cif.c src/core/i2cif.c b8d3d3504b7f14ce7907be95263f093f52ac733056d59ba10ed0d449fdf56d03
+src/i2c/i2chid/test/i2cif_stub.h src/tests/host/tp/i2cif_stub.h 354a5e75d43b051c6320ab4f97ff12cc6898f55e75f5da659e416f62210c1705
+src/i2c/i2chid/test/i2cif_test.c src/tests/host/tp/i2cif_test.c f15ce9e6025a254d44b4c3125c814f1319be14452ce9105c7830092a0cdb6a8f
+src/core/ps2/mouse.c src/core/mouse.c f8c1c218660453f4de4f3c5ef96e13d74b79d60de924b06739405d6227272e79
+src/core/ps2/mouse.h src/core/mouse.h 6f228b4db20bdc8cb518f0bc775c105a6b21b38fe5ee85c253b2ba9f2cddb46b
+
+# Headers and provider support referenced at the platform pin
+include/plat_types.h src/core/plat_types.h d97d4ed56f3ef0d5e8994a06538c6fb1f7f23814c08e4da5ec03c1f0a7246e2e
+include/plat_i2c_bus.h src/core/plat_i2c_bus.h 8d36162cd187e06228d43d51ac3fe259bf76e0d189e6a59a013b4fd40f787b6b
+include/plat_smb_bus.h src/core/plat_smb_bus.h e6758e763880039d2caba80a66401471d09397703086fc9110f6700fc68fb8d2
+include/i2c/9x/i2cif.h src/core/i2c/9x/i2cif.h 4fa2192af9b8b5117f031c454518c0b8ae7ca97981cb1160da3405c6093cee66
+include/i2c/9x/acpi_ident.h src/core/i2c/9x/acpi_ident.h 75a0be028c1115c9b4fbf28c9a1cac6b7945f4c80ff4365b2fc48886a162f79f
+include/i2c/9x/acpi_hidi2c.h src/core/i2c/9x/acpi_hidi2c.h 1873f8850055ad53bf17956c14ee65e15c6946921526eaeb7d4b9bcb62047447
+src/common/i2c/i2c_result.h src/core/i2c_result.h 487a0b8117844729de65cb945a79bb0059b58b58805a1a94010313b74955a627
+src/common/i2c/i2c_result.c src/core/i2c_result.c 8ffe1c03830c17222be403d81f7aa65c2ef01b4adf6351f922eb37968c2d29aa
+src/common/winusb9x/platpublish.h src/core/platpublish.h f1d95f82c14e7dc476e5ad5dc869a6a3831a85dbcfdccb2984b056dc2099ea16
+src/common/winusb9x/acpi_int.h src/core/acpi_int.h 089b7282e28636788fb27f37e6b0eec0be45e5f96ac6bc9ff552302c2709814a
+src/common/winusb9x/acpigpio.c src/core/acpigpio.c 209ff08ebba5339075fb32cef39281db89a8db1ebfd71540def23f580ddb40eb
+src/common/winusb9x/pciraw.h src/core/pciraw.h 6ec52d44e282406fda1646de1a2af0c2baf3ba993fd78cd689d393239da2fc63
+src/i2c/i2chid/i2cif_private.h src/core/i2cif_private.h 6f333015bbc654f0d85644a18a54e08d1280115025e1105335b2492c118d0fb2
+include/plat_i2c_validate.c src/core/plat_i2c_validate.c fc996aee849b7e3dcc7fd7be7cb881bd65cbef5721385beeb30f1c645f91cbd5
+src/common/acpiident/acpi_aml_arg.inc src/acpiident/acpi_aml_arg.inc ae50477bf25f432e801823f4d67ff1fcbe68a785c39ce9ae17e888f7dd22eb2b
+src/common/acpiident/acpi_aml_const.inc src/acpiident/acpi_aml_const.inc a616d566729225c1082e30280d8b47ca3352629dc209ed80d12d1ad629c56247
+src/common/acpiident/acpi_ident.inc src/acpiident/acpi_ident.inc 97eda82178b4aa9c3f88c7bdb7f569e4748f41ea6e33400c88b36007a5da3a25
+src/common/acpiident/acpi_ident_types.h src/acpiident/acpi_ident_types.h a1825191c8e37c20f358bd9d887470ef8bbafab5e9e4ef4470eecc46b2fb0331
+src/common/acpiident/acpi_name_id.inc src/acpiident/acpi_name_id.inc a98e156add74a700737acaaeb4d57bc8574665b741966120d06ea0b8ef6b9a68
+src/common/acpiident/acpi_pkglen.inc src/acpiident/acpi_pkglen.inc 986eabcf4187a87372c15bb129d85f3eabaab76212a489c4764296f538bc7f28
+src/common/acpiident/acpi_pnp0c50.inc src/acpiident/acpi_pnp0c50.inc f5a8545b5345094b43c45f93aaca59599769a8a97d73cb54c6b544686f5b5345
+src/common/acpiident/acpi_single_return.inc src/acpiident/acpi_single_return.inc 5c0c466ff7a8b469cf5e50285ac8874fe29eed677880fb856153881cb25fe404

@@ -1,0 +1,22 @@
+# matrix DRIVERS VARIANTS KEYS CASE-GROUP NAMES...
+# cases CASE-GROUP TYPE:PAYLOAD ...  A dash denotes no payload.
+cases common missing:- dword:0 dword:1 dword:2 dword:3 dword:4 dword:7 dword:8 dword:9 dword:10 dword:11 dword:19 dword:20 dword:21 dword:39 dword:40 dword:41 dword:59 dword:60 dword:61 dword:79 dword:80 dword:81 dword:99 dword:100 dword:101 dword:199 dword:200 dword:201 dword:255 dword:256 dword:257 dword:899 dword:900 dword:901 dword:999 dword:1000 dword:1001 dword:1499 dword:1500 dword:1501 dword:0x152c dword:0xffff dword:0x10000 dword:0x7fffffff dword:0x80000000 dword:0xfffffffe dword:0xffffffff sz:1
+cases fallback missing:- dword:0 dword:1 dword:0xfffffffe dword:0xffffffff sz:1
+cases start no-key:- missing:- dword:0 dword:1 dword:2 dword:3 dword:4 dword:5 dword:0xfffffffe dword:0xffffffff sz:1
+matrix platps2,platsmb,plathidi legacy,wdm parameters common DebugLevel DebugPort BootWaitMs NoPollTimer TimerResolution ClockCheck ReportWheel PciReloc DisableKeyboard DisableMouse MouseSpeed MouseAccel MouseInvertWheel MouseSwapButtons TouchHoldTime TouchpadTap TouchpadTapTime TouchpadTapDrag TouchpadScroll TouchpadSpeed TouchpadScrollSpeed TouchpadAccel TouchpadSwipe TouchpadEdgeScroll TouchpadGestures Ps2 Ps2Touchpad Ps2MouseRate Ps2MouseResolution I2cHid I2cHidAml I2cHidGpio Smbus SmbusTouchpad I2cOwnedCount I2cOwned0 I2cOwned1 I2cOwned2 I2cOwned3 I2cOwned4 I2cOwned5 I2cOwned6 I2cOwned7 SmbOwnedCount SmbOwned0 SmbOwned1 SmbOwned2 SmbOwned3 SmbOwned4 SmbOwned5 SmbOwned6 SmbOwned7 InterTouch DeviceWake
+matrix platps2,platsmb,plathidi legacy,wdm service fallback DebugLevel DebugPort BootWaitMs NoPollTimer TimerResolution ClockCheck ReportWheel PciReloc DisableKeyboard DisableMouse MouseSpeed MouseAccel MouseInvertWheel MouseSwapButtons TouchHoldTime TouchpadTap TouchpadTapTime TouchpadTapDrag TouchpadScroll TouchpadSpeed TouchpadScrollSpeed TouchpadAccel TouchpadSwipe TouchpadEdgeScroll TouchpadGestures Ps2 Ps2Touchpad Ps2MouseRate Ps2MouseResolution I2cHid I2cHidAml I2cHidGpio Smbus SmbusTouchpad I2cOwnedCount I2cOwned0 I2cOwned1 I2cOwned2 I2cOwned3 I2cOwned4 I2cOwned5 I2cOwned6 I2cOwned7 SmbOwnedCount SmbOwned0 SmbOwned1 SmbOwned2 SmbOwned3 SmbOwned4 SmbOwned5 SmbOwned6 SmbOwned7
+matrix platps2,plathidi legacy Kbdclass\Parameters common ConnectMultiplePorts
+matrix platps2,platsmb,plathidi legacy Mouclass\Parameters common ConnectMultiplePorts
+matrix platps2,platsmb legacy i8042prt start Start
+matrix platsmb legacy platps2 start Start
+cases ids missing:- multi:id multi:other sz:id dword:0 dword:1 dword:0xffffffff
+cases filter missing:- multi:driver multi:other sz:driver dword:0 dword:1 dword:0xffffffff
+cases enum-service missing:- sz:driver sz:other multi:driver dword:0 dword:1 dword:0xffffffff
+matrix platps2 wdm Enum\ACPI\Fixture\0,Enum\ISAPNP\Fixture\0,Enum\ROOT\Fixture\0,Enum\BIOS\Fixture\0 ids HardwareID CompatibleIDs
+matrix platps2 wdm Enum\ACPI\Fixture\0,Enum\ISAPNP\Fixture\0,Enum\ROOT\Fixture\0,Enum\BIOS\Fixture\0 filter UpperFilters
+matrix platsmb wdm Enum\PCI\Fixture\0 ids HardwareID CompatibleIDs
+matrix platsmb wdm Enum\PCI\Fixture\0 enum-service Service
+matrix plathidi wdm Enum\PLATI2C\Fixture\0 ids HardwareID CompatibleIDs
+matrix plathidi wdm Enum\PLATI2C\Fixture\0 enum-service Service
+cases priority precedence-u32:0 precedence-u32:1 precedence-u32:0xffffffff precedence-sz:1
+matrix platps2,platsmb,plathidi legacy,wdm parameters priority DebugLevel

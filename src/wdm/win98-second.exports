@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Windows 98 SE retail export names.
+# NTKERN in VMM32.VXD (kernel and HAL), HIDCLASS.SYS and USBD.SYS.
+# Source: rdc-usb-function-drivers scripts/imports/win98-second.exports.
+# The HIDCLASS and USBD names also match the retail PE export tables.
+hal.dll KeGetCurrentIrql
+hal.dll KfAcquireSpinLock
+hal.dll KfReleaseSpinLock
+hidclass.sys HidRegisterMinidriver
+ntoskrnl.exe DbgPrint
+ntoskrnl.exe ExAllocatePool
+ntoskrnl.exe ExAllocatePoolWithTag
+ntoskrnl.exe ExFreePool
+ntoskrnl.exe InterlockedDecrement
+ntoskrnl.exe InterlockedExchange
+ntoskrnl.exe InterlockedIncrement
+ntoskrnl.exe IoAllocateIrp
+ntoskrnl.exe IoCancelIrp
+ntoskrnl.exe IoCreateDevice
+ntoskrnl.exe IoCreateSymbolicLink
+ntoskrnl.exe IoDeleteDevice
+ntoskrnl.exe IoDeleteSymbolicLink
+ntoskrnl.exe IoFreeIrp
+ntoskrnl.exe IoGetDeviceProperty
+ntoskrnl.exe IoInitializeIrp
+ntoskrnl.exe IoIsWdmVersionAvailable
+ntoskrnl.exe IoOpenDeviceRegistryKey
+ntoskrnl.exe IoReleaseCancelSpinLock
+ntoskrnl.exe IofCallDriver
+ntoskrnl.exe IofCompleteRequest
+ntoskrnl.exe KeBugCheckEx
+ntoskrnl.exe KeCancelTimer
+ntoskrnl.exe KeClearEvent
+ntoskrnl.exe KeGetCurrentThread
+ntoskrnl.exe KeInitializeDpc
+ntoskrnl.exe KeInitializeEvent
+ntoskrnl.exe KeInitializeSpinLock
+ntoskrnl.exe KeInitializeTimer
+ntoskrnl.exe KeInsertQueueDpc
+ntoskrnl.exe KeQueryInterruptTime
+ntoskrnl.exe KeQueryTimeIncrement
+ntoskrnl.exe KeSetEvent
+ntoskrnl.exe KeSetTimer
+ntoskrnl.exe KeTickCount
+ntoskrnl.exe KeWaitForSingleObject
+ntoskrnl.exe ObfDereferenceObject
+ntoskrnl.exe ObfReferenceObject
+ntoskrnl.exe PoCallDriver
+ntoskrnl.exe PoStartNextPowerIrp
+ntoskrnl.exe PsCreateSystemThread
+ntoskrnl.exe PsTerminateSystemThread
+ntoskrnl.exe RtlEqualUnicodeString
+ntoskrnl.exe RtlInitUnicodeString
+ntoskrnl.exe ZwClose
+ntoskrnl.exe ZwEnumerateKey
+ntoskrnl.exe ZwOpenKey
+ntoskrnl.exe ZwQueryKey
+ntoskrnl.exe ZwQueryValueKey
+ntoskrnl.exe ZwSetValueKey
+usbd.sys _USBD_CreateConfigurationRequestEx@8
+usbd.sys _USBD_ParseConfigurationDescriptorEx@28
+usbd.sys _USBD_RegisterHcFilter@8

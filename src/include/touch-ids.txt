@@ -1,0 +1,97 @@
+# Record 0002 section 7.2 F3, in the grammar of record 0030 sections 3.2 to 3.4.
+# Comment lines start with #. A shipped id is USB\VID_vvvv&PID_pppp, optionally
+# followed by &REV_rrrr and then by &MI_nn, then optionally by one space and a
+# comma-separated list of package tags; ids compare without regard to case.
+# Every shipped id is reserved for RDCTOUCH.SYS: other HID installers never bind
+# a device node any of whose hardware ids equals it. A &REV_ id reserves that
+# revision only; an &MI_nn id reserves that function only.
+# Tag "hosted": also in the hosted 95 INF and the NT 3.1 to 4.0 hosted keys.
+# Lines starting with "test-only " are never put in a shipped INF or a
+# hosted-driver binding list.
+
+# Shipped IDs
+# ELAN internal USB touch screen reported by the maintainers from Device Manager.
+USB\VID_04F3&PID_2D4A
+# Panasonic CF-F3 internal touch screen reported by the maintainers.
+USB\VID_0430&PID_056A hosted
+
+# Test-only IDs (pid.codes products used by the QEMU usb-mtouch screen and pen)
+test-only USB\VID_1209&PID_0005
+test-only USB\VID_1209&PID_0006
+# The QEMU usb-vtouch vendor packet panel, one bcdDevice for each family
+test-only USB\VID_1209&PID_0007
+# The touch screen function of the QEMU usb-touch-composite device
+test-only USB\VID_1209&PID_0008&MI_01
+# The QEMU usb-wacom tablet: 0100 and 0101 are one interface, 0102 and 0103 a pen and a touch function
+test-only USB\VID_1209&PID_0009&REV_0100
+test-only USB\VID_1209&PID_0009&REV_0101
+test-only USB\VID_1209&PID_0009&REV_0102&MI_00
+test-only USB\VID_1209&PID_0009&REV_0102&MI_01
+test-only USB\VID_1209&PID_0009&REV_0103&MI_00
+test-only USB\VID_1209&PID_0009&REV_0103&MI_01
+
+# Untried devices (tag "untried"): no descriptor dump and no reading on any real unit; listed by the
+# maintainers' decision from the id tables of Linux v6.12. Offered by Setup only when asked for, in
+# INFs of their own, and not reserved against other drivers.
+# drivers/input/touchscreen/usbtouchscreen.c, usbtouch_devices: vendor packet panels.
+USB\VID_3823&PID_0001 untried
+USB\VID_3823&PID_0002 untried
+USB\VID_0EEF&PID_0001 untried
+USB\VID_0EEF&PID_0002 untried
+USB\VID_134C&PID_0001 untried
+USB\VID_134C&PID_0002 untried
+USB\VID_134C&PID_0003 untried
+USB\VID_134C&PID_0004 untried
+USB\VID_0596&PID_0001 untried
+USB\VID_0403&PID_F9E9 untried
+USB\VID_16E3&PID_F9E9 untried
+USB\VID_0637&PID_0001 untried
+USB\VID_0AFA&PID_03E8 untried
+USB\VID_255E&PID_0001 untried
+USB\VID_595A&PID_0001 untried
+USB\VID_6615&PID_0001 untried
+USB\VID_6615&PID_0012 untried
+USB\VID_1391&PID_1000 untried
+USB\VID_0DFC&PID_0001 untried
+USB\VID_08F2&PID_007F untried
+USB\VID_08F2&PID_00CE untried
+USB\VID_08F2&PID_00F4 untried
+USB\VID_0F92&PID_0001 untried
+USB\VID_1AC7&PID_0001 untried
+USB\VID_14C8&PID_0003 untried
+USB\VID_0664&PID_0309 untried
+USB\VID_0664&PID_0306 untried
+USB\VID_04E7&PID_0020 untried
+USB\VID_7374&PID_0001 untried
+# drivers/hid/wacom_wac.c, wacom_features of the id: Wacom pen tablets without touch.
+USB\VID_056A&PID_0010 untried
+USB\VID_056A&PID_0011 untried
+USB\VID_056A&PID_0012 untried
+USB\VID_056A&PID_0013 untried
+USB\VID_056A&PID_0014 untried
+USB\VID_056A&PID_0015 untried
+USB\VID_056A&PID_0016 untried
+USB\VID_056A&PID_0017 untried
+USB\VID_056A&PID_0018 untried
+USB\VID_056A&PID_0019 untried
+USB\VID_056A&PID_0060 untried
+USB\VID_056A&PID_0061 untried
+USB\VID_056A&PID_0062 untried
+USB\VID_056A&PID_0063 untried
+USB\VID_056A&PID_0064 untried
+USB\VID_056A&PID_0065 untried
+USB\VID_056A&PID_0069 untried
+USB\VID_056A&PID_006A untried
+USB\VID_056A&PID_006B untried
+USB\VID_056A&PID_00D4 untried
+USB\VID_056A&PID_00D5 untried
+USB\VID_056A&PID_0300 untried
+USB\VID_056A&PID_0301 untried
+USB\VID_056A&PID_037A untried
+USB\VID_056A&PID_037B untried
+USB\VID_056A&PID_0090 untried
+USB\VID_056A&PID_0097 untried
+USB\VID_056A&PID_00EC untried
+USB\VID_056A&PID_00EF untried
+USB\VID_056A&PID_012C untried
+USB\VID_056A&PID_6004 untried
