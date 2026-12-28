@@ -1,0 +1,1145 @@
+@@ ALPS v1
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <0A >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <33 <02 <0A >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <00 <00 <0A >EA <FA >E1 <FE >E1 <FE >E1 <FE >FF <FA <AA
+<00 >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <0A >E8 <FA >00 <FA
+>E7 <FA >E7 <FA >E7 <FA >E9 <FA <33 <02 <0A >E8 <FA >00 <FA >EC <FA >EC <FA >EC
+<FA >E9 <FA <00 <00 <0A >EA <FA >E9 <FA <10 <00 <64 >F5 <FA >F5 <FA >E8 <FA >00
+<FA >F5 <FA >F5 <FA >F5 <FA >E9 <FA <10 <00 <64 >F5 <FA >F5 <FA >F5 <FA >F5 <FA
+>F4 <FA >F0 <FA >EA <FA >F5 <FA
+engine x 0..1023 y 0..767 flags 4
+probe 3 version 1 status 0 identity 33020A, ALPS v1: ALPS v1, x 0..1023 y 0..767
+>F4 <FA <8A <32 <02 <01 <66 <3C
+frame 1, buttons 0
+  0: 306 230
+<8A <47 <02 <01 <6D <3C
+frame 1, buttons 0
+  0: 327 237
+<8A <5B <12 <01 <75 <3C
+frame 1, buttons 1
+  0: 347 245
+<8A <5B <12 <01 <75 <3C
+frame 1, buttons 1
+  0: 347 245
+<8A <5B <12 <01 <75 <3C
+frame 1, buttons 1
+  0: 347 245
+<8A <5B <12 <01 <75 <3C
+frame 1, buttons 1
+  0: 347 245
+<8A <5B <12 <01 <75 <3C
+frame 1, buttons 1
+  0: 347 245
+lost
+<8A <66 <02 <01 <7D <3C
+frame 1, buttons 0
+  0: 358 253
+<8A <66 <02 <01 <7D <3C
+frame 1, buttons 0
+  0: 358 253
+<8A <66 <02 <01 <7D <3C
+frame 1, buttons 0
+  0: 358 253
+<8A <66 <02 <01 <7D <3C
+frame 1, buttons 0
+  0: 358 253
+<8B <2D <02 <01 <7D <3C
+frame 1, buttons 0
+  0: 429 253
+<8B <37 <02 <01 <7D <3C
+frame 1, buttons 0
+  0: 439 253
+<8B <42 <02 <01 <7D <3C
+frame 1, buttons 0
+  0: 450 253
+<88 <00 <00 <00 <00 <00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ ALPS v3
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <02 <64 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <88 <07 <9D >EA <FA >FF <FA <AA <00 >E8 <FA >00 <FA >E6
+<FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA >E7 <FA >E7 <FA >E7 <FA
+>E9 <FA <73 <02 <64 >E8 <FA >00 <FA >EC <FA >EC <FA >EC <FA >E9 <FA <88 <07 <9D
+>EA <FA >EC <FA >EC <FA >EC <FA >E9 <FA <88 <07 <9D >EC <FA >F0 <FA >F0 <FA >F0
+<FA >F3 <FA >64 <FA >E9 <FA <00 <08 <00 >EA <FA >EC <FA >EC <FA >EC <FA >E9 <FA
+<88 <07 <9D >EC <FA >F0 <FA >F0 <FA >F0 <FA >F3 <FA >14 <FA >E9 <FA <00 <04 <00
+>F0 <FA >F3 <FA >3C <FA >EC <FA >F0 <FA >F0 <FA >F0 <FA >F3 <FA >3C <FA >E9 <FA
+<00 <06 <00 >F0 <FA >F6 <FA >EC <FA >F0 <FA >F0 <FA >F0 <FA >F3 <FA >50 <FA >E9
+<FA <00 <07 <00 >F0 <FA >F6 <FA >EC <FA >F0 <FA >F6 <FA >F3 <FA >14 <FA >F3 <FA
+>14 <FA >E9 <FA <01 <44 <00 >F0 <FA >F3 <FA >14 <FA >EC <FA >F0 <FA >F6 <FA >F3
+<FA >28 <FA >F3 <FA >C8 <FA >E9 <FA <01 <59 <00 >F0 <FA >F3 <FA >0A <FA >EC <FA
+>F0 <FA >F6 <FA >F3 <FA >3C <FA >F3 <FA >0A <FA >E9 <FA <01 <63 <00 >EC <FA >F0
+<FA >F6 <FA >F3 <FA >3C <FA >F3 <FA >0A <FA >F0 <FA >F3 <FA >0A <FA >EC <FA >F0
+<FA >F6 <FA >F3 <FA >3C <FA >E7 <FA >E9 <FA <01 <62 <00 >EC <FA >F0 <FA >F6 <FA
+>F3 <FA >3C <FA >E7 <FA >F0 <FA >F3 <FA >14 <FA >EA <FA >F3 <FA >64 <FA
+engine x 0..2000 y 0..1400 flags 2
+probe 3 version 3 status 0 identity 730264, ALPS v3 (Pinnacle): ALPS v3 (Pinnacle), x 0..2000 y 0..1400
+>F4 <FA <8F <25 <1A <00 <24 <3C
+frame 1, buttons 0
+  0: 600 420
+<8F <28 <1B <00 <02 <3C
+frame 1, buttons 0
+  0: 640 434
+<8F <2A <1C <01 <20 <3C
+frame 1, buttons 1
+  0: 680 448
+<8F <2A <1C <01 <60 <3C <CF <18 <4C <10 <0C <01
+frame 2, buttons 1
+  0: 680 448
+  1: 1500 910
+<8F <2A <1C <01 <60 <3C <CF <18 <4C <10 <0C <01
+frame 2, buttons 1
+  0: 680 448
+  1: 1500 910
+<8F <2A <1C <01 <60 <3C <CF <18 <4C <10 <0C <01
+frame 2, buttons 1
+  0: 680 448
+  1: 1500 910
+<8F <2A <1C <01 <60 <3C <CF <18 <4C <10 <0C <01
+frame 2, buttons 1
+  0: 680 448
+  1: 1500 910
+lost
+<8F <2B <1C <00 <7E <3C <CF <18 <4C <10 <0C <01
+frame 2, buttons 0
+  0: 700 462
+  1: 1500 910
+<8F <2B <1C <00 <7E <3C <CF <18 <4C <10 <0C <01
+frame 2, buttons 0
+  0: 700 462
+  1: 1500 910
+<8F <2B <1C <00 <7E <3C <CF <18 <4C <10 <0C <01
+frame 2, buttons 0
+  0: 700 462
+  1: 1500 910
+<8F <2B <1C <00 <7E <3C <CF <18 <46 <10 <0C <01
+frame 2, buttons 0
+  0: 700 462
+  1: 1500 1050
+<8F <34 <1C <00 <2E <3C
+frame 1, buttons 0
+  0: 840 462
+<8F <35 <1C <00 <3E <3C
+frame 1, buttons 0
+  0: 860 462
+<8F <37 <1C <00 <0E <3C
+frame 1, buttons 0
+  0: 880 462
+<8F <00 <00 <00 <00 <00
+frame 0, buttons 0
+packets 23, errors 3, resyncs 0
+@@ ALPS v3 Rushmore
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <02 <64 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <88 <08 <1D >EA <FA >FF <FA <AA <00 >E8 <FA >00 <FA >E6
+<FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA >E7 <FA >E7 <FA >E7 <FA
+>E9 <FA <73 <02 <64 >E8 <FA >00 <FA >EC <FA >EC <FA >EC <FA >E9 <FA <88 <08 <1D
+>EA <FA >EC <FA >EC <FA >EC <FA >E9 <FA <88 <08 <1D >EC <FA >E8 <FA >01 <FA >E7
+<FA >E8 <FA >01 <FA >F3 <FA >64 <FA >E9 <FA <C2 <C8 <00 >EA <FA >EC <FA >EC <FA
+>EC <FA >E9 <FA <88 <08 <1D >EC <FA >E8 <FA >01 <FA >E7 <FA >E8 <FA >02 <FA >F3
+<FA >C8 <FA >E9 <FA <C2 <D9 <00 >EC <FA >E8 <FA >01 <FA >E7 <FA >E8 <FA >01 <FA
+>E8 <FA >00 <FA >F0 <FA >F0 <FA >EC <FA >E8 <FA >01 <FA >E7 <FA >E8 <FA >01 <FA
+>F3 <FA >3C <FA >E9 <FA <C2 <C6 <00 >F0 <FA >F0 <FA >EC <FA >E8 <FA >01 <FA >E7
+<FA >E8 <FA >01 <FA >F3 <FA >C8 <FA >F3 <FA >3C <FA >F3 <FA >14 <FA >EC <FA >E8
+<FA >01 <FA >E7 <FA >E8 <FA >01 <FA >F3 <FA >14 <FA >E9 <FA <C2 <C4 <00 >F0 <FA
+>E7 <FA >EA <FA
+engine x 0..2000 y 0..1400 flags 2
+probe 3 version 31 status 0 identity 730264, ALPS v3 (Rushmore): ALPS v3 (Rushmore), x 0..2000 y 0..1400
+>F4 <FA <8F <25 <1A <00 <24 <3C
+frame 1, buttons 0
+  0: 600 420
+<8F <28 <1B <00 <02 <3C
+frame 1, buttons 0
+  0: 640 434
+<8F <2A <1C <01 <20 <3C
+frame 1, buttons 1
+  0: 680 448
+<8F <2A <1C <01 <60 <3C <8F <18 <58 <10 <18 <41
+frame 2, buttons 1
+  0: 680 448
+  1: 1533 954
+<8F <2A <1C <01 <60 <3C <8F <18 <18 <30 <18 <41
+frame 2, buttons 1
+  0: 680 448
+  1: 1533 1081
+<8F <2A <1C <01 <60 <3C <8F <18 <18 <30 <18 <41
+frame 2, buttons 1
+  0: 680 448
+  1: 1533 1081
+<8F <2A <1C <01 <60 <3C <8F <18 <18 <30 <18 <41
+frame 2, buttons 1
+  0: 680 448
+  1: 1533 1081
+lost
+<8F <2B <1C <00 <7E <3C <8F <18 <18 <30 <18 <41
+frame 2, buttons 0
+  0: 700 462
+  1: 1533 1081
+<8F <2B <1C <00 <7E <3C <8F <18 <18 <30 <18 <41
+frame 2, buttons 0
+  0: 700 462
+  1: 1533 1081
+<8F <2B <1C <00 <7E <3C <8F <18 <18 <30 <18 <41
+frame 2, buttons 0
+  0: 700 462
+  1: 1533 1081
+<8F <2B <1C <00 <7E <3C <8F <18 <18 <30 <18 <41
+frame 2, buttons 0
+  0: 700 462
+  1: 1533 1081
+<8F <34 <1C <00 <2E <3C
+frame 1, buttons 0
+  0: 840 462
+<8F <35 <1C <00 <3E <3C
+frame 1, buttons 0
+  0: 860 462
+<8F <37 <1C <00 <0E <3C
+frame 1, buttons 0
+  0: 880 462
+<8F <00 <00 <00 <00 <00
+frame 0, buttons 0
+packets 23, errors 3, resyncs 0
+@@ ALPS v4
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <02 <64 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <88 <07 <8A >EA <FA >E1 <FE >E1 <FE >E1 <FE >FF <FA <AA
+<00 >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA
+>E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <02 <64 >E8 <FA >00 <FA >EC <FA >EC <FA >EC
+<FA >E9 <FA <88 <07 <8A >EA <FA >EC <FA >EC <FA >EC <FA >E9 <FA <88 <07 <8A >F5
+<FA >F4 <FA >F4 <FA >F4 <FA >F3 <FA >14 <FA >E9 <FA <00 <04 <00 >F4 <FA >E7 <FA
+>F5 <FA >F4 <FA >F4 <FA >F4 <FA >F3 <FA >50 <FA >F3 <FA >64 <FA >E8 <FA >01 <FA
+>F5 <FA >F4 <FA >F6 <FA >F3 <FA >14 <FA >F3 <FA >C8 <FA >F4 <FA >F3 <FA >0A <FA
+>F5 <FA >F4 <FA >F6 <FA >F3 <FA >3C <FA >F4 <FA >F4 <FA >F3 <FA >0A <FA >F5 <FA
+>F4 <FA >F6 <FA >F3 <FA >50 <FA >E6 <FA >F6 <FA >F3 <FA >28 <FA >F5 <FA >F4 <FA
+>F6 <FA >F3 <FA >28 <FA >F6 <FA >F4 <FA >F6 <FA >F5 <FA >F4 <FA >F6 <FA >F3 <FA
+>3C <FA >F3 <FA >64 <FA >F4 <FA >F3 <FA >0A <FA >F5 <FA >F4 <FA >F6 <FA >F3 <FA
+>14 <FA >F2 <FA <00 >F4 <FA >F3 <FA >0A <FA >F5 <FA >F4 <FA >F6 <FA >F3 <FA >3C
+<FA >F6 <FA >F4 <FA >F3 <FA >0A <FA >EA <FA >F3 <FA >C8 <FA >F3 <FA >64 <FA >F3
+<FA >50 <FA >F2 <FA <03 >F3 <FA >64 <FA
+engine x 0..2000 y 0..1400 flags 2
+probe 3 version 4 status 0 identity 730264, ALPS v4: ALPS v4, x 0..2000 y 0..1400
+>F4 <FA <8F <25 <1A <24 <00 <3C <4C <00
+frame 1, buttons 0
+  0: 600 420
+<8F <28 <1B <02 <00 <3C <00 <0C
+frame 1, buttons 0
+  0: 640 434
+<8F <2A <1C <20 <01 <3C <00 <00
+frame 1, buttons 1
+  0: 680 448
+<8F <2A <1C <20 <01 <3C <58 <18
+frame 1, buttons 1
+  0: 680 448
+<8F <2A <1C <20 <01 <3C <03 <0C
+frame 1, buttons 1
+  0: 680 448
+<8F <2A <1C <20 <01 <3C <00 <00
+frame 2, buttons 1
+  0: 680 448
+  1: 1500 910
+<8F <2A <1C <20 <01 <3C <58 <18
+frame 2, buttons 1
+  0: 680 448
+  1: 1500 910
+lost
+<8F <2B <1C <3E <00 <3C <00 <00
+frame 1, buttons 0
+  0: 700 462
+<8F <2B <1C <3E <00 <3C <58 <18
+frame 1, buttons 0
+  0: 700 462
+<8F <2B <1C <3E <00 <3C <03 <0C
+frame 1, buttons 0
+  0: 700 462
+<8F <2B <1C <3E <00 <3C <00 <00
+frame 2, buttons 0
+  0: 700 462
+  1: 1500 910
+<8F <34 <1C <2E <00 <3C <70 <00
+frame 2, buttons 0
+  0: 700 462
+  1: 1500 910
+<8F <35 <1C <3E <00 <3C <00 <0C
+frame 2, buttons 0
+  0: 700 462
+  1: 1500 910
+<8F <37 <1C <0E <00 <3C <00 <00
+frame 1, buttons 0
+  0: 880 462
+<8F <00 <00 <00 <00 <00 <40 <00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ ALPS v5
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <03 <50 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <73 <02 <0A >EA <FA >FF <FA <AA <00 >E8 <FA >00 <FA >E6
+<FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA >E7 <FA >E7 <FA >E7 <FA
+>E9 <FA <73 <03 <50 >E8 <FA >00 <FA >EC <FA >EC <FA >EC <FA >E9 <FA <73 <02 <0A
+>EA <FA >EC <FA >EC <FA >EC <FA >E9 <FA <73 <02 <0A >EC <FA >F0 <FA >F0 <FA >F3
+<FA >0A <FA >F3 <FA >0A <FA >E9 <FA <00 <33 <8B >EA <FA >F3 <FA >64 <FA >F3 <FA
+>28 <FA
+engine x 0..1152 y 0..512 flags 2
+probe 3 version 5 status 0 identity 730350, ALPS v5 (Dolphin): ALPS v5 (Dolphin), x 0..1152 y 0..512
+>F4 <FA <C8 <59 <19 <00 <12 <3C
+frame 1, buttons 0
+  0: 345 153
+<C8 <70 <1E <00 <12 <3C
+frame 1, buttons 0
+  0: 368 158
+<C8 <07 <23 <01 <13 <3C
+frame 1, buttons 1
+  0: 391 163
+<CA <07 <23 <01 <13 <3C <EC <78 <00 <00 <03 <03
+frame 2, buttons 1
+  0: 391 163
+  1: 800 256
+<CA <07 <23 <01 <13 <3C <EC <58 <01 <00 <03 <03
+frame 2, buttons 1
+  0: 391 163
+  1: 800 416
+<CA <07 <23 <01 <13 <3C <EC <58 <01 <00 <03 <03
+frame 2, buttons 1
+  0: 391 163
+  1: 800 416
+<CA <07 <23 <01 <13 <3C <EC <58 <01 <00 <03 <03
+frame 2, buttons 1
+  0: 391 163
+  1: 800 416
+lost
+<CA <13 <28 <00 <13 <3C <EC <58 <01 <00 <03 <03
+frame 2, buttons 0
+  0: 403 168
+  1: 800 416
+<CA <13 <28 <00 <13 <3C <EC <58 <01 <00 <03 <03
+frame 2, buttons 0
+  0: 403 168
+  1: 800 416
+<CA <13 <28 <00 <13 <3C <EC <58 <01 <00 <03 <03
+frame 2, buttons 0
+  0: 403 168
+  1: 800 416
+<CA <13 <28 <00 <13 <3C <EC <58 <01 <00 <03 <03
+frame 2, buttons 0
+  0: 403 168
+  1: 800 416
+<C8 <63 <28 <00 <13 <3C
+frame 1, buttons 0
+  0: 483 168
+<C8 <6F <28 <00 <13 <3C
+frame 1, buttons 0
+  0: 495 168
+<C8 <7A <28 <00 <13 <3C
+frame 1, buttons 0
+  0: 506 168
+<CC <00 <00 <00 <00 <00
+frame 0, buttons 0
+packets 23, errors 3, resyncs 0
+@@ ALPS v6
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <00 <14 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <00 <00 <64 >EA <FA >E1 <FE >E1 <FE >E1 <FE >FF <FA <AA
+<00 >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA
+>E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <00 <14 >E8 <FA >00 <FA >EC <FA >EC <FA >EC
+<FA >E9 <FA <00 <00 <64 >EA <FA >E7 <FA >E7 <FA >E7 <FA >F5 <FA >E6 <FA >E6 <FA
+>E6 <FA >F3 <FA >C8 <FA >F3 <FA >14 <FA >E6 <FA >E6 <FA >E6 <FA >F5 <FA >EC <FA
+>E9 <FA <00 <00 <14 >F5 <FA >F5 <FA >E7 <FA >E6 <FA >E7 <FA >E9 <FA <10 <00 <14
+>F4 <FA >F4 <FA >E8 <FA >00 <FA >F4 <FA >F4 <FA >F4 <FA >F4 <FA >F3 <FA >0A <FA
+>F2 <FA <00 >F3 <FA >0A <FA >F5 <FA >EC <FA
+engine x 0..2047 y 0..1535 flags 4
+probe 3 version 6 status 0 identity 730014, ALPS v6: ALPS v6, x 0..2047 y 0..1535, trackstick
+>F4 <FA <FF <66 <CC <20 <18 <3C
+frame 1, buttons 0
+  0: 614 460
+<FF <8F <DB <28 <18 <3C
+frame 1, buttons 0
+  0: 655 475
+<FF <B7 <EB <29 <18 <3C
+pointer 0 0, wheel 0, pan 0, buttons 1
+frame 1, buttons 0
+  0: 695 491
+<FF <B7 <EB <29 <18 <3C
+frame 1, buttons 0
+  0: 695 491
+<FF <B7 <EB <29 <18 <3C
+frame 1, buttons 0
+  0: 695 491
+<FF <B7 <EB <29 <18 <3C
+frame 1, buttons 0
+  0: 695 491
+<FF <B7 <EB <29 <18 <3C
+frame 1, buttons 0
+  0: 695 491
+lost
+<FF <CC <FA <28 <18 <3C
+pointer 0 0, wheel 0, pan 0, buttons 0
+frame 1, buttons 0
+  0: 716 506
+<FF <CC <FA <28 <18 <3C
+frame 1, buttons 0
+  0: 716 506
+<FF <CC <FA <28 <18 <3C
+frame 1, buttons 0
+  0: 716 506
+<FF <CC <FA <28 <18 <3C
+frame 1, buttons 0
+  0: 716 506
+<FF <5B <FA <30 <18 <3C
+frame 1, buttons 0
+  0: 859 506
+<FF <70 <FA <30 <18 <3C
+frame 1, buttons 0
+  0: 880 506
+<FF <84 <FA <38 <18 <3C
+frame 1, buttons 0
+  0: 900 506
+<FF <00 <00 <00 <00 <00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ ALPS v7
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <03 <0A >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <88 <BA <22 >EA <FA >FF <FA <AA <00 >E8 <FA >00 <FA >E6
+<FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA >E7 <FA >E7 <FA >E7 <FA
+>E9 <FA <73 <03 <0A >E8 <FA >00 <FA >EC <FA >EC <FA >EC <FA >E9 <FA <88 <BA <22
+>EA <FA >EC <FA >EC <FA >EC <FA >E9 <FA <88 <BA <22 >EC <FA >E8 <FA >01 <FA >E7
+<FA >E8 <FA >01 <FA >F3 <FA >64 <FA >E9 <FA <C2 <C8 <00 >EA <FA >EC <FA >EC <FA
+>EC <FA >E9 <FA <88 <BA <22 >EC <FA >E8 <FA >01 <FA >E7 <FA >E8 <FA >02 <FA >F3
+<FA >C8 <FA >E9 <FA <C2 <D9 <00 >EC <FA >E8 <FA >01 <FA >E7 <FA >E8 <FA >01 <FA
+>F3 <FA >C8 <FA >F3 <FA >3C <FA >F3 <FA >14 <FA >EC <FA >E8 <FA >01 <FA >E7 <FA
+>E8 <FA >01 <FA >F3 <FA >14 <FA >E9 <FA <C2 <C4 <00 >F0 <FA >E7 <FA >EA <FA
+engine x 0..4095 y 0..2047 flags 0
+probe 3 version 7 status 0 identity 73030A, ALPS v7: ALPS v7, x 0..4095 y 0..2047
+>F4 <FA <49 <B3 <66 <5C <40 <BF
+frame 1, buttons 0
+  0: 1228 614
+<4D <B0 <68 <7E <40 <BF
+frame 1, buttons 0
+  0: 1310 634
+<C8 <AE <6B <68 <40 <BF
+frame 1, buttons 1
+  0: 1392 655
+<C8 <AE <6B <E8 <73 <29
+frame 2, buttons 1
+  0: 1392 655
+  1: 2864 1376
+<C8 <AE <6B <E8 <73 <27
+frame 2, buttons 1
+  0: 1392 655
+  1: 2864 1408
+<C8 <AE <6B <E8 <73 <26
+frame 2, buttons 1
+  0: 1392 655
+  1: 2864 1424
+<C8 <AE <6B <E8 <73 <25
+frame 2, buttons 1
+  0: 1392 655
+  1: 2864 1440
+lost
+<4C <AB <6C <F9 <73 <22
+frame 2, buttons 0
+  0: 1433 675
+  1: 2864 1488
+<4C <AB <6C <F9 <73 <21
+frame 2, buttons 0
+  0: 1433 675
+  1: 2864 1504
+<4C <AB <6C <F9 <73 <20
+frame 2, buttons 0
+  0: 1433 675
+  1: 2864 1520
+<4C <AB <6C <F9 <73 <1E
+frame 2, buttons 0
+  0: 1433 675
+  1: 2864 1552
+<4C <AB <75 <6F <40 <BF
+frame 1, buttons 0
+  0: 1719 675
+<4C <AB <77 <48 <40 <BF
+frame 1, buttons 0
+  0: 1760 675
+<4C <AB <78 <59 <40 <BF
+frame 1, buttons 0
+  0: 1801 675
+<4F <FF <40 <48 <40 <BF
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ ALPS v8 SS4
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <03 <14 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <73 <03 <0A >EA <FA >E1 <FE >E1 <FE >E1 <FE >FF <FA <AA
+<00 >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA
+>E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <03 <14 >E8 <FA >00 <FA >EC <FA >EC <FA >EC
+<FA >E9 <FA <73 <03 <0A >EA <FA >F0 <FA >F0 <FA >E9 <FA <5E <00 <00 >EA <FA >EA
+<FA >E9 <FA <00 <00 <00 >EA <FA >EA <FA >F3 <FA >64 <FA >F3 <FA >28 <FA >EA <FA
+>EC <FA >EC <FA >EC <FA >E9 <FA <73 <03 <0A >EC <FA >F0 <FA >F0 <FA >F6 <FA >E8
+<FA >02 <FA >E7 <FA >F0 <FA >EA <FA
+engine x 0..5120 y 0..2816 flags 0
+probe 3 version 8 status 0 identity 730314, ALPS v8 (SS4): ALPS v8 (SS4), x 0..5120 y 0..2816
+>F4 <FA <18 <80 <2C <08 <0D <2E
+frame 1, buttons 0
+  0: 1536 844
+<1E <8C <28 <88 <0D <2E
+frame 1, buttons 0
+  0: 1638 872
+<3C <A9 <25 <08 <0E <2E
+frame 1, buttons 1
+  0: 1740 901
+<3E <31 <2C <18 <72 <6B
+frame 2, buttons 1
+  0: 1728 896
+  1: 3584 1904
+<3E <31 <2C <18 <72 <6C
+frame 2, buttons 1
+  0: 1728 896
+  1: 3584 1936
+<3E <31 <2C <18 <72 <6D
+frame 2, buttons 1
+  0: 1728 896
+  1: 3584 1968
+<3E <31 <2C <18 <70 <6E
+frame 2, buttons 1
+  0: 1728 896
+  1: 3584 1984
+lost
+<18 <39 <2D <18 <70 <80
+frame 2, buttons 0
+  0: 1792 928
+  1: 3584 2048
+<18 <39 <2D <18 <70 <81
+frame 2, buttons 0
+  0: 1792 928
+  1: 3584 2080
+<18 <39 <2D <18 <70 <82
+frame 2, buttons 0
+  0: 1792 928
+  1: 3584 2112
+<18 <39 <2D <18 <72 <82
+frame 2, buttons 0
+  0: 1792 928
+  1: 3584 2128
+<1E <0C <41 <88 <0E <2E
+frame 1, buttons 0
+  0: 2150 929
+<19 <23 <41 <88 <0E <2E
+frame 1, buttons 0
+  0: 2201 929
+<1C <29 <41 <88 <0E <2E
+frame 1, buttons 0
+  0: 2252 929
+<18 <10 <00 <08 <10 <00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ ALPS v8 SS5
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <03 <28 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <73 <03 <0A >EA <FA >E1 <FE >E1 <FE >E1 <FE >FF <FA <AA
+<00 >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8 <FA >00 <FA
+>E7 <FA >E7 <FA >E7 <FA >E9 <FA <73 <03 <28 >E8 <FA >00 <FA >EC <FA >EC <FA >EC
+<FA >E9 <FA <73 <03 <0A >EA <FA >F0 <FA >F0 <FA >E9 <FA <00 <00 <00 >EA <FA >EA
+<FA >E9 <FA <00 <00 <CF >EA <FA >EC <FA >EC <FA >EC <FA >E9 <FA <73 <03 <0A >EC
+<FA >F0 <FA >F0 <FA >E8 <FA >02 <FA >F3 <FA >50 <FA >E9 <FA <00 <D7 <00 >EA <FA
+>EA <FA >EA <FA >F3 <FA >64 <FA >F3 <FA >28 <FA >EA <FA >EC <FA >EC <FA >EC <FA
+>E9 <FA <73 <03 <0A >EC <FA >F0 <FA >F0 <FA >F6 <FA >E8 <FA >02 <FA >E7 <FA >F0
+<FA >EA <FA
+engine x 0..3840 y 0..2048 flags 0
+probe 3 version 8 status 0 identity 730328, ALPS v8 (SS5): ALPS v8 (SS5), x 0..3840 y 0..2048
+>F4 <FA <18 <20 <26 <88 <09 <2E
+frame 1, buttons 0
+  0: 1152 614
+<1C <29 <2A <C8 <09 <2E
+frame 1, buttons 0
+  0: 1228 634
+<39 <43 <2F <08 <0A <2E
+frame 1, buttons 1
+  0: 1305 655
+<39 <51 <24 <18 <AA <4B
+frame 2, buttons 1
+  0: 1296 640
+  1: 2688 1392
+<39 <51 <24 <18 <A8 <4C
+frame 2, buttons 1
+  0: 1296 640
+  1: 2688 1408
+<39 <51 <24 <18 <AA <4C
+frame 2, buttons 1
+  0: 1296 640
+  1: 2688 1424
+<39 <51 <24 <18 <A8 <4D
+frame 2, buttons 1
+  0: 1296 640
+  1: 2688 1440
+lost
+<1C <51 <25 <18 <AA <4E
+frame 2, buttons 0
+  0: 1344 672
+  1: 2688 1488
+<1C <51 <25 <18 <A8 <4F
+frame 2, buttons 0
+  0: 1344 672
+  1: 2688 1504
+<1C <51 <25 <18 <A8 <60
+frame 2, buttons 0
+  0: 1344 672
+  1: 2688 1536
+<1C <51 <25 <18 <AA <60
+frame 2, buttons 0
+  0: 1344 672
+  1: 2688 1552
+<1C <89 <23 <88 <0A <2E
+frame 1, buttons 0
+  0: 1612 675
+<1B <8E <23 <88 <0A <2E
+frame 1, buttons 0
+  0: 1651 675
+<19 <A3 <23 <88 <0A <2E
+frame 1, buttons 0
+  0: 1689 675
+<18 <10 <00 <08 <10 <00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ older Synaptics
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <02 <47
+<13 >FF <FA <AA <00 >E6 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8
+<FA >00 <FA >E9 <FA <02 <47 <13 >E6 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA
+>00 <FA >E8 <FA >03 <FA >E9 <FA <01 <00 <01 >E6 <FA >E8 <FA >00 <FA >E8 <FA >00
+<FA >E8 <FA >00 <FA >E8 <FA >02 <FA >E9 <FA <00 <47 <00 >E6 <FA >E8 <FA >03 <FA
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >F3 <FA >14 <FA
+engine x 1472..5472 y 1408..4448 flags 4
+probe 1 version 1 status 0 identity 24713, Synaptics TouchPad: Synaptics 3.2, model 010001, caps 000000/000000/000000/000000, x 1472..5472 y 1408..4448
+>F4 <FA <C0 <0A <70 <BC <0D <D0
+frame 1, buttons 0
+  0: 2672 2320
+<C0 <0A <C0 <BC <0D <B2
+frame 1, buttons 0
+  0: 2752 2350
+<C1 <0B <10 <BC <0D <94
+frame 1, buttons 1
+  0: 2832 2380
+<C1 <0B <10 <BC <0D <94
+frame 1, buttons 1
+  0: 2832 2380
+<C1 <0B <10 <BC <0D <94
+frame 1, buttons 1
+  0: 2832 2380
+<C1 <0B <10 <BC <0D <94
+frame 1, buttons 1
+  0: 2832 2380
+<C1 <0B <10 <BC <0D <94
+frame 1, buttons 1
+  0: 2832 2380
+lost
+<C0 <0B <38 <BC <0D <75
+frame 1, buttons 0
+  0: 2872 2411
+<C0 <0B <38 <BC <0D <75
+frame 1, buttons 0
+  0: 2872 2411
+<C0 <0B <38 <BC <0D <75
+frame 1, buttons 0
+  0: 2872 2411
+<C0 <0B <38 <BC <0D <75
+frame 1, buttons 0
+  0: 2872 2411
+<C0 <0C <50 <BC <0D <75
+frame 1, buttons 0
+  0: 3152 2411
+<C0 <0C <78 <BC <0D <75
+frame 1, buttons 0
+  0: 3192 2411
+<C0 <0C <A0 <BC <0D <75
+frame 1, buttons 0
+  0: 3232 2411
+<C0 <00 <00 <80 <00 <00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ Elantech v1
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<00 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <00 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <3C <03 <C8 >F6
+<FA >F5 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <3C <03 <C8 >E6 <FA >E8 <FA >00 <FA
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >01 <FA >E9 <FA <02 <00 <00 >E6 <FA >E8
+<FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >02 <FA >E9 <FA <00 <00 <00
+>E6 <FA >E8 <FA >00 <FA >E8 <FA >01 <FA >E8 <FA >00 <FA >E8 <FA >01 <FA >E6 <FA
+>E8 <FA >00 <FA >E8 <FA >01 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E6 <FA >E8 <FA
+>00 <FA >E8 <FA >01 <FA >E8 <FA >01 <FA >E8 <FA >02 <FA >E6 <FA >E6 <FA >E8 <FA
+>00 <FA >E8 <FA >01 <FA >E8 <FA >00 <FA >E8 <FA >01 <FA >E6 <FA >E8 <FA >00 <FA
+>E8 <FA >01 <FA >E8 <FA >00 <FA >E8 <FA >01 <FA >E6 <FA >E8 <FA >02 <FA >E8 <FA
+>00 <FA >E8 <FA >03 <FA >E8 <FA >03 <FA >E6 <FA >E6 <FA >E8 <FA >00 <FA >E8 <FA
+>01 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E6 <FA >E8 <FA >00 <FA >E8 <FA >01 <FA
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <16 <00 <00
+engine x 32..544 y 32..352 flags 0
+probe 2 version 1 status 0 identity 20000, Elantech v1: Elantech v1, firmware 020000, caps 00 00 00, x 32..544 y 32..352
+>F4 <FA <58 <00 <B9 <E0
+frame 1, buttons 0
+  0: 185 128
+<7C <00 <C3 <DD
+frame 1, buttons 0
+  0: 195 131
+<59 <00 <CE <DA
+frame 1, buttons 1
+  0: 206 134
+<99 <00 <CE <DA
+frame 2, buttons 1
+  0: 206 134
+  1: 206 134
+<99 <00 <CE <DA
+frame 2, buttons 1
+  0: 206 134
+  1: 206 134
+<99 <00 <CE <DA
+frame 2, buttons 1
+  0: 206 134
+  1: 206 134
+<99 <00 <CE <DA
+frame 2, buttons 1
+  0: 206 134
+  1: 206 134
+lost
+<9C <00 <D3 <D7
+frame 2, buttons 0
+  0: 211 137
+  1: 211 137
+<9C <00 <D3 <D7
+frame 2, buttons 0
+  0: 211 137
+  1: 211 137
+<9C <00 <D3 <D7
+frame 2, buttons 0
+  0: 211 137
+  1: 211 137
+<9C <00 <D3 <D7
+frame 2, buttons 0
+  0: 211 137
+  1: 211 137
+<5C <00 <F7 <D7
+frame 1, buttons 0
+  0: 247 137
+<7C <00 <FC <D7
+frame 1, buttons 0
+  0: 252 137
+<4C <04 <01 <D7
+frame 1, buttons 0
+  0: 257 137
+<3C <00 <00 <00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ FocalTech
+>F6 <FA >FF <FA <AA <00 >E6 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA
+>E8 <FA >02 <FA >E9 <FA <00 <18 <0D >F8 <FA >00 <FA >F8 <FA >00 <FA >F8 <FA >00
+<FA >F8 <FA >01 <FA >E6 <FA
+engine x 0..3072 y 0..1664 flags 1
+probe 4 version 0 status 0 identity 0, FocalTech: FocalTech touch pad: 3072 x 1664
+>F4 <FA <03 <01 <00 <00 <00 <00
+frame 0, buttons 0
+<06 <13 <99 <04 <8D <30
+frame 1, buttons 0
+  0: 921 499
+<03 <01 <00 <00 <00 <00
+frame 1, buttons 0
+  0: 921 499
+<06 <13 <D7 <04 <7D <30
+frame 1, buttons 0
+  0: 983 515
+<13 <01 <00 <00 <00 <00
+frame 1, buttons 1
+  0: 983 515
+<16 <14 <14 <04 <6C <30
+frame 1, buttons 1
+  0: 1044 532
+<13 <03 <00 <00 <00 <00
+frame 1, buttons 1
+  0: 1044 532
+<16 <14 <14 <04 <6C <30
+frame 1, buttons 1
+  0: 1044 532
+<16 <28 <66 <02 <15 <30
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1131
+<13 <03 <00 <00 <00 <00
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1131
+<16 <14 <14 <04 <6C <30
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1131
+<16 <28 <66 <02 <04 <30
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1148
+<13 <03 <00 <00 <00 <00
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1148
+<16 <14 <14 <04 <6C <30
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1148
+<16 <28 <66 <01 <F4 <30
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1164
+<13 <03 <00 <00 <00 <00
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1164
+<16 <14 <14 <04 <6C <30
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1164
+<16 <28 <66 <01 <E3 <30
+frame 2, buttons 1
+  0: 1044 532
+  1: 2150 1181
+frame 0, buttons 0
+lost
+<03 <03 <00 <00 <00 <00
+frame 0, buttons 0
+<06 <14 <33 <04 <5B <30
+frame 1, buttons 0
+  0: 1075 549
+<06 <28 <66 <01 <C2 <30
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1214
+<03 <03 <00 <00 <00 <00
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1214
+<06 <14 <33 <04 <5B <30
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1214
+<06 <28 <66 <01 <B1 <30
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1231
+<03 <03 <00 <00 <00 <00
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1231
+<06 <14 <33 <04 <5B <30
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1231
+<06 <28 <66 <01 <A0 <30
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1248
+<03 <03 <00 <00 <00 <00
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1248
+<06 <14 <33 <04 <5B <30
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1248
+<06 <28 <66 <01 <90 <30
+frame 2, buttons 0
+  0: 1075 549
+  1: 2150 1264
+<03 <01 <00 <00 <00 <00
+frame 1, buttons 0
+  0: 1075 549
+<06 <15 <0A <04 <5B <30
+frame 1, buttons 0
+  0: 1290 549
+<03 <01 <00 <00 <00 <00
+frame 1, buttons 0
+  0: 1290 549
+<06 <15 <28 <04 <5B <30
+frame 1, buttons 0
+  0: 1320 549
+<03 <01 <00 <00 <00 <00
+frame 1, buttons 0
+  0: 1320 549
+<06 <15 <47 <04 <5B <30
+frame 1, buttons 0
+  0: 1351 549
+<03 <00 <00 <00 <00 <00
+frame 0, buttons 0
+packets 37, errors 3, resyncs 0
+@@ Lifebook
+>FF <FA <AA <00 >E8 <FA >07 <FE >07 <FC
+probe 7 version 3 status 0 identity 0, Lifebook touch screen: Lifebook touch screen: 3-byte packets
+>F4 <FA <94 <32 <CD
+absolute 19583 19647, buttons 1
+<94 <47 <C2
+absolute 20927 20351, buttons 1
+<95 <5B <B8
+absolute 22207 20991, buttons 1
+<95 <5B <B8
+absolute 22207 20991, buttons 1
+<95 <5B <B8
+absolute 22207 20991, buttons 1
+<95 <5B <B8
+absolute 22207 20991, buttons 1
+<95 <5B <B8
+absolute 22207 20991, buttons 1
+lost
+<94 <66 <AE
+absolute 22911 21631, buttons 1
+<94 <66 <AE
+absolute 22911 21631, buttons 1
+<94 <66 <AE
+absolute 22911 21631, buttons 1
+<94 <66 <AE
+absolute 22911 21631, buttons 1
+<94 <AD <AE
+absolute 27455 21631, buttons 1
+<94 <B7 <AE
+absolute 28095 21631, buttons 1
+<94 <C2 <AE
+absolute 28799 21631, buttons 1
+<00 <00 <00
+absolute 28799 21631, buttons 0
+packets 15, errors 3, resyncs 0
+@@ Cypress
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <33 <CC
+<8A >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <33
+<CC <8A >FF <FA <AA <00 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA
+>00 <FA >E9 <FA <33 <CC <8A >E8 <FA >01 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8
+<FA >00 <FA >E9 <FA <40 <06 <84 <03 <00 <FF <00 <00 >E8 <FA >01 <FA >E8 <FA >00
+<FA >E8 <FA >01 <FA >E8 <FA >00 <FA >E9 <FA <00 <00 <64
+engine x 0..1600 y 0..900 flags 3
+probe 5 version 0 status 0 identity 33CC8A, Cypress: Cypress touch pad, firmware 10, 1600 x 900
+>F4 <FA <40 <11 <E0 <0E <3C
+frame 1, buttons 0
+  0: 480 270
+<40 <21 <00 <17 <3C
+frame 1, buttons 0
+  0: 512 279
+<41 <21 <20 <20 <3C
+frame 1, buttons 1
+  0: 544 288
+<81 <21 <20 <20 <3C <42 <60 <64
+frame 2, buttons 1
+  0: 544 288
+  1: 1120 612
+<81 <21 <20 <20 <3C <42 <60 <6D
+frame 2, buttons 1
+  0: 544 288
+  1: 1120 621
+<81 <21 <20 <20 <3C <42 <60 <76
+frame 2, buttons 1
+  0: 544 288
+  1: 1120 630
+<81 <21 <20 <20 <3C <42 <60 <7F
+frame 2, buttons 1
+  0: 544 288
+  1: 1120 639
+lost
+<80 <21 <30 <29 <3C <42 <60 <91
+frame 2, buttons 0
+  0: 560 297
+  1: 1120 657
+<80 <21 <30 <29 <3C <42 <60 <9A
+frame 2, buttons 0
+  0: 560 297
+  1: 1120 666
+<80 <21 <30 <29 <3C <42 <60 <A3
+frame 2, buttons 0
+  0: 560 297
+  1: 1120 675
+<80 <21 <30 <29 <3C <42 <60 <AC
+frame 2, buttons 0
+  0: 560 297
+  1: 1120 684
+<40 <21 <A0 <29 <3C
+frame 1, buttons 0
+  0: 672 297
+<40 <21 <B0 <29 <3C
+frame 1, buttons 0
+  0: 688 297
+<40 <21 <C0 <29 <3C
+frame 1, buttons 0
+  0: 704 297
+<00
+frame 0, buttons 0
+packets 15, errors 3, resyncs 0
+@@ Sentelic
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <10 <00 <64 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <10 <00 <64 >EA <FA >F6 <FA >F5 <FA >E6 <FA >E6 <FA >E6
+<FA >E9 <FA <00 <02 <64 >F6 <FA >F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE >00 <FC
+>E9 <FA <00 <02 <01 >F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE >01 <FC >E9 <FA <00
+<02 <E0 >F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE >04 <FC >E9 <FA <00 <02 <01 >F3
+<FA >C8 <FA >F3 <FA >C8 <FA >F3 <FA >50 <FA >F2 <FA <04 >F3 <FA >55 <FE >90 <FC
+>F3 <FA >33 <FE >1D <FC >F3 <FA >64 <FA >E8 <FA >03 <FA
+engine x 0..967 y 0..711 flags 2
+probe 6 version 0 status 0 identity E001, Sentelic: Sentelic touch pad, hardware 14.0.1
+>F4 <FA <48 <48 <35 <09
+frame 1, buttons 0
+  0: 290 213
+<48 <4D <37 <04
+frame 1, buttons 0
+  0: 309 220
+<59 <52 <38 <03
+frame 1, buttons 1
+  0: 328 227
+<79 <52 <38 <03
+frame 1, buttons 1
+  0: 328 227
+<7D <A9 <78 <03
+frame 2, buttons 1
+  0: 328 227
+  1: 676 483
+<79 <52 <38 <03
+frame 2, buttons 1
+  0: 328 227
+  1: 676 483
+<7D <A9 <7A <02
+frame 2, buttons 1
+  0: 328 227
+  1: 676 490
+<79 <52 <38 <03
+frame 2, buttons 1
+  0: 328 227
+  1: 676 490
+<7D <A9 <7C <01
+frame 2, buttons 1
+  0: 328 227
+  1: 676 497
+<79 <52 <38 <03
+frame 2, buttons 1
+  0: 328 227
+  1: 676 497
+<7D <A9 <7E <00
+frame 2, buttons 1
+  0: 328 227
+  1: 676 504
+lost
+<68 <54 <3A <0A
+frame 1, buttons 0
+  0: 338 234
+<6C <A9 <81 <03
+frame 2, buttons 0
+  0: 338 234
+  1: 676 519
+<68 <54 <3A <0A
+frame 2, buttons 0
+  0: 338 234
+  1: 676 519
+<6C <A9 <83 <02
+frame 2, buttons 0
+  0: 338 234
+  1: 676 526
+<68 <54 <3A <0A
+frame 2, buttons 0
+  0: 338 234
+  1: 676 526
+<6C <A9 <85 <01
+frame 2, buttons 0
+  0: 338 234
+  1: 676 533
+<68 <54 <3A <0A
+frame 2, buttons 0
+  0: 338 234
+  1: 676 533
+<6C <A9 <87 <00
+frame 2, buttons 0
+  0: 338 234
+  1: 676 540
+<48 <65 <3A <0A
+frame 1, buttons 0
+  0: 406 234
+<48 <67 <3A <0E
+frame 1, buttons 0
+  0: 415 234
+<48 <6A <3A <06
+frame 1, buttons 0
+  0: 425 234
+<48 <00 <00 <00
+frame 0, buttons 0
+packets 23, errors 3, resyncs 0
+@@ older Sentelic
+>E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00 <00
+<64 >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E8 <FA >00 <FA >E9 <FA <00
+<00 <64 >F6 <FA >E8 <FA >00 <FA >E6 <FA >E6 <FA >E6 <FA >E9 <FA <00 <00 <64 >E8
+<FA >00 <FA >E7 <FA >E7 <FA >E7 <FA >E9 <FA <10 <00 <64 >E8 <FA >00 <FA >EC <FA
+>EC <FA >EC <FA >E9 <FA <10 <00 <64 >EA <FA >F6 <FA >F5 <FA >E6 <FA >E6 <FA >E6
+<FA >E9 <FA <00 <02 <64 >F6 <FA >F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE >00 <FC
+>E9 <FA <00 <02 <01 >F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE >01 <FC >E9 <FA <00
+<02 <D2 >F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE >04 <FC >E9 <FA <00 <02 <01 >F3
+<FA >C8 <FA >F3 <FA >C8 <FA >F3 <FA >50 <FA >F2 <FA <04 >F3 <FA >66 <FE >88 <FC
+>F3 <FA >66 <FE >40 <FC >E9 <FA <00 <02 <00 >F3 <FA >66 <FE >88 <FC >F3 <FA >66
+<FE >20 <FC >E9 <FA <00 <02 <00 >F3 <FA >55 <FE >40 <FC >F3 <FA >33 <FE >00 <FC
+>F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE >31 <FC >E9 <FA <00 <02 <00 >F3 <FA >66
+<FE >88 <FC >F3 <FA >66 <FE >10 <FC >E9 <FA <00 <02 <00 >F3 <FA >55 <FE >10 <FC
+>F3 <FA >33 <FE >20 <FC >F3 <FA >55 <FE >31 <FC >F3 <FA >33 <FE >80 <FC >F3 <FA
+>55 <FE >10 <FC >F3 <FA >33 <FE >00 <FC >F3 <FA >66 <FE >88 <FC >F3 <FA >66 <FE
+>43 <FC >E9 <FA <00 <02 <00 >F3 <FA >55 <FE >43 <FC >F3 <FA >33 <FE >29 <FC >F3
+<FA >66 <FE >88 <FC >F3 <FA >66 <FE >40 <FC >E9 <FA <00 <02 <00 >F3 <FA >55 <FE
+>40 <FC >F3 <FA >33 <FE >02 <FC >F3 <FA >64 <FA >E8 <FA >03 <FA
+engine x 0..967 y 0..711 flags 2
+probe 6 version 0 status 0 identity D201, Sentelic: Sentelic touch pad, hardware 13.2.1, relative with on-pad scrolling
+>F4 <FA <28 <14 <F6 <00
+pointer 20 10, wheel 0, pan 0, buttons 0
+<29 <14 <F6 <00
+pointer 20 10, wheel 0, pan 0, buttons 1
+lost
+<08 <0A <00 <00
+pointer 10 0, wheel 0, pan 0, buttons 0
+<08 <46 <00 <00
+pointer 70 0, wheel 0, pan 0, buttons 0
+<08 <0A <00 <00
+pointer 10 0, wheel 0, pan 0, buttons 0
+<08 <0A <00 <00
+pointer 10 0, wheel 0, pan 0, buttons 0
+packets 6, errors 3, resyncs 0
+@@ selected BYD
+>E8 <FA >03 <FA >E8 <FA >03 <FA >E8 <FA >03 <FA >E8 <FA >03 <FA >E9 <FA <00 <03
+<64 >FF <FA <AA <00 >F3 <FA >C8 <FA >F3 <FA >64 <FA >F3 <FA >50 <FA >F2 <FA <03
+>F4 <FA >E2 <FA >00 <FA >E0 <FA >02 <FA >E0 <FA >01 <FA <08 <41 <3C <2A >D3 <FA
+>01 <FA >D0 <FA >04 <FA >D4 <FA >02 <FA >D7 <FA >04 <FA >D8 <FA >04 <FA >DB <FA
+>01 <FA >DE <FA >00 <FA >E3 <FA >02 <FA >D2 <FA >04 <FA >E5 <FA >04 <FA >DC <FA
+>00 <FA >DD <FA >00 <FA >DF <FA >00 <FA >E1 <FA >00 <FA >D1 <FA >02 <FA >E0 <FA
+>00 <FA >E2 <FA >01 <FA >F5 <FA
+engine x 0..11264 y 0..6656 flags 4
+probe 8 version 0 status 0 identity 0, BYD: BYD touch pad (selected)
+>F4 <FA <08 <4C <B3 <F8
+frame 1, buttons 0
+  0: 3344 1976
+<28 <16 <F9 <00
+frame 1, buttons 0
+  0: 3586 2053
+<29 <14 <FA <00
+frame 1, buttons 1
+  0: 3806 2119
+lost
+<08 <0B <00 <00
+frame 1, buttons 0
+  0: 3927 2119
+<08 <47 <00 <00
+frame 1, buttons 0
+  0: 4708 2119
+<08 <0A <00 <00
+frame 1, buttons 0
+  0: 4818 2119
+<08 <0A <00 <00
+frame 1, buttons 0
+  0: 4928 2119
+frame 0, buttons 0
+packets 7, errors 3, resyncs 0

@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# NT Setup wording and labels approved by the maintainers.
+# %u denotes an unsigned value. These templates do not approve log import.
+
+RDC WinHID Setup
+MS Sans Serif
+OK
+Cancel
+Enter Y to accept.
+Plan: result %u, reason %u, selected mask %u, blocked mask %u, steps %u
+Restart needed.
+Protect the system drive from physical access.
+Step %u, component %u, action %u, subject %u, owner %u, retire %u
+Verify %u, I2C %u, SMBus %u, timed %u, handback mask %u
+Undo action %u, after %u, verify %u, I2C %u, SMBus %u
+Blocked %u, component %u, kind %u, reason %u, pending %u
+Result %u, reason %u
+Result %u, reason %u, verified %u, unresolved %u
+Rerun the same operation interactively to complete any pending input check.
+Step %u, blocked %u, member %u, component %u, status %u, reason %u
+Recorded transaction pending.
+Continue the recorded transaction?
+Allow the recorded ownership changes?
+Allow recovery to take over platform input?
+Continue?
+Allow the displayed ownership changes?
+The I2C touch pad, touch screen and keyboard will stop working until the restarts finish. Do another pointer and keyboard work?
+The Setup log could not be completed.
+Restart Windows now?
+Restart Windows manually.
+Press Enter to close Setup.
+Keyboard
+Mouse
+Setup version %u
+Windows NT %u.%u, build %u, architecture %u
+Owners stock PS/2 %u, platform PS/2 %u, competing mask %u
+Backup status %u
+Setup could not complete the change and has undone it. The drivers used before are back. Run Setup again to retry.
+Preserve the Setup record. Follow the uninstall guide's manual recovery steps with the recovery media and saved hive data.
+Details are in %s.
+The default Setup log failed. Using the fallback Setup log.
+The default Setup log failed. Using the fallback Setup log in the Windows Temp directory.
+The fallback Setup log could not be used.
+Run RDCHCMD /log with a new file path to choose a Setup log.
+Reverse the recorded transaction?
+Close the other Setup or Settings session and retry.
+Required owner: %s
+Record owner: %s
+Run this owner's removal first.
+Continue or recover through the entry that owns this record.
+Run "%s" /RECOVER
+Retained object: %s
+Run later: %s
+Work pending, including another owner's pending work, an offline action, verification or an accepted deferral.
+Pending phase %u
+Run "%s" /RESUME
+Run "%s" /VERIFY
+Check the provider record locations.
+Too many calibration steps are pending. Complete a pending step before installing another producer.
+I2C &touch pad or touch screen
+Setup cannot detect these on this Windows. Select this if the computer has one.
+Seria&l touch screen
+Po&rt:
+C&ontroller:
+I2C touch pad or touch screen: Setup cannot look for one on this Windows. To install the I2C drivers, run SETUP /I2C.
+RDC WinHID Setup will install:
+RDC WinHID Setup will install or update:
+RDC WinHID Setup will remove:
+    Driver for PS/2 keyboards, mice and touch pads
+    Driver for SMBus touch pads
+    Driver for I2C touch pads and touch screens
+    Driver for serial touch screens
+    Driver for USB touch screens
+    Settings and status programs
+    Saved settings and calibration
+Windows must be restarted afterwards.
+RDC WinHID is already installed. Nothing needs to be changed.
+RDC WinHID is not installed.
+Not possible now: %s. %s
+Setup cannot make this change. %s
+This change was started earlier and is not finished.
+RDC WinHID Setup has finished.
+RDC WinHID Setup is almost finished.
+Restart Windows to finish.
+Setup was cancelled. This run changed nothing.
+Run Setup again, without /yes and /unattended, and follow its questions.
+The I2C controller driver on this computer cannot be used.
+Setup is undoing a change that it could not complete.
+    Driver for the I2C controller
+A file is in use. Close the RDC WinHID programs or restart Windows, then run Setup again.
+You did not agree to a change that is needed.
+Part of the work is left.
+Setup could not finish.
+Setup did not make the change.
+Not done: %s
+These options do not fit this computer or the present installation.
+This Setup is not for this version of Windows.
+Windows refused access. Log on as an administrator, then run Setup again.
+The Setup files are not complete. Copy them again.
+Earlier work is not finished. Restart Windows, then run Setup again.
+Windows still uses the present driver. Restart Windows, then run Setup again. If this comes back, remove RDC WinHID first.
+Another driver or program owns this device or setting.
+Another keyboard or mouse driver is in the way.
+No touch screen can be used on this serial port.
+The USB host driver on this computer cannot be used for this.
+Setup left a file or setting as it is, because it does not know it or may not replace it.
+Something changed while Setup was running. Run Setup again.
+This change needs your agreement. Run Setup without /yes and /unattended.
+
+# Draft
+Setup could not put back an earlier driver file. The newer file stays, so Setup removes that driver and Windows uses its own. Run Setup again to install it.
+Windows installation was cancelled. Use the installed recovery command.
+This system is newer than the supported range
+Newer system: This system is newer than the supported range
+Remove the older platform input drivers first.
+The RDCHMON status program is still running. Close it in every session, then run Setup again.
+RDCHMON did not confirm that it released its keys. Restart Windows, then run Setup again.
+Shell item: %s
+Another program stored values or subkeys there. Remove them, then run Setup again.
+The touch screen's serial port could not be opened or read: %s. Another driver or program may be using it.
+The USB touch screen driver needs rdc-winwdm 1.7 or later with its early start on. With 1.7 installed, run HOSTCTL early on, restart Windows, then run Setup again.
+Shell work %u, status %u
+Shell item %u, status %u
+Touchpad settings
+Calibrate touch screen
+TrackPoint settings

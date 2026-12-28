@@ -1,0 +1,347 @@
+Old platform path to new path (platform commit 4dbd3ec); see source-files.tsv for earlier names and hashes.
+NOTICE.md -> docs/from-platform/NOTICE.md
+docs/design/0001-9x-host.md -> docs/from-platform/design/0001-9x-host.md
+docs/design/0002-nt-host.md -> docs/from-platform/design/0002-nt-host.md
+docs/design/0004-split-by-function.md -> docs/from-platform/design/0004-split-by-function.md
+docs/design/0005-reference-inventory.md -> docs/from-platform/design/0005-reference-inventory.md
+docs/issues/01-nt-host-guest-checks.md -> docs/from-platform/issues/01-nt-host-guest-checks.md
+docs/issues/02-98se-shutdown-idle-hang.md -> docs/from-platform/issues/02-98se-shutdown-idle-hang.md
+docs/issues/03-me-first-start-page-fault.md -> docs/from-platform/issues/03-me-first-start-page-fault.md
+docs/issues/README.md -> docs/from-platform/issues/README.md
+docs/legal-provenance.md -> docs/from-platform/legal-provenance.md
+docs/testing/9x-guest-readings.md -> docs/from-platform/testing/9x-guest-readings.md
+docs/testing/9x-module-tests.md -> docs/from-platform/testing/9x-module-tests.md
+docs/testing/README.md -> docs/from-platform/testing/README.md
+docs/testing/alps-v2-d800-check.md -> docs/from-platform/testing/alps-v2-d800-check.md
+docs/testing/alps-v2-readings.md -> docs/from-platform/testing/alps-v2-readings.md
+docs/testing/nt-host-tests.md -> docs/from-platform/testing/nt-host-tests.md
+docs/testing/winusb-1.4-evaluation.md -> docs/from-platform/testing/winusb-1.4-evaluation.md
+docs/using/nt3-4-install.md -> docs/from-platform/using/nt3-4-install.md
+docs/using/plat-input.md -> docs/from-platform/using/plat-input.md
+docs/using/plat9x.md -> docs/from-platform/using/plat9x.md
+docs/using/plathidi-wdm.md -> docs/from-platform/using/plathidi-wdm.md
+docs/using/platnt.md -> docs/from-platform/using/platnt.md
+docs/using/platps2-wdm.md -> docs/from-platform/using/platps2-wdm.md
+docs/using/platsmb-wdm.md -> docs/from-platform/using/platsmb-wdm.md
+src/common/winusb9x/ptp.c -> src/engine/dos9x/ptp.c
+src/common/winusbnt/ptp.c -> src/engine/nt/ptp.c
+src/common/winusbnt/ptp.h -> src/engine/nt/ptp.h
+src/common/winusbnt/test/tptp.c -> src/engine/nt/test/tptp.c
+src/host/9x/README.md -> src/dos/README.md
+src/host/9x/build-win.cmd -> src/dos/build-win.cmd
+src/host/9x/build.cmd -> src/dos/build.cmd
+src/host/9x/core/corent.c -> src/dos/core/corent.c
+src/host/9x/core/hidmouse.c -> src/dos/core/hidmouse.c
+src/host/9x/core/hostopt.c -> src/dos/core/hostopt.c
+src/host/9x/core/hostopt.h -> src/dos/core/hostopt.h
+src/host/9x/core/usb.h -> src/dos/core/usb.h
+src/host/9x/dos/dosent.asm -> src/dos/dosent.asm
+src/host/9x/dos/platdos.c -> src/dos/platdos.c
+src/host/9x/dos/win30x.inc -> src/dos/win30x.inc
+src/host/9x/dos/winstor.asm -> src/dos/winstor.asm
+src/host/9x/inc/ps2reg.h -> src/include/ps2reg.h
+src/host/9x/inf/OEMSETUP.INF -> src/dos/inf/OEMSETUP.INF
+src/host/9x/inf/PLATDEV.INF -> src/vxd/inf/PLATDEV.INF
+src/host/9x/inf/PLATMOU.INF -> src/vxd/inf/PLATMOU.INF
+src/host/9x/setup/mouseini.h -> src/installer/mouseini.h
+src/host/9x/setup/ps2pre.h -> src/installer/ps2pre.h
+src/host/9x/setup/setupini.h -> src/installer/setupini.h
+src/host/9x/setup/winfix.h -> src/installer/winfix.h
+src/host/9x/setup/winsetup.c -> src/installer/winsetup.c
+src/host/9x/test/contract.c -> tests/host/9x/contract.c
+src/host/9x/test/fixtures/98se-hd-r7-class-mouse.reg -> tests/host/9x/fixtures/98se-hd-r7-class-mouse.reg
+src/host/9x/test/fixtures/98se-hd-r7-enum.reg -> tests/host/9x/fixtures/98se-hd-r7-enum.reg
+src/host/9x/test/hdrcheck.py -> tests/host/9x/hdrcheck.py
+src/host/9x/test/layout.txt -> tests/host/9x/layout.txt
+src/host/9x/test/linkcheck.py -> tests/host/9x/linkcheck.py
+src/host/9x/test/modtest.py -> tests/host/9x/modtest.py
+src/host/9x/test/run.cmd -> tests/host/9x/run.cmd
+src/host/9x/test/stage.py -> tests/host/9x/stage.py
+src/host/9x/test/t_host.c -> tests/host/9x/t_host.c
+src/host/9x/test/tcorei2c.c -> tests/host/9x/tcorei2c.c
+src/host/9x/test/test.cmd -> tests/host/9x/test.cmd
+src/host/9x/test/thavedisk.c -> tests/host/9x/thavedisk.c
+src/host/9x/test/tvxdlife.c -> tests/host/9x/tvxdlife.c
+src/host/9x/test/tvxdstub.h -> tests/host/9x/tvxdstub.h
+src/host/9x/test/winfix.c -> tests/host/9x/winfix.c
+src/host/9x/vxd/platvxd.c -> src/vxd/platvxd.c
+src/host/9x/vxd/pnp.c -> src/vxd/pnp.c
+src/host/9x/vxd/pnpin.c -> src/vxd/pnpin.c
+src/host/9x/vxd/pnpint.h -> src/vxd/pnpint.h
+src/host/9x/vxd/vxdent.asm -> src/vxd/vxdent.asm
+src/host/9x/win/asall.cur -> src/dos/win/asall.cur
+src/host/9x/win/asdown.cur -> src/dos/win/asdown.cur
+src/host/9x/win/asleft.cur -> src/dos/win/asleft.cur
+src/host/9x/win/asright.cur -> src/dos/win/asright.cur
+src/host/9x/win/asup.cur -> src/dos/win/asup.cur
+src/host/9x/win/nefix.py -> src/dos/win/nefix.py
+src/host/9x/win/winmouse.asm -> src/dos/win/winmouse.asm
+src/host/9x/win/winwheel.c -> src/dos/win/winwheel.c
+src/host/9x/win/winwheel.rc -> src/dos/win/winwheel.rc
+src/host/nt/README.md -> src/nt/README.md
+src/host/nt/build.cmd -> src/nt/build.cmd
+src/host/nt/build.py -> src/nt/build.py
+src/host/nt/build/fixpe.py -> src/nt/build/fixpe.py
+src/host/nt/build/fixpe5.py -> src/nt/build/fixpe5.py
+src/host/nt/build/nt31/hal.exp -> src/nt/build/nt31/hal.exp
+src/host/nt/build/nt31/ntoskrnl.exp -> src/nt/build/nt31/ntoskrnl.exp
+src/host/nt/build/nt31rtm/hal.exp -> src/nt/build/nt31rtm/hal.exp
+src/host/nt/build/nt31rtm/ntoskrnl.exp -> src/nt/build/nt31rtm/ntoskrnl.exp
+src/host/nt/build/nt35/hal.exp -> src/nt/build/nt35/hal.exp
+src/host/nt/build/nt35/ntoskrnl.exp -> src/nt/build/nt35/ntoskrnl.exp
+src/host/nt/build/nt351/hal.exp -> src/nt/build/nt351/hal.exp
+src/host/nt/build/nt351/ntoskrnl.exp -> src/nt/build/nt351/ntoskrnl.exp
+src/host/nt/build/nt4/hal.exp -> src/nt/build/nt4/hal.exp
+src/host/nt/build/nt4/ntoskrnl.exp -> src/nt/build/nt4/ntoskrnl.exp
+src/host/nt/build/w2k/hal.exp -> src/nt/build/w2k/hal.exp
+src/host/nt/build/w2k/ntoskrnl.exp -> src/nt/build/w2k/ntoskrnl.exp
+src/host/nt/build/xp64/hal.exp -> src/nt/build/xp64/hal.exp
+src/host/nt/build/xp64/ntoskrnl.exp -> src/nt/build/xp64/ntoskrnl.exp
+src/host/nt/build_wdm.py -> src/nt/build_wdm.py
+src/host/nt/hidin.c -> src/nt/hidin.c
+src/host/nt/hidparse.c -> src/nt/hidparse.c
+src/host/nt/img_hidi.c -> src/nt/img_hidi.c
+src/host/nt/img_ps2.c -> src/nt/img_ps2.c
+src/host/nt/img_smb.c -> src/nt/img_smb.c
+src/host/nt/inf/PLATHIDI.INF -> src/nt/inf/RDCHIDI.INF
+src/host/nt/inf/PLATHIDI.INI -> src/nt/inf/RDCHIDI.INI
+src/host/nt/inf/PLATHIDI.REG -> src/nt/inf/RDCHIDI.REG
+src/host/nt/inf/PLATHIDK.INF -> src/nt/inf/RDCHIDK.INF
+src/host/nt/inf/PLATHIMO.INF -> src/nt/inf/RDCHIDM.INF
+src/host/nt/inf/PLATPS2.INF -> src/nt/inf/RDCPS2.INF
+src/host/nt/inf/PLATPS2.INI -> src/nt/inf/RDCPS2.INI
+src/host/nt/inf/PLATPS2.REG -> src/nt/inf/RDCPS2.REG
+src/host/nt/inf/PLATSMB.INF -> src/nt/inf/RDCSMB.INF
+src/host/nt/inf/PLATSMB.INI -> src/nt/inf/RDCSMB.INI
+src/host/nt/inf/PLATSMB.REG -> src/nt/inf/RDCSMB.REG
+src/host/nt/inf/PLATSMOU.INF -> src/nt/inf/RDCSMOU.INF
+src/host/nt/ntinput.c -> src/nt/ntinput.c
+src/host/nt/ntservice.c -> src/nt/ntservice.c
+src/host/nt/padif.c -> src/nt/padif.c
+src/host/nt/padif.h -> src/nt/padif.h
+src/host/nt/platsmb.c -> src/nt/platsmb.c
+src/host/nt/test/contract.c -> tests/host/nt/contract.c
+src/host/nt/test/hosttest.py -> tests/host/nt/hosttest.py
+src/host/nt/test/layout.txt -> tests/host/nt/layout.txt
+src/host/nt/test/stage.py -> tests/host/nt/stage.py
+src/host/nt/test/tbootimg.c -> tests/host/nt/tbootimg.c
+src/host/nt/test/tentry.c -> tests/host/nt/tentry.c
+src/host/nt/test/thidiimg.c -> tests/host/nt/thidiimg.c
+src/host/nt/test/thidin.c -> tests/host/nt/thidin.c
+src/host/nt/test/tinputops.c -> tests/host/nt/tinputops.c
+src/host/nt/test/tpadif.c -> tests/host/nt/tpadif.c
+src/host/nt/test/trefdriver.c -> tests/host/nt/trefdriver.c
+src/host/nt/test/twdm.c -> tests/host/nt/twdm.c
+src/host/nt/test/twdmi2c.inc -> tests/host/nt/twdmi2c.inc
+src/host/nt/usbinput.h -> src/nt/usbinput.h
+src/host/nt/wdm/wdmhidi.c -> src/nt/wdm/wdmhidi.c
+src/host/nt/wdm/wdmps2.c -> src/nt/wdm/wdmps2.c
+src/host/nt/wdm/wdmsmb.c -> src/nt/wdm/wdmsmb.c
+src/i2c/i2chid/i2c.c -> src/i2chid/dos9x/i2c.c
+src/i2c/i2chid/test/i2ctest.c -> src/i2chid/dos9x/test/i2ctest.c
+src/i2c/i2chid/test/tp.h -> src/i2chid/dos9x/test/tp.h
+src/i2c/i2chidnt/i2chid.c -> src/i2chid/nt/i2chid.c
+src/i2c/i2chidnt/i2chid.h -> src/i2chid/nt/i2chid.h
+src/i2c/i2chidnt/test/qemu/i2c_hid_dev.c -> src/i2chid/nt/test/qemu/i2c_hid_dev.c
+src/i2c/i2chidnt/test/ti2cpm.c -> src/i2chid/nt/test/ti2cpm.c
+src/i2c/i2chidnt/test/ti2cstart.c -> src/i2chid/nt/test/ti2cstart.c
+src/input/ps2nt/README.md -> src/ps2/nt/README.md
+src/input/ps2nt/ntps2.c -> src/ps2/nt/ntps2.c
+src/input/ps2nt/ps2pad.c -> src/ps2/nt/ps2pad.c
+src/input/ps2nt/ps2pad.h -> src/ps2/nt/ps2pad.h
+src/input/ps2nt/test/ntdrv.h -> src/ps2/nt/test/ntdrv.h
+src/input/ps2nt/test/qemu/ps2-kbd-absent.patch -> src/ps2/nt/test/qemu/ps2-kbd-absent.patch
+src/input/ps2nt/test/qemu/ps2-mouse-bat.patch -> src/ps2/nt/test/qemu/ps2-mouse-bat.patch
+src/input/ps2nt/test/qemu/tp-ps2pad.patch -> src/ps2/nt/test/qemu/tp-ps2pad.patch
+src/input/ps2nt/test/talpsmodel.c -> src/ps2/nt/test/talpsmodel.c
+src/input/ps2nt/test/tps2give.c -> src/ps2/nt/test/tps2give.c
+src/input/ps2nt/test/tps2pad.c -> src/ps2/nt/test/tps2pad.c
+src/input/ps2nt/wdmps2.c -> src/ps2/nt/wdmps2.c
+src/input/ps2tp/README.md -> src/ps2/dos9x/README.md
+src/input/ps2tp/kbc.c -> src/ps2/dos9x/kbc.c
+src/input/ps2tp/ps2.c -> src/ps2/dos9x/ps2.c
+src/input/ps2tp/ps2tp.c -> src/ps2/dos9x/ps2tp.c
+src/input/ps2tp/test/ps2test.c -> src/ps2/dos9x/test/ps2test.c
+src/input/ps2tp/test/qemu/README.TXT -> src/ps2/dos9x/test/qemu/README.TXT
+src/input/ps2tp/test/qemu/alpspad.c -> src/ps2/dos9x/test/qemu/alpspad.c
+src/input/ps2tp/test/qemu/alpspad_core.h -> src/ps2/dos9x/test/qemu/alpspad_core.h
+src/input/ps2tp/test/qemu/synpad.c -> src/ps2/dos9x/test/qemu/synpad.c
+src/input/ps2tp/test/qemu/tptest.c -> src/ps2/dos9x/test/qemu/tptest.c
+src/input/ps2tp/test/qemu/tptestw.c -> src/ps2/dos9x/test/qemu/tptestw.c
+src/input/ps2tp/test/tp.h -> src/ps2/dos9x/test/tp.h
+src/smbus/smbtp/README.md -> src/smbus/dos9x/README.md
+src/smbus/smbtp/smbtp.c -> src/smbus/dos9x/smbtp.c
+src/smbus/smbtp/test/smbtest.c -> src/smbus/dos9x/test/smbtest.c
+src/smbus/smbtp/test/tp.h -> src/smbus/dos9x/test/tp.h
+src/smbus/smbtpnt/README.md -> src/smbus/nt/README.md
+src/smbus/smbtpnt/smbpci.h -> src/smbus/nt/smbpci.h
+src/smbus/smbtpnt/smbtp.c -> src/smbus/nt/smbtp.c
+src/smbus/smbtpnt/smbtp.h -> src/smbus/nt/smbtp.h
+src/smbus/smbtpnt/smbtpdec.c -> src/smbus/nt/smbtpdec.c
+src/smbus/smbtpnt/smbus.c -> src/smbus/nt/smbus.c
+src/smbus/smbtpnt/test/qemu/smbus-touchpad.patch -> src/smbus/nt/test/qemu/smbus-touchpad.patch
+src/smbus/smbtpnt/test/tsmbown.c -> src/smbus/nt/test/tsmbown.c
+src/smbus/smbtpnt/test/tsmbpm.c -> src/smbus/nt/test/tsmbpm.c
+src/smbus/smbtpnt/test/tsmbtp.c -> src/smbus/nt/test/tsmbtp.c
+
+Layout move
+src/engine/dos9x/ptp.c	src/core/engine/dos9x/ptp.c
+src/engine/nt/ptp.c	src/core/engine/nt/ptp.c
+src/engine/nt/ptp.h	src/core/engine/nt/ptp.h
+src/engine/nt/test/tptp.c	src/core/engine/nt/test/tptp.c
+src/i2chid/dos9x/README.md	src/core/i2chid/dos9x/README.md
+src/i2chid/dos9x/i2c.c	src/core/i2chid/dos9x/i2c.c
+src/i2chid/dos9x/test/i2ctest.c	src/core/i2chid/dos9x/test/i2ctest.c
+src/i2chid/dos9x/test/tp.h	src/core/i2chid/dos9x/test/tp.h
+src/ps2/dos9x/README.md	src/core/ps2/dos9x/README.md
+src/ps2/dos9x/kbc.c	src/core/ps2/dos9x/kbc.c
+src/ps2/dos9x/ps2.c	src/core/ps2/dos9x/ps2.c
+src/ps2/dos9x/ps2tp.c	src/core/ps2/dos9x/ps2tp.c
+src/ps2/dos9x/test/ps2test.c	src/core/ps2/dos9x/test/ps2test.c
+src/ps2/dos9x/test/qemu/README.TXT	src/core/ps2/dos9x/test/qemu/README.TXT
+src/ps2/dos9x/test/qemu/alpspad.c	src/core/ps2/dos9x/test/qemu/alpspad.c
+src/ps2/dos9x/test/qemu/alpspad_core.h	src/core/ps2/dos9x/test/qemu/alpspad_core.h
+src/ps2/dos9x/test/qemu/synpad.c	src/core/ps2/dos9x/test/qemu/synpad.c
+src/ps2/dos9x/test/qemu/tptest.c	src/core/ps2/dos9x/test/qemu/tptest.c
+src/ps2/dos9x/test/qemu/tptestw.c	src/core/ps2/dos9x/test/qemu/tptestw.c
+src/ps2/dos9x/test/tp.h	src/core/ps2/dos9x/test/tp.h
+src/smbus/dos9x/README.md	src/core/smbus/dos9x/README.md
+src/smbus/dos9x/smbtp.c	src/core/smbus/dos9x/smbtp.c
+src/smbus/dos9x/test/smbtest.c	src/core/smbus/dos9x/test/smbtest.c
+src/smbus/dos9x/test/tp.h	src/core/smbus/dos9x/test/tp.h
+src/touch/README.md	src/core/touch/README.md
+src/touch/core/descbuild.c	src/core/touch/core/descbuild.c
+src/touch/core/descbuild.h	src/core/touch/core/descbuild.h
+src/touch/core/twcfg.c	src/core/touch/core/twcfg.c
+src/touch/core/twcore.h	src/core/touch/core/twcore.h
+src/touch/core/twgest.c	src/core/touch/core/twgest.c
+src/touch/core/twhid.c	src/core/touch/core/twhid.c
+src/touch/core/twproto.h	src/core/touch/core/twproto.h
+src/touch/core/twser.c	src/core/touch/core/twser.c
+src/touch/test/host/build.sh	src/core/touch/test/host/build.sh
+src/touch/test/host/parity-stubs/core.h	src/core/touch/test/host/parity-stubs/core.h
+src/touch/test/host/parity-stubs/hosts.c	src/core/touch/test/host/parity-stubs/hosts.c
+src/touch/test/host/parity-stubs/winusbnt.h	src/core/touch/test/host/parity-stubs/winusbnt.h
+src/touch/test/host/tdescbuild.c	src/core/touch/test/host/tdescbuild.c
+src/touch/test/host/tparity.c	src/core/touch/test/host/tparity.c
+src/touch/test/host/tsettings.c	src/core/touch/test/host/tsettings.c
+src/touch/test/host/twtest.c	src/core/touch/test/host/twtest.c
+src/touch/test/qemu/dev-mtouch.c	src/core/touch/test/qemu/dev-mtouch.c
+src/i2chid/nt/i2chid.c	src/nt/i2chid/i2chid.c
+src/i2chid/nt/i2chid.h	src/nt/i2chid/i2chid.h
+src/i2chid/nt/test/qemu/i2c_hid_dev.c	src/nt/i2chid/test/qemu/i2c_hid_dev.c
+src/i2chid/nt/test/ti2cpm.c	src/nt/i2chid/test/ti2cpm.c
+src/i2chid/nt/test/ti2cstart.c	src/nt/i2chid/test/ti2cstart.c
+src/ps2/nt/README.md	src/nt/ps2/README.md
+src/ps2/nt/ntps2.c	src/nt/ps2/ntps2.c
+src/ps2/nt/ps2pad.c	src/nt/ps2/ps2pad.c
+src/ps2/nt/ps2pad.h	src/nt/ps2/ps2pad.h
+src/ps2/nt/test/ntdrv.h	src/nt/ps2/test/ntdrv.h
+src/ps2/nt/test/qemu/ps2-kbd-absent.patch	src/nt/ps2/test/qemu/ps2-kbd-absent.patch
+src/ps2/nt/test/qemu/ps2-mouse-bat.patch	src/nt/ps2/test/qemu/ps2-mouse-bat.patch
+src/ps2/nt/test/qemu/tp-ps2pad.patch	src/nt/ps2/test/qemu/tp-ps2pad.patch
+src/ps2/nt/test/talpsmodel.c	src/nt/ps2/test/talpsmodel.c
+src/ps2/nt/test/tps2give.c	src/nt/ps2/test/tps2give.c
+src/ps2/nt/test/tps2pad.c	src/nt/ps2/test/tps2pad.c
+src/ps2/nt/wdmps2.c	src/nt/ps2/wdmps2.c
+src/smbus/nt/README.md	src/nt/smbus/README.md
+src/smbus/nt/smbpci.h	src/nt/smbus/smbpci.h
+src/smbus/nt/smbtp.c	src/nt/smbus/smbtp.c
+src/smbus/nt/smbtp.h	src/nt/smbus/smbtp.h
+src/smbus/nt/smbtpdec.c	src/nt/smbus/smbtpdec.c
+src/smbus/nt/smbus.c	src/nt/smbus/smbus.c
+src/smbus/nt/test/qemu/smbus-touchpad.patch	src/nt/smbus/test/qemu/smbus-touchpad.patch
+src/smbus/nt/test/tsmbown.c	src/nt/smbus/test/tsmbown.c
+src/smbus/nt/test/tsmbpm.c	src/nt/smbus/test/tsmbpm.c
+src/smbus/nt/test/tsmbtp.c	src/nt/smbus/test/tsmbtp.c
+tests/host/nt/contract.c	src/nt/test/contract.c
+tests/host/nt/hosttest.py	src/nt/test/hosttest.py
+tests/host/nt/layout.txt	src/nt/test/layout.txt
+tests/host/nt/stage.py	src/nt/test/stage.py
+tests/host/nt/tbootimg.c	src/nt/test/tbootimg.c
+tests/host/nt/tentry.c	src/nt/test/tentry.c
+tests/host/nt/thidiimg.c	src/nt/test/thidiimg.c
+tests/host/nt/thidin.c	src/nt/test/thidin.c
+tests/host/nt/tinputops.c	src/nt/test/tinputops.c
+tests/host/nt/tpadif.c	src/nt/test/tpadif.c
+tests/host/nt/trefdriver.c	src/nt/test/trefdriver.c
+tests/host/nt/twdm.c	src/nt/test/twdm.c
+tests/host/nt/twdmi2c.inc	src/nt/test/twdmi2c.inc
+src/installer/README.md	src/vxd/installer/README.md
+src/installer/mouseini.h	src/vxd/installer/mouseini.h
+src/installer/ps2pre.h	src/vxd/installer/ps2pre.h
+src/installer/setupini.h	src/vxd/installer/setupini.h
+src/installer/winfix.h	src/vxd/installer/winfix.h
+src/installer/winsetup.c	src/vxd/installer/winsetup.c
+tests/host/9x/contract.c	src/vxd/test/contract.c
+tests/host/9x/fixtures/98se-hd-r7-class-mouse.reg	src/vxd/test/fixtures/98se-hd-r7-class-mouse.reg
+tests/host/9x/fixtures/98se-hd-r7-enum.reg	src/vxd/test/fixtures/98se-hd-r7-enum.reg
+tests/host/9x/hdrcheck.py	src/vxd/test/hdrcheck.py
+tests/host/9x/layout.txt	src/vxd/test/layout.txt
+tests/host/9x/linkcheck.py	src/vxd/test/linkcheck.py
+tests/host/9x/modtest.py	src/vxd/test/modtest.py
+tests/host/9x/run.cmd	src/vxd/test/run.cmd
+tests/host/9x/stage.py	src/vxd/test/stage.py
+tests/host/9x/t_host.c	src/vxd/test/t_host.c
+tests/host/9x/tcorei2c.c	src/vxd/test/tcorei2c.c
+tests/host/9x/test.cmd	src/vxd/test/test.cmd
+tests/host/9x/thavedisk.c	src/vxd/test/thavedisk.c
+tests/host/9x/tvxdlife.c	src/vxd/test/tvxdlife.c
+tests/host/9x/tvxdstub.h	src/vxd/test/tvxdstub.h
+tests/host/9x/winfix.c	src/vxd/test/winfix.c
+
+# T1c move
+src/nt/ps2/ps2pad.c	src/core/ps2/ps2.c
+src/nt/ps2/ps2pad.h	src/core/ps2/ps2.h
+src/nt/ps2/test/talpsmodel.c	src/core/ps2/nt/test/talpsmodel.c
+src/nt/ps2/test/tps2pad.c	src/core/ps2/nt/test/tps2pad.c
+src/nt/smbus/smbtpdec.c	src/core/smbus/nt/smbtpdec.c
+src/nt/smbus/smbtp.c	src/core/smbus/nt/smbtp.c
+src/nt/smbus/smbtp.h	src/core/smbus/nt/smbtp.h
+src/nt/smbus/smbpci.h	src/core/smbus/nt/smbpci.h
+src/nt/smbus/smbus.c	src/core/smbus/nt/smbus.c
+src/nt/smbus/test/tsmbtp.c	src/core/smbus/nt/test/tsmbtp.c
+src/nt/smbus/test/tsmbown.c	src/core/smbus/nt/test/tsmbown.c
+src/nt/smbus/test/tsmbpm.c	src/core/smbus/nt/test/tsmbpm.c
+
+# T1c move
+src/nt/hidin.c	src/core/hid/nt/hidin.c
+src/nt/hidparse.c	src/core/hid/nt/hidparse.c
+src/nt/test/thidin.c	src/core/hid/nt/test/thidin.c
+src/nt/i2chid/i2chid.c	src/core/i2chid/nt/i2chid.c
+src/nt/i2chid/i2chid.h	src/core/i2chid/nt/i2chid.h
+src/nt/i2chid/test/ti2cpm.c	src/core/i2chid/nt/test/ti2cpm.c
+src/nt/i2chid/test/ti2cstart.c	src/core/i2chid/nt/test/ti2cstart.c
+
+T2 rename (arrived TOUCHWIN files take their rdc names)
+src/wdm/twwdm.c	src/wdm/rdctouch.c
+src/wdm/touchwin.inf	src/wdm/rdctouch.inf
+
+Common core PS/2 split (from src/core/ps2/ps2.c)
+  src/core/ps2/ps2.c
+  src/core/ps2/synaptics.c
+  src/core/ps2/elan.c
+  src/core/ps2/alps.c
+  src/core/ps2/alps_v3.c
+  src/core/ps2/alps_v7.c
+  src/core/ps2/ps2priv.h
+
+Common core K1 HID split
+  src/core/hid/nt/hidparse.c (pointer and PTP remain here)
+    src/core/hid/hidwalk.c
+    src/core/hid/hidwalk.h
+    src/core/hid/hidkeyboard.c
+  src/core/hid/nt/hidin.c (NT host remains here)
+    src/core/hid/hidkeyboard.c
+  src/nt/usbinput.h (NT declarations remain here)
+    src/core/hid/hidwalk.h
+    src/core/hid/hidkeyboard.h
+
+Platform include paths at f139a25 (referenced from the platform)
+  src/host/nt/i2cif.h forwards to include/i2c/nt/i2cif.h.
+  src/host/nt/wdm/wdmi2c.h forwards to include/i2c/nt/wdmi2c.h.
+  src/i2c/i2chid/i2cif.h forwards to include/i2c/9x/i2cif.h.
+  src/common/winusb9x/core.h uses include/plat_smb_bus.h for the PCI types.
+  Raw PCI accessors are declared in src/common/winusb9x/pciraw.h.
+T5 arrival (TOUCHWIN 1.0)
+touchwin:src/nt/twntser.c	src/nt/twntser.c

@@ -1,0 +1,83 @@
+; PLATMOU.INF - the PS/2 mouse of the PLAT host for Windows 95, 98 and ME
+; The PS/2 mouse of the 8042, driven by PLAT.VXD: wheel, tilt, buttons 4 and 5 (back /
+; forward) and the middle button reach PLATMOU.DRV, which replaces MOUSE.DRV; PLATWHL.EXE
+; scrolls programs that do not know the wheel and does the autoscroll of the wheel button.
+; The PS/2 mouse is switched to IntelliMouse Explorer mode (5 buttons, wheel) when it
+; supports it; Synaptics and ELAN touchpads (ACPI ids SYN..., ETD..., with the compatible id
+; PNP0F13) to their own protocols: two-finger scrolling, taps, clickpads, also over SMBus.
+; Windows' own PS/2 mouse driver (VMOUSE with MSMOUSE.VXD) is not used for it any more.
+
+[Version]
+Signature="$CHICAGO$"
+Class=Mouse
+ClassGUID={4D36E96F-E325-11CE-BFC1-08002BE10318}
+Provider=%Provider%
+
+[ClassInstall]
+AddReg=MouClass.AddReg
+
+[MouClass.AddReg]
+HKR,,,,"%ClassName%"
+HKR,,Installer,,"SetupX.Dll, Mouse_ClassInstaller"
+HKR,,Icon,,"-2"
+
+[DestinationDirs]
+DefaultDestDir=11
+PLATMOU.Copy=11
+
+[SourceDisksNames]
+1=%DiskName%,,0
+
+[SourceDisksFiles]
+PLAT.VXD=1
+PLATMOU.DRV=1
+PLATWHL.EXE=1
+
+[Manufacturer]
+%Provider%=PLAT
+
+[PLAT]
+%PS2.Desc%=PLATMOU.PS2,*PNP0F13
+%PS2.Desc%=PLATMOU.PS2,*PNP0F03
+%PS2.Desc%=PLATMOU.PS2,*PNP0F0B
+%PS2.Desc%=PLATMOU.PS2,*PNP0F0E
+%PS2.Desc%=PLATMOU.PS2,*PNP0F12
+%PS2.Desc%=PLATMOU.PS2,*PNP0F19
+%PS2.Desc%=PLATMOU.PS2,*PNP0F1C
+
+; Run PLATINST before Have Disk so it can export the existing mouse settings.
+; ---- PS/2 mouse: the 8042 auxiliary port (IRQ 12) ----
+[PLATMOU.PS2]
+LogConfig=PLATMOU.LogConfig
+CopyFiles=PLATMOU.Copy
+AddReg=PLATMOU.PS2.AddReg
+UpdateInis=PLATMOU.Inis
+
+[PLATMOU.LogConfig]
+ConfigPriority=HARDWIRED
+IRQConfig=12
+
+[PLATMOU.PS2.AddReg]
+; Keep the Windows mouse driver data for restoration.
+HKR,,DevLoader,,PLAT.VXD
+HKR,,Options,,""
+HKR,,DriverDesc,,"%Provider% PLAT PS/2 mouse"
+
+[PLATMOU.Copy]
+PLAT.VXD
+PLATMOU.DRV
+PLATWHL.EXE
+
+; PLATMOU.DRV replaces MOUSE.DRV and the enhanced-mode mouse is set to *vmd.
+; PLATINST adds PLATWHL to the existing WIN.INI load= list.
+[PLATMOU.Inis]
+system.ini,boot,"mouse.drv=*","mouse.drv=platmou.drv"
+system.ini,boot.description,"mouse.drv=*","mouse.drv=%Mouse.Desc%"
+system.ini,386Enh,"mouse=*","mouse=*vmd"
+
+[Strings]
+Provider="PLAT"
+ClassName="Mouse"
+DiskName="PLAT host disk"
+PS2.Desc="PLAT PS/2 Mouse (IntelliMouse Explorer, 5 buttons)"
+Mouse.Desc="PLAT PS/2 mouse with wheel"

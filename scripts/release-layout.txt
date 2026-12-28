@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Folder  File  Source  Tag
+# build: paths are relative to --build-dir (normally out/).
+# repo: paths are relative to the repository. generated: names the output.
+# The root SETUP.EXE (src/win32/launch) starts the Setup of the running
+# Windows from its folder.
+# First-release scope certified by the release check: root files, tools/,
+# 95/, 98-me/ (VxD, I2C HID),
+# nt3-4/, nt-x86/ and nt-x64/ (modern NT includes RDCTOUCH.SYS). The 95
+# folder includes hosted USB touch and the hosted game pad driver with its
+# joystick part RDCUPAD.VXD. nt3-4/ includes RDCTSER.SYS and the hosted USB
+# touch and game pad images. 98-me/ carries the USB touch driver.
+# scripts/readme-release-template.txt is the readme of every kit, test
+# kits too.
+# The legacy build writes one image per function under host/nt/nt4.
+# Its imports are checked for NT 3.1, 3.5, 3.51 and 4.0. Ship each
+# image once at the top of nt3-4/ with its REGINI and REG files.
+# Modern NT takes the stamped INFs from the architecture build outputs.
+# The x64 USB touch image follows disk 2 of RDCTOUCH.INF under AMD64/.
+# Draft staging omits CatalogFile declarations for missing catalogs.
+# The nt-x86 and nt-x64 catalogs are produced beside the stamped INFs
+# and signed by the maintainers at the release cut.
+# Native x86 uses a separate catalog for each INF. Native x64 shares
+# a catalog for each driver image and its INF set. The combined USB
+# touch build supplies rdctouch.cat to both release folders.
+# Every modern NT RDCSMB build stamps RDCSKBD.INF for its architecture.
+# The x64 rdcsmb.cat always covers RDCSKBD.INF. The x86 rdcskbd.cat is
+# produced alongside the other x86 catalogs for signing.
+# nt-x64/rdchid.cer is the public certificate that signs the x64 catalogs;
+# users of 64-bit Vista and 7 add it to their certificate stores.
+# Including the qualified keyboard-child INF is a maintainer decision.
+# Release staging includes both rows only with --include-optional RDCSKBD.INF.
+# Draft staging includes available copies unless --exclude-optional is used.
+# Setup on 2000 to 7 refuses, at run time, each role without a passed guest
+# reading. PLAT.VXD and PLATDEV.INF in 95/ and 98-me/ are the pinned platform
+# tree's I2C bus driver (record 0033 section 10). There is no 64-bit
+# RDCHID.CPL yet: nt-x64/RDCHID.CPL is draft-only.
+# The release check verifies the supplied manifest payload.
+# PLATI2C is the I2C bus driver of rdc-platform-drivers, built from the
+# commit in src/platform.commit and copied to the same path here.
+# Record 0011 section 11 uses RDCHCF32.EXE for calibration and
+# RDCHMON.EXE for tray status. All three NT folders share the 32-bit
+# agent. RDCHCFN.EXE provides calibration on NT 3.1 and 3.5.
+
+root            readme.txt      repo:scripts/readme-release-template.txt                required
+root            SETTINGS.TXT    generated:settings                                      required
+root            SETUP.EXE       build:host/win32/launch/SETUP.EXE                       required
+root            LICENSE         repo:LICENSE                                            required
+root            SHA256.TXT      generated:sha256                                        required
+root            NOTICE.TXT      repo:NOTICE.md                                          required
+root            NOTICEP.TXT     repo:docs/from-platform/NOTICE.md                       required
+tools           RDCHCF32.EXE    build:win32/RDCHCF32.EXE                                required
+95              RDCHID.VXD      build:9x/RDCHID.VXD                                     required
+95              RDCMOU.DRV      build:9x/RDCMOU.DRV                                     required
+95              RDCWHL.EXE      build:9x/RDCWHL.EXE                                     required
+95              RDCMOU.INF      repo:src/vxd/inf/RDCMOU.INF                             required
+95              RDCSMBD.INF     repo:src/vxd/inf/RDCSMBD.INF                            required
+# Windows 95 Setup stages these files in SYSTEM32\DRIVERS and INF\OTHER.
+95              RDCTOUCH.SYS    build:host/wdm/package/95/rdctouch.sys                  required
+95              RDCTOUCW.INF    build:host/wdm/package/95/rdctoucw.inf                  required
+95              RDCUPAD.SYS     build:host/pad/legacy/rdcupad.sys                       required
+95              RDCUPADW.INF    build:host/pad/legacy/rdcupadw.inf                      required
+95              RDCUPAD.VXD     build:9x-pad95/RDCUPAD.VXD                              required
+95              RDCUTPAD.SYS    build:host/usbpad-driver/x86/rdcutpad.sys               required
+95              RDCUTPW.INF     build:host/usbpad-driver/x86/rdcutpw.inf                required
+95              RDCHMON.EXE     build:9x/RDCHMON.EXE                                    required
+95              SETUP.EXE       build:95/SETUP.EXE                                      required
+95              RDCHDI.EXE      build:95/RDCHDI.EXE                                     required
+95              PLAT.VXD        build:platform/9x/PLAT.VXD                              required
+95              PLATDEV.INF     build:platform/9x/PLATDEV.INF                           required
+95              RDCHID.CPL      build:win32/RDCHID.CPL                                     required
+98-me           RDCHID.VXD      build:9x/RDCHID.VXD                                     required
+98-me           RDCMOU.DRV      build:9x/RDCMOU.DRV                                     required
+98-me           RDCWHL.EXE      build:9x/RDCWHL.EXE                                     required
+98-me           RDCMOU.INF      repo:src/vxd/inf/RDCMOU.INF                             required
+98-me           RDCSMBD.INF     repo:src/vxd/inf/RDCSMBD.INF                            required
+# USB touch on 98, 98 SE and Me.
+98-me           RDCTOUCH.SYS    build:host/wdm/package/98/rdctouch.sys                  required
+98-me           RDCTCH9X.INF    build:host/wdm/package/98/rdctch9x.inf                  required
+98-me           RDCTCH9U.INF    build:host/wdm/package/98/rdctch9u.inf                  required
+98-me           RDCHMON.EXE     build:9x/RDCHMON.EXE                                    required
+98-me           SETUP.EXE       build:98-me/SETUP.EXE                                   required
+98-me           RDCHDI.EXE      build:98-me/RDCHDI.EXE                                  required
+98-me           PLAT.VXD        build:platform/9x/PLAT.VXD                              required
+98-me           PLATDEV.INF     build:platform/9x/PLATDEV.INF                           required
+98-me           RDCHID.CPL      build:win32/RDCHID.CPL                                  required
+98-me           RDCUPAD.SYS     build:host/pad/x86/rdcupad.sys                          required
+98-me           RDCUPAD9.INF    build:host/pad/x86/rdcupad9.inf                         required
+98-me           RDCUTPAD.SYS    build:host/usbpad-driver/x86/rdcutpad.sys               required
+98-me           RDCUTP9X.INF    build:host/usbpad-driver/x86/rdcutp9x.inf               required
+98-me           RDCUTAP9.INF    build:host/usbpad-driver/x86/rdcutap9.inf               required
+nt3-4           RDCPS2.SYS      build:host/nt/nt4/rdcps2.sys                            required
+nt3-4           RDCPS2.INI      repo:src/nt/inf/RDCPS2.INI                              required
+nt3-4           RDCPS2.REG      repo:src/nt/inf/RDCPS2.REG                              required
+nt3-4           RDCSMB.SYS      build:host/nt/nt4/rdcsmb.sys                            required
+nt3-4           RDCSMB.INI      repo:src/nt/inf/RDCSMB.INI                              required
+nt3-4           RDCSMB.REG      repo:src/nt/inf/RDCSMB.REG                              required
+nt3-4           RDCHIDI.SYS     build:host/nt/nt4/rdchidi.sys                           required
+nt3-4           RDCHIDI.INI     repo:src/nt/inf/RDCHIDI.INI                             required
+nt3-4           RDCHIDI.REG     repo:src/nt/inf/RDCHIDI.REG                             required
+# The I2C bus driver of rdc-platform-drivers, unchanged from a build of the
+# commit in src/platform.commit (its out/host/nt/nt4/plati2c.sys), copied
+# into <build-dir>/platform/nt4.
+nt3-4           PLATI2C.SYS     build:platform/nt4/plati2c.sys                          required
+nt3-4           RDCTSER.SYS     build:host/nt/nt4/rdctser.sys                           required
+nt3-4           RDCTSER.INI     repo:src/nt/inf/RDCTSER.INI                             required
+nt3-4           RDCTSER.REG     repo:src/nt/inf/RDCTSER.REG                             required
+# NT 3.1 to 4.0 Setup hosts the 95 package's legacy image under WDMHOST.SYS.
+nt3-4           RDCTOUCH.SYS    build:host/wdm/package/95/rdctouch.sys                  required
+nt3-4           RDCUPAD.SYS     build:host/pad/legacy/rdcupad.sys                       required
+nt3-4           RDCUPJOY.DLL    build:host/pad/legacy/rdcupjoy.dll                      required
+nt3-4           RDCUTPAD.SYS    build:host/usbpad-driver/x86/rdcutpad.sys               required
+nt3-4           RDCHMON.EXE     build:host/win32/rdchmon/RDCHMON.EXE                      required
+nt3-4           SETUP.EXE       build:host/nt/setup/nt3-4/SETUP.EXE                                   required
+nt3-4           RDCHCMD.EXE     build:host/nt/setup/nt3-4/RDCHCMD.EXE                   required
+nt3-4           RDCHID.CPL      build:win32/RDCHID.CPL                                  required
+nt3-4           RDCHCFN.EXE     build:win32/RDCHCFN.EXE                                 required
+nt-x86          RDCPS2.SYS      build:host/nt/wdm/x86/rdcps2/rdcps2.sys                 required
+nt-x86          RDCPS2.INF      build:host/nt/wdm/x86/rdcps2/RDCPS2.INF                 required
+nt-x86          rdcps2.cat      build:host/nt/wdm/x86/rdcps2/rdcps2.cat                 signed
+nt-x86          RDCSMB.SYS      build:host/nt/wdm/x86/rdcsmb/rdcsmb.sys                 required
+nt-x86          RDCSMB.INF      build:host/nt/wdm/x86/rdcsmb/RDCSMB.INF                 required
+nt-x86          RDCSKBD.INF     build:host/nt/wdm/x86/rdcsmb/RDCSKBD.INF                optional
+nt-x86          RDCSMOU.INF     build:host/nt/wdm/x86/rdcsmb/RDCSMOU.INF                required
+nt-x86          rdcsmb.cat      build:host/nt/wdm/x86/rdcsmb/rdcsmb.cat                 signed
+nt-x86          rdcsmou.cat      build:host/nt/wdm/x86/rdcsmb/rdcsmou.cat                 signed
+nt-x86          rdcskbd.cat      build:host/nt/wdm/x86/rdcsmb/rdcskbd.cat                 signed
+nt-x86          RDCHIDI.SYS     build:host/nt/wdm/x86/rdchidi/rdchidi.sys               required
+nt-x86          RDCHIDI.INF     build:host/nt/wdm/x86/rdchidi/RDCHIDI.INF               required
+nt-x86          RDCHIDK.INF     build:host/nt/wdm/x86/rdchidi/RDCHIDK.INF               required
+nt-x86          RDCHIDM.INF     build:host/nt/wdm/x86/rdchidi/RDCHIDM.INF               required
+nt-x86          RDCHIDU.INF     build:host/nt/wdm/x86/rdchidi/RDCHIDU.INF               required
+nt-x86          rdchidi.cat     build:host/nt/wdm/x86/rdchidi/rdchidi.cat               signed
+nt-x86          rdchidk.cat      build:host/nt/wdm/x86/rdchidi/rdchidk.cat               signed
+nt-x86          rdchidm.cat      build:host/nt/wdm/x86/rdchidi/rdchidm.cat               signed
+nt-x86          rdchidu.cat      build:host/nt/wdm/x86/rdchidi/rdchidu.cat               signed
+nt-x86          PLATI2C.SYS     build:host/nt/wdm/x86/plati2c/plati2c.sys               required
+nt-x86          PLATI2C.INF     build:host/nt/wdm/x86/plati2c/PLATI2C.INF               required
+nt-x86          plati2c.cat     build:host/nt/wdm/x86/plati2c/plati2c.cat               signed
+nt-x86          RDCTOUCH.SYS    build:host/wdm/package/nt/rdctouch.sys                  required
+nt-x86          RDCTOUCH.INF    build:host/wdm/package/nt/rdctouch.inf                  required
+nt-x86          rdctouch.cat    build:host/wdm/package/nt/rdctouch.cat                  signed
+nt-x86          RDCTCHU.INF     build:host/wdm/package/nt/rdctchu.inf                   required
+nt-x86          rdctchu.cat     build:host/wdm/package/nt/rdctchu.cat                   signed
+nt-x86          RDCUPAD.SYS     build:host/pad/x86/rdcupad.sys                          required
+nt-x86          RDCUPAD2.INF    build:host/pad/x86/rdcupad2.inf                         required
+nt-x86          RDCUPADX.INF    build:host/pad/x86/rdcupadx.inf                         required
+nt-x86          rdcupad2.cat    build:host/pad/x86/rdcupad2.cat                         signed
+nt-x86          rdcupadx.cat    build:host/pad/x86/rdcupadx.cat                         signed
+nt-x86          RDCUTPAD.SYS    build:host/usbpad-driver/x86/rdcutpad.sys               required
+nt-x86          RDCUTPAD.INF    build:host/usbpad-driver/x86/rdcutpad.inf               required
+nt-x86          RDCUTAPL.INF    build:host/usbpad-driver/x86/rdcutapl.inf               required
+nt-x86          rdcutpad.cat    build:host/usbpad-driver/x86/rdcutpad.cat               signed
+nt-x86          rdcutapl.cat    build:host/usbpad-driver/x86/rdcutapl.cat               signed
+nt-x86          RDCHMON.EXE     build:host/win32/rdchmon/RDCHMON.EXE                      required
+nt-x86          SETUP.EXE       build:host/nt/setup/nt-x86/SETUP.EXE                                  required
+nt-x86          RDCHCMD.EXE     build:host/nt/setup/nt-x86/RDCHCMD.EXE                  required
+nt-x86          RDCHID.CPL      build:win32/RDCHID.CPL                                  required
+nt-x64          RDCPS2.SYS      build:host/nt/wdm/amd64/rdcps2/rdcps2.sys               required
+nt-x64          RDCPS2.INF      build:host/nt/wdm/amd64/rdcps2/RDCPS2.INF               required
+nt-x64          rdchid.cer      build:signing/rdchid.cer                                signed
+nt-x64          rdcps2.cat      build:host/nt/wdm/amd64/rdcps2/rdcps2.cat               signed
+nt-x64          RDCSMB.SYS      build:host/nt/wdm/amd64/rdcsmb/rdcsmb.sys               required
+nt-x64          RDCSMB.INF      build:host/nt/wdm/amd64/rdcsmb/RDCSMB.INF               required
+nt-x64          RDCSKBD.INF     build:host/nt/wdm/amd64/rdcsmb/RDCSKBD.INF              optional
+nt-x64          RDCSMOU.INF     build:host/nt/wdm/amd64/rdcsmb/RDCSMOU.INF              required
+nt-x64          rdcsmb.cat      build:host/nt/wdm/amd64/rdcsmb/rdcsmb.cat               signed
+nt-x64          RDCHIDI.SYS     build:host/nt/wdm/amd64/rdchidi/rdchidi.sys             required
+nt-x64          RDCHIDI.INF     build:host/nt/wdm/amd64/rdchidi/RDCHIDI.INF             required
+nt-x64          RDCHIDK.INF     build:host/nt/wdm/amd64/rdchidi/RDCHIDK.INF             required
+nt-x64          RDCHIDM.INF     build:host/nt/wdm/amd64/rdchidi/RDCHIDM.INF             required
+nt-x64          RDCHIDU.INF     build:host/nt/wdm/amd64/rdchidi/RDCHIDU.INF             required
+nt-x64          rdchidi.cat     build:host/nt/wdm/amd64/rdchidi/rdchidi.cat             signed
+nt-x64          PLATI2C.SYS     build:host/nt/wdm/amd64/plati2c/plati2c.sys             required
+nt-x64          PLATI2C.INF     build:host/nt/wdm/amd64/plati2c/PLATI2C.INF             required
+nt-x64          plati2c.cat     build:host/nt/wdm/amd64/plati2c/plati2c.cat             signed
+nt-x64/AMD64    RDCTOUCH.SYS    build:host/wdm/package/nt/AMD64/rdctouch.sys            required
+nt-x64          RDCTOUCH.INF    build:host/wdm/package/nt/rdctouch.inf                  required
+nt-x64          rdctouch.cat    build:host/wdm/package/nt/rdctouch.cat                  signed
+nt-x64          RDCTCHU.INF     build:host/wdm/package/nt/rdctchu.inf                   required
+nt-x64          rdctchu.cat     build:host/wdm/package/nt/rdctchu.cat                   signed
+nt-x64          RDCUPAD.SYS     build:host/pad/amd64/rdcupad.sys                        required
+nt-x64          RDCUPADX.INF    build:host/pad/amd64/rdcupadx.inf                       required
+nt-x64          rdcupadx.cat    build:host/pad/amd64/rdcupadx.cat                       signed
+nt-x64          RDCUTPAD.SYS    build:host/usbpad-driver/amd64/rdcutpad.sys             required
+nt-x64          RDCUTPAD.INF    build:host/usbpad-driver/amd64/rdcutpad.inf             required
+nt-x64          RDCUTAPL.INF    build:host/usbpad-driver/amd64/rdcutapl.inf             required
+nt-x64          rdcutpad.cat    build:host/usbpad-driver/amd64/rdcutpad.cat             signed
+nt-x64          rdcutapl.cat    build:host/usbpad-driver/amd64/rdcutapl.cat             signed
+nt-x64          RDCHMON.EXE     build:host/win32/rdchmon/RDCHMON.EXE                      required
+nt-x64          SETUP.EXE       build:host/nt/setup/nt-x64/SETUP.EXE                                  required
+nt-x64          RDCHCMD.EXE     build:host/nt/setup/nt-x64/RDCHCMD.EXE                  required
+nt-x64          RDCHID.CPL      build:win32/RDCHID.CPL                                  draft-only
+nt-x64          RDCH64.EXE      build:host/nt/setup/nt-x64/RDCH64.EXE                                 required

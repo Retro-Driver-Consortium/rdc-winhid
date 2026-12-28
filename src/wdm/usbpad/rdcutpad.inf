@@ -1,0 +1,76 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; rdcutpad - Windows 2000 to 7, x86 and x64: USB precision touch pads (design record 0034).
+;
+; No class match: each model line names one device id. USB\RDCUTPAD_PICK is an id no device
+; reports; the user binds that line by hand to a pad that is not listed. The driver
+; serves a pad without a touch pad mode as a plain mouse.
+; Copyright (C) 2026 Yeo Kheng Meng
+[Version]
+Signature="$Windows NT$"
+Class=HIDClass
+ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider=%Provider%
+DriverVer = @DRIVER_VER@
+
+[Manufacturer]
+%Provider%=Models,NTx86,NTamd64
+
+[Models]
+%Pad%=RDCUTPAD,USB\RDCUTPAD_PICK
+
+[Models.NTx86]
+%Pad%=RDCUTPAD,USB\RDCUTPAD_PICK
+
+[Models.NTamd64]
+%Pad%=RDCUTPAD,USB\RDCUTPAD_PICK
+
+[SourceDisksNames]
+1=%Disk%,,,
+
+[SourceDisksFiles]
+rdcutpad.sys=1
+
+[DestinationDirs]
+RDCUTPAD.Copy=12
+
+[RDCUTPAD.NT]
+Include=input.inf
+Needs=HID_Inst.NT
+CopyFiles=RDCUTPAD.Copy
+
+[RDCUTPAD.Copy]
+rdcutpad.sys
+
+[RDCUTPAD.NT.Services]
+AddService=rdcutpad,0x00000002,RDCUTPAD.Service
+
+[RDCUTPAD.Service]
+DisplayName=%Service%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%12%\rdcutpad.sys
+AddReg=RDCUTPAD.Params
+
+; The driver's settings at their defaults, never over a value already there.
+[RDCUTPAD.Params]
+HKR,Parameters,TouchpadGestures,0x00010003,1
+HKR,Parameters,TouchpadTap,0x00010003,1
+HKR,Parameters,TouchpadTapTime,0x00010003,250
+HKR,Parameters,TouchpadScroll,0x00010003,2
+HKR,Parameters,TouchpadEdgeScroll,0x00010003,2
+HKR,Parameters,TouchpadSpeed,0x00010003,100
+HKR,Parameters,TouchpadAccel,0x00010003,1
+HKR,Parameters,TouchpadScrollSpeed,0x00010003,100
+HKR,Parameters,TouchpadSwipe,0x00010003,1
+HKR,Parameters,TouchpadTwoFingerRight,0x00010003,1
+HKR,Parameters,TouchpadCornerRight,0x00010003,1
+HKR,Parameters,TouchpadTapDrag,0x00010003,1
+HKR,Parameters,TouchpadDragLock,0x00010003,0
+HKR,Parameters,TouchpadPinch,0x00010003,0
+
+[Strings]
+Provider="Retro Driver Consortium"
+Disk="Retro Driver Consortium drivers"
+Service="USB touch pad driver (RDC)"
+Pad="USB Touch Pad (RDC)"

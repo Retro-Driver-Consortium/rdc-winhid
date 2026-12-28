@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# One tab-separated source path, original line, replacement line and required mismatch.
+src/core/hid/hidkeyboard.c	    case 0x85: return 0x7E;	    case 0x85: return 0x7D;	nt-wdm/keyboard-consumer.txt

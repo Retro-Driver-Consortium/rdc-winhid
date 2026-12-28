@@ -1,0 +1,1701 @@
+group=nt-legacy blobs src/core/engine/nt/ptp.c=61c80984ab62fe9c22356408b12bab747b509e94 src/core/engine/nt/ptp.h=bcd36685e3045cba2b88a790ad22ab72f86fde80 src/core/ps2/nt/ps2pad.c=06250e812177921d0a86386c1d94a49ca9c364a6 src/core/ps2/nt/ps2pad.h=976e1668d889e9fa1fdcdf84d0cf416630e36e42 src/core/ps2/nt/test/tps2pad.c=41734034be3b774b55e3caea306b9624d6a272b9 src/core/ps2/test/trace/trace.h=cd21e8e221b818290b06ca94bdcb38a5284ac125 src/core/touch/test/host/parity-stubs/winusbnt.h=1f12e36e9d5e4fd97100ee91b55b68fe4018cce9 src/include/rdchset.h=67c1c77042017753a28d716f878b20c2e791e891 src/nt/rdchsetrd.h=a33bf2328e568c895f8546ce5bf18745ba96e558 src/nt/usbinput.h=b72ed7873267c1bb135ed53a9b3d372f1a583c77
+probe ms=1000 sink=1
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E9 ms=1000
+queued FA time=1000
+queued 00 time=1000
+queued 47 time=1000
+queued 00 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 50 ms=1000
+read-result 00 time=1000
+read 50 ms=1000
+read-result 47 time=1000
+read 50 ms=1000
+read-result 00 time=1000
+send FF ms=1000
+queued FA time=1000
+queued AA time=1000
+queued 00 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 2500 ms=1000
+read-result AA time=1000
+read 200 ms=1000
+read-result 00 time=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E9 ms=1000
+queued FA time=1000
+queued 01 time=1000
+queued 47 time=1000
+queued 18 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 50 ms=1000
+read-result 01 time=1000
+read 50 ms=1000
+read-result 47 time=1000
+read 50 ms=1000
+read-result 18 time=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 03 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E9 ms=1000
+queued FA time=1000
+queued 01 time=1000
+queued 00 time=1000
+queued B1 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 50 ms=1000
+read-result 01 time=1000
+read 50 ms=1000
+read-result 00 time=1000
+read 50 ms=1000
+read-result B1 time=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 01 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E9 ms=1000
+queued FA time=1000
+queued 00 time=1000
+queued 00 time=1000
+queued 00 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 50 ms=1000
+read-result 00 time=1000
+read 50 ms=1000
+read-result 00 time=1000
+read 50 ms=1000
+read-result 00 time=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 02 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E9 ms=1000
+queued FA time=1000
+queued C0 time=1000
+queued 47 time=1000
+queued 83 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 50 ms=1000
+read-result C0 time=1000
+read 50 ms=1000
+read-result 47 time=1000
+read 50 ms=1000
+read-result 83 time=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 02 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 01 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E9 ms=1000
+queued FA time=1000
+queued 00 time=1000
+queued 00 time=1000
+queued 64 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 50 ms=1000
+read-result 00 time=1000
+read 50 ms=1000
+read-result 00 time=1000
+read 50 ms=1000
+read-result 64 time=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 03 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E9 ms=1000
+queued FA time=1000
+queued 08 time=1000
+queued 00 time=1000
+queued 00 time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+read 50 ms=1000
+read-result 08 time=1000
+read 50 ms=1000
+read-result 00 time=1000
+read 50 ms=1000
+read-result 00 time=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 03 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 01 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 01 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send F3 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 14 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E6 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 00 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send E8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send 03 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send F3 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+send C8 ms=1000
+queued FA time=1000
+read 30 ms=1000
+read-result FA time=1000
+send-result 1 ms=1000
+probe-result 1 version=0 bounds=1472,5472,1408,4448 ms=1000
+ok   synaptics: detected, AGM, pass-through, mode C5
+feed 90 ms=1000
+packet-state buffered=1 frames=0 resyncs=0
+feed BB ms=1000
+packet-state buffered=2 frames=0 resyncs=0
+feed 3C ms=1000
+packet-state buffered=3 frames=0 resyncs=0
+feed C0 ms=1000
+packet-state buffered=4 frames=0 resyncs=0
+feed B8 ms=1000
+packet-state buffered=5 frames=0 resyncs=0
+feed B8 ms=1000
+contacts ms=1000 n=1 buttons=0 0:3000,2856
+packet-state buffered=0 frames=1 resyncs=0
+tick ms=1012
+engine-tick ms=1012
+packet-state buffered=0 frames=1 resyncs=0
+feed 90 ms=1012
+packet-state buffered=1 frames=1 resyncs=0
+feed BB ms=1012
+packet-state buffered=2 frames=1 resyncs=0
+feed 3C ms=1012
+packet-state buffered=3 frames=1 resyncs=0
+feed C0 ms=1012
+packet-state buffered=4 frames=1 resyncs=0
+feed E0 ms=1012
+packet-state buffered=5 frames=1 resyncs=0
+feed A4 ms=1012
+contacts ms=1012 n=1 buttons=0 0:3040,2876
+packet-state buffered=0 frames=2 resyncs=0
+tick ms=1024
+engine-tick ms=1024
+packet-state buffered=0 frames=2 resyncs=0
+feed 90 ms=1024
+packet-state buffered=1 frames=2 resyncs=0
+feed BC ms=1024
+packet-state buffered=2 frames=2 resyncs=0
+feed 3C ms=1024
+packet-state buffered=3 frames=2 resyncs=0
+feed C0 ms=1024
+packet-state buffered=4 frames=2 resyncs=0
+feed 08 ms=1024
+packet-state buffered=5 frames=2 resyncs=0
+feed 90 ms=1024
+contacts ms=1024 n=1 buttons=0 0:3080,2896
+packet-state buffered=0 frames=3 resyncs=0
+tick ms=1036
+engine-tick ms=1036
+packet-state buffered=0 frames=3 resyncs=0
+feed 90 ms=1036
+packet-state buffered=1 frames=3 resyncs=0
+feed BC ms=1036
+packet-state buffered=2 frames=3 resyncs=0
+feed 3C ms=1036
+packet-state buffered=3 frames=3 resyncs=0
+feed C0 ms=1036
+packet-state buffered=4 frames=3 resyncs=0
+feed 30 ms=1036
+packet-state buffered=5 frames=3 resyncs=0
+feed 7C ms=1036
+contacts ms=1036 n=1 buttons=0 0:3120,2916
+pointer dx=29 dy=14 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=4 resyncs=0
+tick ms=1048
+engine-tick ms=1048
+packet-state buffered=0 frames=4 resyncs=0
+feed 90 ms=1048
+packet-state buffered=1 frames=4 resyncs=0
+feed BC ms=1048
+packet-state buffered=2 frames=4 resyncs=0
+feed 3C ms=1048
+packet-state buffered=3 frames=4 resyncs=0
+feed C0 ms=1048
+packet-state buffered=4 frames=4 resyncs=0
+feed 58 ms=1048
+packet-state buffered=5 frames=4 resyncs=0
+feed 68 ms=1048
+contacts ms=1048 n=1 buttons=0 0:3160,2936
+pointer dx=29 dy=15 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=5 resyncs=0
+tick ms=1060
+engine-tick ms=1060
+packet-state buffered=0 frames=5 resyncs=0
+feed 90 ms=1060
+packet-state buffered=1 frames=5 resyncs=0
+feed BC ms=1060
+packet-state buffered=2 frames=5 resyncs=0
+feed 3C ms=1060
+packet-state buffered=3 frames=5 resyncs=0
+feed C0 ms=1060
+packet-state buffered=4 frames=5 resyncs=0
+feed 80 ms=1060
+packet-state buffered=5 frames=5 resyncs=0
+feed 54 ms=1060
+contacts ms=1060 n=1 buttons=0 0:3200,2956
+pointer dx=30 dy=15 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=6 resyncs=0
+tick ms=1072
+engine-tick ms=1072
+packet-state buffered=0 frames=6 resyncs=0
+feed 90 ms=1072
+packet-state buffered=1 frames=6 resyncs=0
+feed BC ms=1072
+packet-state buffered=2 frames=6 resyncs=0
+feed 3C ms=1072
+packet-state buffered=3 frames=6 resyncs=0
+feed C0 ms=1072
+packet-state buffered=4 frames=6 resyncs=0
+feed A8 ms=1072
+packet-state buffered=5 frames=6 resyncs=0
+feed 40 ms=1072
+contacts ms=1072 n=1 buttons=0 0:3240,2976
+pointer dx=29 dy=14 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=7 resyncs=0
+tick ms=1084
+engine-tick ms=1084
+packet-state buffered=0 frames=7 resyncs=0
+feed 90 ms=1084
+packet-state buffered=1 frames=7 resyncs=0
+feed BC ms=1084
+packet-state buffered=2 frames=7 resyncs=0
+feed 3C ms=1084
+packet-state buffered=3 frames=7 resyncs=0
+feed C0 ms=1084
+packet-state buffered=4 frames=7 resyncs=0
+feed D0 ms=1084
+packet-state buffered=5 frames=7 resyncs=0
+feed 2C ms=1084
+contacts ms=1084 n=1 buttons=0 0:3280,2996
+pointer dx=30 dy=15 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=8 resyncs=0
+tick ms=1096
+engine-tick ms=1096
+packet-state buffered=0 frames=8 resyncs=0
+feed 90 ms=1096
+packet-state buffered=1 frames=8 resyncs=0
+feed BC ms=1096
+packet-state buffered=2 frames=8 resyncs=0
+feed 3C ms=1096
+packet-state buffered=3 frames=8 resyncs=0
+feed C0 ms=1096
+packet-state buffered=4 frames=8 resyncs=0
+feed F8 ms=1096
+packet-state buffered=5 frames=8 resyncs=0
+feed 18 ms=1096
+contacts ms=1096 n=1 buttons=0 0:3320,3016
+pointer dx=29 dy=15 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=9 resyncs=0
+tick ms=1108
+engine-tick ms=1108
+packet-state buffered=0 frames=9 resyncs=0
+feed 90 ms=1108
+packet-state buffered=1 frames=9 resyncs=0
+feed BD ms=1108
+packet-state buffered=2 frames=9 resyncs=0
+feed 3C ms=1108
+packet-state buffered=3 frames=9 resyncs=0
+feed C0 ms=1108
+packet-state buffered=4 frames=9 resyncs=0
+feed 20 ms=1108
+packet-state buffered=5 frames=9 resyncs=0
+feed 04 ms=1108
+contacts ms=1108 n=1 buttons=0 0:3360,3036
+pointer dx=30 dy=15 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=10 resyncs=0
+tick ms=1120
+engine-tick ms=1120
+packet-state buffered=0 frames=10 resyncs=0
+feed 80 ms=1120
+packet-state buffered=1 frames=10 resyncs=0
+feed AD ms=1120
+packet-state buffered=2 frames=10 resyncs=0
+feed 00 ms=1120
+packet-state buffered=3 frames=10 resyncs=0
+feed C0 ms=1120
+packet-state buffered=4 frames=10 resyncs=0
+feed 48 ms=1120
+packet-state buffered=5 frames=10 resyncs=0
+feed F0 ms=1120
+contacts ms=1120 n=0 buttons=0
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1132
+engine-tick ms=1132
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1142
+engine-tick ms=1142
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1152
+engine-tick ms=1152
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1162
+engine-tick ms=1162
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1172
+engine-tick ms=1172
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1182
+engine-tick ms=1182
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1192
+engine-tick ms=1192
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1202
+engine-tick ms=1202
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1212
+engine-tick ms=1212
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1222
+engine-tick ms=1222
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1232
+engine-tick ms=1232
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1242
+engine-tick ms=1242
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1252
+engine-tick ms=1252
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1262
+engine-tick ms=1262
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1272
+engine-tick ms=1272
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1282
+engine-tick ms=1282
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1292
+engine-tick ms=1292
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1302
+engine-tick ms=1302
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1312
+engine-tick ms=1312
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1322
+engine-tick ms=1322
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1332
+engine-tick ms=1332
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1342
+engine-tick ms=1342
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1352
+engine-tick ms=1352
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1362
+engine-tick ms=1362
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1372
+engine-tick ms=1372
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1382
+engine-tick ms=1382
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1392
+engine-tick ms=1392
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1402
+engine-tick ms=1402
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1412
+engine-tick ms=1412
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1422
+engine-tick ms=1422
+packet-state buffered=0 frames=11 resyncs=0
+tick ms=1432
+engine-tick ms=1432
+packet-state buffered=0 frames=11 resyncs=0
+ok   synaptics: one finger moves right / down, no click
+feed 90 ms=1432
+packet-state buffered=1 frames=11 resyncs=0
+feed BB ms=1432
+packet-state buffered=2 frames=11 resyncs=0
+feed 3C ms=1432
+packet-state buffered=3 frames=11 resyncs=0
+feed C0 ms=1432
+packet-state buffered=4 frames=11 resyncs=0
+feed B8 ms=1432
+packet-state buffered=5 frames=11 resyncs=0
+feed B8 ms=1432
+contacts ms=1432 n=1 buttons=0 0:3000,2856
+packet-state buffered=0 frames=12 resyncs=0
+tick ms=1444
+engine-tick ms=1444
+packet-state buffered=0 frames=12 resyncs=0
+feed 90 ms=1444
+packet-state buffered=1 frames=12 resyncs=0
+feed BB ms=1444
+packet-state buffered=2 frames=12 resyncs=0
+feed 3C ms=1444
+packet-state buffered=3 frames=12 resyncs=0
+feed C0 ms=1444
+packet-state buffered=4 frames=12 resyncs=0
+feed B8 ms=1444
+packet-state buffered=5 frames=12 resyncs=0
+feed B8 ms=1444
+contacts ms=1444 n=1 buttons=0 0:3000,2856
+packet-state buffered=0 frames=13 resyncs=0
+tick ms=1456
+engine-tick ms=1456
+packet-state buffered=0 frames=13 resyncs=0
+feed 90 ms=1456
+packet-state buffered=1 frames=13 resyncs=0
+feed BB ms=1456
+packet-state buffered=2 frames=13 resyncs=0
+feed 00 ms=1456
+packet-state buffered=3 frames=13 resyncs=0
+feed C0 ms=1456
+packet-state buffered=4 frames=13 resyncs=0
+feed B8 ms=1456
+packet-state buffered=5 frames=13 resyncs=0
+feed B8 ms=1456
+contacts ms=1456 n=0 buttons=0
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=1
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=1
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1468
+engine-tick ms=1468
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1478
+engine-tick ms=1478
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1488
+engine-tick ms=1488
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1498
+engine-tick ms=1498
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1508
+engine-tick ms=1508
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1518
+engine-tick ms=1518
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1528
+engine-tick ms=1528
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1538
+engine-tick ms=1538
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1548
+engine-tick ms=1548
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1558
+engine-tick ms=1558
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1568
+engine-tick ms=1568
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1578
+engine-tick ms=1578
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1588
+engine-tick ms=1588
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1598
+engine-tick ms=1598
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1608
+engine-tick ms=1608
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1618
+engine-tick ms=1618
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1628
+engine-tick ms=1628
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1638
+engine-tick ms=1638
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1648
+engine-tick ms=1648
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1658
+engine-tick ms=1658
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1668
+engine-tick ms=1668
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1678
+engine-tick ms=1678
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1688
+engine-tick ms=1688
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1698
+engine-tick ms=1698
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1708
+engine-tick ms=1708
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1718
+engine-tick ms=1718
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1728
+engine-tick ms=1728
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1738
+engine-tick ms=1738
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1748
+engine-tick ms=1748
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1758
+engine-tick ms=1758
+packet-state buffered=0 frames=14 resyncs=0
+tick ms=1768
+engine-tick ms=1768
+packet-state buffered=0 frames=14 resyncs=0
+ok   synaptics: tap = left click
+feed 84 ms=1768
+packet-state buffered=1 frames=14 resyncs=0
+feed 08 ms=1768
+packet-state buffered=2 frames=14 resyncs=0
+feed A4 ms=1768
+packet-state buffered=3 frames=14 resyncs=0
+feed C0 ms=1768
+packet-state buffered=4 frames=14 resyncs=0
+feed 67 ms=1768
+packet-state buffered=5 frames=14 resyncs=0
+feed 10 ms=1768
+packet-state buffered=0 frames=14 resyncs=0
+feed 80 ms=1768
+packet-state buffered=1 frames=14 resyncs=0
+feed DB ms=1768
+packet-state buffered=2 frames=14 resyncs=0
+feed 3C ms=1768
+packet-state buffered=3 frames=14 resyncs=0
+feed C0 ms=1768
+packet-state buffered=4 frames=14 resyncs=0
+feed B8 ms=1768
+packet-state buffered=5 frames=14 resyncs=0
+feed 48 ms=1768
+contacts ms=1768 n=2 buttons=0 0:3000,2456 1:3600,2456
+packet-state buffered=0 frames=15 resyncs=0
+tick ms=1780
+engine-tick ms=1780
+packet-state buffered=0 frames=15 resyncs=0
+feed 84 ms=1780
+packet-state buffered=1 frames=15 resyncs=0
+feed 08 ms=1780
+packet-state buffered=2 frames=15 resyncs=0
+feed 86 ms=1780
+packet-state buffered=3 frames=15 resyncs=0
+feed C0 ms=1780
+packet-state buffered=4 frames=15 resyncs=0
+feed 67 ms=1780
+packet-state buffered=5 frames=15 resyncs=0
+feed 10 ms=1780
+packet-state buffered=0 frames=15 resyncs=0
+feed 80 ms=1780
+packet-state buffered=1 frames=15 resyncs=0
+feed DB ms=1780
+packet-state buffered=2 frames=15 resyncs=0
+feed 3C ms=1780
+packet-state buffered=3 frames=15 resyncs=0
+feed C0 ms=1780
+packet-state buffered=4 frames=15 resyncs=0
+feed B8 ms=1780
+packet-state buffered=5 frames=15 resyncs=0
+feed 0C ms=1780
+contacts ms=1780 n=2 buttons=0 0:3000,2516 1:3600,2516
+packet-state buffered=0 frames=16 resyncs=0
+tick ms=1792
+engine-tick ms=1792
+packet-state buffered=0 frames=16 resyncs=0
+feed 84 ms=1792
+packet-state buffered=1 frames=16 resyncs=0
+feed 08 ms=1792
+packet-state buffered=2 frames=16 resyncs=0
+feed 68 ms=1792
+packet-state buffered=3 frames=16 resyncs=0
+feed C0 ms=1792
+packet-state buffered=4 frames=16 resyncs=0
+feed 67 ms=1792
+packet-state buffered=5 frames=16 resyncs=0
+feed 10 ms=1792
+packet-state buffered=0 frames=16 resyncs=0
+feed 80 ms=1792
+packet-state buffered=1 frames=16 resyncs=0
+feed CB ms=1792
+packet-state buffered=2 frames=16 resyncs=0
+feed 3C ms=1792
+packet-state buffered=3 frames=16 resyncs=0
+feed C0 ms=1792
+packet-state buffered=4 frames=16 resyncs=0
+feed B8 ms=1792
+packet-state buffered=5 frames=16 resyncs=0
+feed D0 ms=1792
+contacts ms=1792 n=2 buttons=0 0:3000,2576 1:3600,2576
+packet-state buffered=0 frames=17 resyncs=0
+tick ms=1804
+engine-tick ms=1804
+packet-state buffered=0 frames=17 resyncs=0
+feed 84 ms=1804
+packet-state buffered=1 frames=17 resyncs=0
+feed 08 ms=1804
+packet-state buffered=2 frames=17 resyncs=0
+feed 4A ms=1804
+packet-state buffered=3 frames=17 resyncs=0
+feed C0 ms=1804
+packet-state buffered=4 frames=17 resyncs=0
+feed 67 ms=1804
+packet-state buffered=5 frames=17 resyncs=0
+feed 10 ms=1804
+packet-state buffered=0 frames=17 resyncs=0
+feed 80 ms=1804
+packet-state buffered=1 frames=17 resyncs=0
+feed CB ms=1804
+packet-state buffered=2 frames=17 resyncs=0
+feed 3C ms=1804
+packet-state buffered=3 frames=17 resyncs=0
+feed C0 ms=1804
+packet-state buffered=4 frames=17 resyncs=0
+feed B8 ms=1804
+packet-state buffered=5 frames=17 resyncs=0
+feed 94 ms=1804
+contacts ms=1804 n=2 buttons=0 0:3000,2636 1:3600,2636
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+packet-state buffered=0 frames=18 resyncs=0
+tick ms=1816
+engine-tick ms=1816
+packet-state buffered=0 frames=18 resyncs=0
+feed 84 ms=1816
+packet-state buffered=1 frames=18 resyncs=0
+feed 08 ms=1816
+packet-state buffered=2 frames=18 resyncs=0
+feed 2C ms=1816
+packet-state buffered=3 frames=18 resyncs=0
+feed C0 ms=1816
+packet-state buffered=4 frames=18 resyncs=0
+feed 67 ms=1816
+packet-state buffered=5 frames=18 resyncs=0
+feed 10 ms=1816
+packet-state buffered=0 frames=18 resyncs=0
+feed 80 ms=1816
+packet-state buffered=1 frames=18 resyncs=0
+feed CB ms=1816
+packet-state buffered=2 frames=18 resyncs=0
+feed 3C ms=1816
+packet-state buffered=3 frames=18 resyncs=0
+feed C0 ms=1816
+packet-state buffered=4 frames=18 resyncs=0
+feed B8 ms=1816
+packet-state buffered=5 frames=18 resyncs=0
+feed 58 ms=1816
+contacts ms=1816 n=2 buttons=0 0:3000,2696 1:3600,2696
+packet-state buffered=0 frames=19 resyncs=0
+tick ms=1828
+engine-tick ms=1828
+packet-state buffered=0 frames=19 resyncs=0
+feed 84 ms=1828
+packet-state buffered=1 frames=19 resyncs=0
+feed 08 ms=1828
+packet-state buffered=2 frames=19 resyncs=0
+feed 0E ms=1828
+packet-state buffered=3 frames=19 resyncs=0
+feed C0 ms=1828
+packet-state buffered=4 frames=19 resyncs=0
+feed 67 ms=1828
+packet-state buffered=5 frames=19 resyncs=0
+feed 10 ms=1828
+packet-state buffered=0 frames=19 resyncs=0
+feed 80 ms=1828
+packet-state buffered=1 frames=19 resyncs=0
+feed CB ms=1828
+packet-state buffered=2 frames=19 resyncs=0
+feed 3C ms=1828
+packet-state buffered=3 frames=19 resyncs=0
+feed C0 ms=1828
+packet-state buffered=4 frames=19 resyncs=0
+feed B8 ms=1828
+packet-state buffered=5 frames=19 resyncs=0
+feed 1C ms=1828
+contacts ms=1828 n=2 buttons=0 0:3000,2756 1:3600,2756
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+packet-state buffered=0 frames=20 resyncs=0
+tick ms=1840
+engine-tick ms=1840
+packet-state buffered=0 frames=20 resyncs=0
+feed 84 ms=1840
+packet-state buffered=1 frames=20 resyncs=0
+feed 08 ms=1840
+packet-state buffered=2 frames=20 resyncs=0
+feed F0 ms=1840
+packet-state buffered=3 frames=20 resyncs=0
+feed C0 ms=1840
+packet-state buffered=4 frames=20 resyncs=0
+feed 57 ms=1840
+packet-state buffered=5 frames=20 resyncs=0
+feed 10 ms=1840
+packet-state buffered=0 frames=20 resyncs=0
+feed 80 ms=1840
+packet-state buffered=1 frames=20 resyncs=0
+feed BB ms=1840
+packet-state buffered=2 frames=20 resyncs=0
+feed 3C ms=1840
+packet-state buffered=3 frames=20 resyncs=0
+feed C0 ms=1840
+packet-state buffered=4 frames=20 resyncs=0
+feed B8 ms=1840
+packet-state buffered=5 frames=20 resyncs=0
+feed E0 ms=1840
+contacts ms=1840 n=2 buttons=0 0:3000,2816 1:3600,2816
+packet-state buffered=0 frames=21 resyncs=0
+tick ms=1852
+engine-tick ms=1852
+packet-state buffered=0 frames=21 resyncs=0
+feed 84 ms=1852
+packet-state buffered=1 frames=21 resyncs=0
+feed 08 ms=1852
+packet-state buffered=2 frames=21 resyncs=0
+feed D2 ms=1852
+packet-state buffered=3 frames=21 resyncs=0
+feed C0 ms=1852
+packet-state buffered=4 frames=21 resyncs=0
+feed 57 ms=1852
+packet-state buffered=5 frames=21 resyncs=0
+feed 10 ms=1852
+packet-state buffered=0 frames=21 resyncs=0
+feed 80 ms=1852
+packet-state buffered=1 frames=21 resyncs=0
+feed BB ms=1852
+packet-state buffered=2 frames=21 resyncs=0
+feed 3C ms=1852
+packet-state buffered=3 frames=21 resyncs=0
+feed C0 ms=1852
+packet-state buffered=4 frames=21 resyncs=0
+feed B8 ms=1852
+packet-state buffered=5 frames=21 resyncs=0
+feed A4 ms=1852
+contacts ms=1852 n=2 buttons=0 0:3000,2876 1:3600,2876
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+packet-state buffered=0 frames=22 resyncs=0
+tick ms=1864
+engine-tick ms=1864
+packet-state buffered=0 frames=22 resyncs=0
+feed 84 ms=1864
+packet-state buffered=1 frames=22 resyncs=0
+feed 08 ms=1864
+packet-state buffered=2 frames=22 resyncs=0
+feed B4 ms=1864
+packet-state buffered=3 frames=22 resyncs=0
+feed C0 ms=1864
+packet-state buffered=4 frames=22 resyncs=0
+feed 57 ms=1864
+packet-state buffered=5 frames=22 resyncs=0
+feed 10 ms=1864
+packet-state buffered=0 frames=22 resyncs=0
+feed 80 ms=1864
+packet-state buffered=1 frames=22 resyncs=0
+feed BB ms=1864
+packet-state buffered=2 frames=22 resyncs=0
+feed 3C ms=1864
+packet-state buffered=3 frames=22 resyncs=0
+feed C0 ms=1864
+packet-state buffered=4 frames=22 resyncs=0
+feed B8 ms=1864
+packet-state buffered=5 frames=22 resyncs=0
+feed 68 ms=1864
+contacts ms=1864 n=2 buttons=0 0:3000,2936 1:3600,2936
+packet-state buffered=0 frames=23 resyncs=0
+tick ms=1876
+engine-tick ms=1876
+packet-state buffered=0 frames=23 resyncs=0
+feed 84 ms=1876
+packet-state buffered=1 frames=23 resyncs=0
+feed 08 ms=1876
+packet-state buffered=2 frames=23 resyncs=0
+feed 96 ms=1876
+packet-state buffered=3 frames=23 resyncs=0
+feed C0 ms=1876
+packet-state buffered=4 frames=23 resyncs=0
+feed 57 ms=1876
+packet-state buffered=5 frames=23 resyncs=0
+feed 10 ms=1876
+packet-state buffered=0 frames=23 resyncs=0
+feed 80 ms=1876
+packet-state buffered=1 frames=23 resyncs=0
+feed BB ms=1876
+packet-state buffered=2 frames=23 resyncs=0
+feed 3C ms=1876
+packet-state buffered=3 frames=23 resyncs=0
+feed C0 ms=1876
+packet-state buffered=4 frames=23 resyncs=0
+feed B8 ms=1876
+packet-state buffered=5 frames=23 resyncs=0
+feed 2C ms=1876
+contacts ms=1876 n=2 buttons=0 0:3000,2996 1:3600,2996
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+packet-state buffered=0 frames=24 resyncs=0
+tick ms=1888
+engine-tick ms=1888
+packet-state buffered=0 frames=24 resyncs=0
+feed 84 ms=1888
+packet-state buffered=1 frames=24 resyncs=0
+feed 08 ms=1888
+packet-state buffered=2 frames=24 resyncs=0
+feed 78 ms=1888
+packet-state buffered=3 frames=24 resyncs=0
+feed C0 ms=1888
+packet-state buffered=4 frames=24 resyncs=0
+feed 57 ms=1888
+packet-state buffered=5 frames=24 resyncs=0
+feed 10 ms=1888
+packet-state buffered=0 frames=24 resyncs=0
+feed 80 ms=1888
+packet-state buffered=1 frames=24 resyncs=0
+feed AB ms=1888
+packet-state buffered=2 frames=24 resyncs=0
+feed 3C ms=1888
+packet-state buffered=3 frames=24 resyncs=0
+feed C0 ms=1888
+packet-state buffered=4 frames=24 resyncs=0
+feed B8 ms=1888
+packet-state buffered=5 frames=24 resyncs=0
+feed F0 ms=1888
+contacts ms=1888 n=2 buttons=0 0:3000,3056 1:3600,3056
+packet-state buffered=0 frames=25 resyncs=0
+tick ms=1900
+engine-tick ms=1900
+packet-state buffered=0 frames=25 resyncs=0
+feed 84 ms=1900
+packet-state buffered=1 frames=25 resyncs=0
+feed 08 ms=1900
+packet-state buffered=2 frames=25 resyncs=0
+feed 5A ms=1900
+packet-state buffered=3 frames=25 resyncs=0
+feed C0 ms=1900
+packet-state buffered=4 frames=25 resyncs=0
+feed 57 ms=1900
+packet-state buffered=5 frames=25 resyncs=0
+feed 10 ms=1900
+packet-state buffered=0 frames=25 resyncs=0
+feed 80 ms=1900
+packet-state buffered=1 frames=25 resyncs=0
+feed AB ms=1900
+packet-state buffered=2 frames=25 resyncs=0
+feed 3C ms=1900
+packet-state buffered=3 frames=25 resyncs=0
+feed C0 ms=1900
+packet-state buffered=4 frames=25 resyncs=0
+feed B8 ms=1900
+packet-state buffered=5 frames=25 resyncs=0
+feed B4 ms=1900
+contacts ms=1900 n=2 buttons=0 0:3000,3116 1:3600,3116
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+packet-state buffered=0 frames=26 resyncs=0
+tick ms=1912
+engine-tick ms=1912
+packet-state buffered=0 frames=26 resyncs=0
+feed 80 ms=1912
+packet-state buffered=1 frames=26 resyncs=0
+feed AB ms=1912
+packet-state buffered=2 frames=26 resyncs=0
+feed 00 ms=1912
+packet-state buffered=3 frames=26 resyncs=0
+feed C0 ms=1912
+packet-state buffered=4 frames=26 resyncs=0
+feed B8 ms=1912
+packet-state buffered=5 frames=26 resyncs=0
+feed 8C ms=1912
+contacts ms=1912 n=0 buttons=0
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1924
+engine-tick ms=1924
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1934
+engine-tick ms=1934
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1944
+engine-tick ms=1944
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1954
+engine-tick ms=1954
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1964
+engine-tick ms=1964
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1974
+engine-tick ms=1974
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1984
+engine-tick ms=1984
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=1994
+engine-tick ms=1994
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2004
+engine-tick ms=2004
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2014
+engine-tick ms=2014
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2024
+engine-tick ms=2024
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2034
+engine-tick ms=2034
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2044
+engine-tick ms=2044
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2054
+engine-tick ms=2054
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2064
+engine-tick ms=2064
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2074
+engine-tick ms=2074
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2084
+engine-tick ms=2084
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2094
+engine-tick ms=2094
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2104
+engine-tick ms=2104
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2114
+engine-tick ms=2114
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2124
+engine-tick ms=2124
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2134
+engine-tick ms=2134
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2144
+engine-tick ms=2144
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2154
+engine-tick ms=2154
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2164
+engine-tick ms=2164
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2174
+engine-tick ms=2174
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2184
+engine-tick ms=2184
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2194
+engine-tick ms=2194
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2204
+engine-tick ms=2204
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2214
+engine-tick ms=2214
+packet-state buffered=0 frames=27 resyncs=0
+tick ms=2224
+engine-tick ms=2224
+packet-state buffered=0 frames=27 resyncs=0
+ok   synaptics: two fingers down the pad = negative wheel
+feed 80 ms=2224
+packet-state buffered=1 frames=27 resyncs=0
+feed BB ms=2224
+packet-state buffered=2 frames=27 resyncs=0
+feed 3C ms=2224
+packet-state buffered=3 frames=27 resyncs=0
+feed C0 ms=2224
+packet-state buffered=4 frames=27 resyncs=0
+feed B8 ms=2224
+packet-state buffered=5 frames=27 resyncs=0
+feed B8 ms=2224
+contacts ms=2224 n=2 buttons=0 0:3000,2856 1:3600,3116
+packet-state buffered=0 frames=28 resyncs=0
+tick ms=2236
+engine-tick ms=2236
+packet-state buffered=0 frames=28 resyncs=0
+feed 80 ms=2236
+packet-state buffered=1 frames=28 resyncs=0
+feed BB ms=2236
+packet-state buffered=2 frames=28 resyncs=0
+feed 3C ms=2236
+packet-state buffered=3 frames=28 resyncs=0
+feed C0 ms=2236
+packet-state buffered=4 frames=28 resyncs=0
+feed B8 ms=2236
+packet-state buffered=5 frames=28 resyncs=0
+feed B8 ms=2236
+contacts ms=2236 n=2 buttons=0 0:3000,2856 1:3600,3116
+packet-state buffered=0 frames=29 resyncs=0
+tick ms=2248
+engine-tick ms=2248
+packet-state buffered=0 frames=29 resyncs=0
+feed 80 ms=2248
+packet-state buffered=1 frames=29 resyncs=0
+feed BB ms=2248
+packet-state buffered=2 frames=29 resyncs=0
+feed 00 ms=2248
+packet-state buffered=3 frames=29 resyncs=0
+feed C0 ms=2248
+packet-state buffered=4 frames=29 resyncs=0
+feed B8 ms=2248
+packet-state buffered=5 frames=29 resyncs=0
+feed B8 ms=2248
+contacts ms=2248 n=0 buttons=0
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=2
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=2
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2260
+engine-tick ms=2260
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2270
+engine-tick ms=2270
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2280
+engine-tick ms=2280
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2290
+engine-tick ms=2290
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2300
+engine-tick ms=2300
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2310
+engine-tick ms=2310
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2320
+engine-tick ms=2320
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2330
+engine-tick ms=2330
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2340
+engine-tick ms=2340
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2350
+engine-tick ms=2350
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2360
+engine-tick ms=2360
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2370
+engine-tick ms=2370
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2380
+engine-tick ms=2380
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2390
+engine-tick ms=2390
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2400
+engine-tick ms=2400
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2410
+engine-tick ms=2410
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2420
+engine-tick ms=2420
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2430
+engine-tick ms=2430
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2440
+engine-tick ms=2440
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2450
+engine-tick ms=2450
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2460
+engine-tick ms=2460
+packet-state buffered=0 frames=30 resyncs=0
+ok   synaptics: two finger tap = right click
+feed 84 ms=2460
+packet-state buffered=1 frames=30 resyncs=0
+feed 28 ms=2460
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2460
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2460
+packet-state buffered=4 frames=30 resyncs=0
+feed 05 ms=2460
+packet-state buffered=5 frames=30 resyncs=0
+feed FD ms=2460
+pointer dx=5 dy=3 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2472
+engine-tick ms=2472
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2472
+packet-state buffered=1 frames=30 resyncs=0
+feed 28 ms=2472
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2472
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2472
+packet-state buffered=4 frames=30 resyncs=0
+feed 05 ms=2472
+packet-state buffered=5 frames=30 resyncs=0
+feed FD ms=2472
+pointer dx=5 dy=3 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2484
+engine-tick ms=2484
+packet-state buffered=0 frames=30 resyncs=0
+ok   synaptics: trackpoint on the pass-through port moves (y down)
+feed 84 ms=2484
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2484
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2484
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2484
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2484
+packet-state buffered=5 frames=30 resyncs=0
+feed 00 ms=2484
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2496
+engine-tick ms=2496
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2496
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2496
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2496
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2496
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2496
+packet-state buffered=5 frames=30 resyncs=0
+feed 0A ms=2496
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2508
+engine-tick ms=2508
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2508
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2508
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2508
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2508
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2508
+packet-state buffered=5 frames=30 resyncs=0
+feed 0A ms=2508
+pointer dx=0 dy=0 wheel=1 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2520
+engine-tick ms=2520
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2520
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2520
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2520
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2520
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2520
+packet-state buffered=5 frames=30 resyncs=0
+feed 0A ms=2520
+pointer dx=0 dy=0 wheel=1 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2532
+engine-tick ms=2532
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2532
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2532
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2532
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2532
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2532
+packet-state buffered=5 frames=30 resyncs=0
+feed 0A ms=2532
+pointer dx=0 dy=0 wheel=1 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2544
+engine-tick ms=2544
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2544
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2544
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2544
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2544
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2544
+packet-state buffered=5 frames=30 resyncs=0
+feed 0A ms=2544
+pointer dx=0 dy=0 wheel=1 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2556
+engine-tick ms=2556
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2556
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2556
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2556
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2556
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2556
+packet-state buffered=5 frames=30 resyncs=0
+feed 0A ms=2556
+pointer dx=0 dy=0 wheel=1 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2568
+engine-tick ms=2568
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2568
+packet-state buffered=1 frames=30 resyncs=0
+feed 08 ms=2568
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2568
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2568
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2568
+packet-state buffered=5 frames=30 resyncs=0
+feed 00 ms=2568
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2580
+engine-tick ms=2580
+packet-state buffered=0 frames=30 resyncs=0
+ok   synaptics: trackpoint middle button + up = wheel, no middle click
+feed 84 ms=2580
+packet-state buffered=1 frames=30 resyncs=0
+feed 0C ms=2580
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2580
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2580
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2580
+packet-state buffered=5 frames=30 resyncs=0
+feed 00 ms=2580
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2592
+engine-tick ms=2592
+packet-state buffered=0 frames=30 resyncs=0
+feed 84 ms=2592
+packet-state buffered=1 frames=30 resyncs=0
+feed 08 ms=2592
+packet-state buffered=2 frames=30 resyncs=0
+feed 00 ms=2592
+packet-state buffered=3 frames=30 resyncs=0
+feed C4 ms=2592
+packet-state buffered=4 frames=30 resyncs=0
+feed 00 ms=2592
+packet-state buffered=5 frames=30 resyncs=0
+feed 00 ms=2592
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=4
+pointer dx=0 dy=0 wheel=0 pan=0 buttons=0
+packet-state buffered=0 frames=30 resyncs=0
+tick ms=2604
+engine-tick ms=2604
+packet-state buffered=0 frames=30 resyncs=0
+ok   synaptics: trackpoint middle press alone = middle click

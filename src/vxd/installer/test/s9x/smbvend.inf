@@ -1,0 +1,26 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; Host fixture: a vendor INF of an SMBus controller with its own loader,
+; the bound original an earlier Setup saved, which a removal restores
+; through the helper's install job.
+
+[Version]
+Signature="$CHICAGO$"
+Class=System
+Provider=%Provider%
+
+[Manufacturer]
+%Provider%=Intel
+
+[Intel]
+%SMB.DeviceDesc%=SMBUS_DRV,PCI\VEN_8086&DEV_A123
+
+[SMBUS_DRV]
+AddReg=SMBUS.AddReg
+
+[SMBUS.AddReg]
+HKR,,DevLoader,,SMBVEND.VXD
+HKR,,Origin,,"vendor"
+
+[Strings]
+Provider="Fixture maker"
+SMB.DeviceDesc="Fixture SMBus controller"

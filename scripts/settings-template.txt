@@ -1,0 +1,110 @@
+[reference]
+intro =
+    WinHID settings
+
+    Find settings by package folder
+      95        95/98/Me input and wheel, VxD values, I2C and USB screen and pen
+      98-me     95/98/Me input and wheel, VxD values, I2C and USB screen and pen
+      nt3-4     NT input and helper, I2C and USB screen and pen
+      nt-x86    NT input and helper, I2C and USB screen and pen
+      nt-x64    NT input and helper, I2C and USB screen and pen
+nt =
+    NT input and helper settings
+    Driver names in parentheses limit the setting to those drivers.
+    NT service Parameters: HKLM\SYSTEM\CurrentControlSet\Services\<image>
+      \Parameters. The input drivers fall back to the service key for
+      missing values. Restart the driver or Windows after editing.
+    RDCHMON rereads settings on notification or checks every five seconds
+      on systems without notification.
+legacy = Windows NT 3.x and 4.0
+modern = Windows 2000 to 7
+see_below = See below
+not_set = Not set
+stick_not_set = Setup writes 4294967295, which means not set: the TrackPoint
+    keeps its own value.
+xbuttons_default = Default: 1 on {legacy}, 0 on {modern}.
+DebugLevel = Controls diagnostic output. The input drivers use 1 when the
+    value is absent.
+NoPollTimer = Skip the legacy polling timer. With 1, a held key on an I2C
+    keyboard does not repeat.
+TimerResolution = Reserved. It has no effect yet.
+nine_reader = Also read by RDCHID.VXD on 95, 98 and Me in {store}.
+restart_windows = Restart Windows.
+nine_log = 9x log levels: 0 off, 1 errors, settings, devices and decisions,
+    2 also logs protocol steps, retries, state changes and pointer or touch
+    reports. Values above 2 use 2.
+pinch_family = The optional keyboard child is included in {folder} only.
+pinch_present = SMBus pinch needs the optional RDCSKBD.INF keyboard child.
+pinch_absent = Pinch on SMBus pads is not available in this package.
+usb_reader = Also read by RDCTOUCH, the USB touch screen driver (95, 98, Me:
+    Parameters under the screen's driver key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+    \WDMHOST\Drivers\RDCTOUCH\Parameters; 2000 to 7: service Parameters).
+pad_reader = Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the
+    pad's driver key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+    \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+usb_log_default = USB default: {value}. Read at driver load; on 95, 98 and Me
+    when the screen is plugged in or Windows starts.
+usb_log = USB log levels: 0 off, 1 normal, 2 diagnostic. Higher values use 1.
+nine =
+    Windows 95, 98 and Me input settings
+    Machine-wide storage: {store}.
+    Also see NT input and helper settings for rows that name RDCHID.VXD.
+    Both 9x INFs preserve existing settings. Restart Windows after edits.
+    Four-byte numeric values may be REG_BINARY or REG_DWORD.
+    RDCHID.VXD reads the built-in touch pad and pointing stick values from the
+    same key: TouchpadTap, TouchpadTapTime (300 if absent), TouchpadTapDrag,
+    TouchpadScroll, TouchpadScrollSpeed, TouchpadSpeed,
+    TouchpadSwipe, TouchpadEdgeScroll (0 or 2), TouchpadTwoFingerRight,
+    TouchpadCornerRight, StickMiddleScroll, StickSensitivity, StickSpeed.
+    Ranges as above for NT.
+Options = Space-separated switches. See Options switches below.
+Ps2Poll = Poll the PS/2 mouse port if its interrupt never arrives. 0 off, 1 on.
+options_heading = Options switches
+wheel =
+    Windows 95, 98 and Me wheel settings
+    RDCWHL.EXE reads WIN.INI [WinWheel] at startup.
+wheel_default =   Default: Internet Explorer_Server,_WwG,EXCEL7,MozillaWindowClass,
+      OperaWindowClass (one comma-separated value).
+screen =
+    Screen and pen settings
+    RDCHID.VXD (95, 98 and Me): {store} (machine-wide).
+      Restart the I2C device or Windows after changing touch settings.
+    RDCHIDI (NT 3.1 to 7) and RDCTOUCH (USB touch screens and pens):
+      RDCHIDI and, on Windows 2000 to 7, RDCTOUCH use the machine-wide NT
+      service Parameters for the named image. On Windows 95, 98 and Me,
+      RDCTOUCH uses Parameters under the screen's driver key; on NT 3.1 to
+      4.0, HKLM\SYSTEM\CurrentControlSet\Services\WDMHOST\Drivers
+      \RDCTOUCH\Parameters.
+      Restart RDCHIDI after editing its settings.
+      To apply TouchNative or TouchNativeAuto, restart the USB device. On
+      Windows XP to 7, also uninstall its HID devices in Device Manager, hidden
+      ones too, then plug it in again.
+      With native reports from a USB touch screen or pen (the default on
+      Windows 7), Windows' own gestures act, press and hold included. The
+      driver's gesture settings, such as TouchHold, TouchHoldTime and
+      TouchPenHold, then have no effect.
+i2c_native = RDCHIDI always translates input, even with native selected.
+i2c_scroll = Before Vista, RDCHIDI touch-screen horizontal scrolling needs
+    RDCHMON. The driver drops it when RDCHMON is absent or WheelMode is 1.
+TouchZoomCtrlHold = Time in ms to keep Ctrl down after zoom.
+TouchFeedback = Reserved for visual feedback. It has no effect yet.
+usb_default = USB default: {value}.
+actions = Three- and four-finger actions: {legend}
+by_usb_model = By USB model
+native_auto = Reads: RDCTOUCH when TouchNative is 0 (automatic).
+    INF defaults: {native} on Windows 7 client, {fallback} on fallback models.
+    {native} selects native reports, {fallback} selects translation.
+    The INF refreshes this value and preserves TouchNative.
+    Use TouchNative for a manual override. Screen and pen settings above says
+    how to apply it.
+
+[winwheel]
+Lines = Scroll lines per wheel notch for fallback scroll messages.
+    Native wheel dispatch bypasses Lines.
+Invert = Set to 1 to reverse the wheel direction.
+AutoScroll = A wheel click in a window with scroll bars starts autoscroll
+    when enabled.
+XButtons = Back and forward buttons send Alt+Left and Alt+Right.
+AutoScrollSpeed = Autoscroll speed in percent.
+NoAutoScroll = Comma-separated window classes that receive the middle button
+    themselves.

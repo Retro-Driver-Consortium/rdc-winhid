@@ -1,0 +1,48 @@
+group=nt-legacy blobs src/core/engine/nt/ptp.c=61c80984ab62fe9c22356408b12bab747b509e94 src/core/engine/nt/ptp.h=bcd36685e3045cba2b88a790ad22ab72f86fde80 src/core/ps2/nt/ps2pad.c=06250e812177921d0a86386c1d94a49ca9c364a6 src/core/ps2/nt/ps2pad.h=976e1668d889e9fa1fdcdf84d0cf416630e36e42 src/core/ps2/nt/test/tps2pad.c=41734034be3b774b55e3caea306b9624d6a272b9 src/core/ps2/test/trace/trace.h=cd21e8e221b818290b06ca94bdcb38a5284ac125 src/core/touch/test/host/parity-stubs/winusbnt.h=1f12e36e9d5e4fd97100ee91b55b68fe4018cce9 src/include/rdchset.h=67c1c77042017753a28d716f878b20c2e791e891 src/nt/rdchsetrd.h=a33bf2328e568c895f8546ce5bf18745ba96e558 src/nt/usbinput.h=b72ed7873267c1bb135ed53a9b3d372f1a583c77
+contacts ms=10360 n=1 buttons=0 0:980,100
+contacts ms=10372 n=1 buttons=0 0:980,130
+contacts ms=10384 n=1 buttons=0 0:980,160
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10396 n=1 buttons=0 0:980,190
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10408 n=1 buttons=0 0:980,220
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10420 n=1 buttons=0 0:980,250
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10432 n=1 buttons=0 0:980,280
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10444 n=1 buttons=0 0:980,310
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10456 n=1 buttons=0 0:980,340
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10468 n=1 buttons=0 0:980,370
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10480 n=1 buttons=0 0:980,400
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10492 n=1 buttons=0 0:980,430
+pointer dx=0 dy=0 wheel=-1 pan=0 buttons=0
+contacts ms=10504 n=0 buttons=0
+ok   engine: finger down the right edge = negative wheel
+contacts ms=10516 n=1 buttons=0 0:980,100
+contacts ms=10528 n=1 buttons=0 0:980,130
+contacts ms=10540 n=1 buttons=0 0:980,160
+pointer dx=0 dy=105 wheel=0 pan=0 buttons=0
+contacts ms=10552 n=1 buttons=0 0:980,190
+pointer dx=0 dy=106 wheel=0 pan=0 buttons=0
+contacts ms=10564 n=1 buttons=0 0:980,220
+pointer dx=0 dy=105 wheel=0 pan=0 buttons=0
+contacts ms=10576 n=1 buttons=0 0:980,250
+pointer dx=0 dy=106 wheel=0 pan=0 buttons=0
+contacts ms=10588 n=1 buttons=0 0:980,280
+pointer dx=0 dy=106 wheel=0 pan=0 buttons=0
+contacts ms=10600 n=1 buttons=0 0:980,310
+pointer dx=0 dy=105 wheel=0 pan=0 buttons=0
+contacts ms=10612 n=1 buttons=0 0:980,340
+pointer dx=0 dy=106 wheel=0 pan=0 buttons=0
+contacts ms=10624 n=1 buttons=0 0:980,370
+pointer dx=0 dy=105 wheel=0 pan=0 buttons=0
+contacts ms=10636 n=1 buttons=0 0:980,400
+pointer dx=0 dy=106 wheel=0 pan=0 buttons=0
+contacts ms=10648 n=1 buttons=0 0:980,430
+pointer dx=0 dy=106 wheel=0 pan=0 buttons=0
+ok   engine: TouchpadEdgeScroll=0: the edge moves the pointer

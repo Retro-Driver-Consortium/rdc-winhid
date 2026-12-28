@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The USB touch profile table of record 0030, section 4. Tab-separated; comment lines start with #.
+# gen_tbprof.py in src/core/touch/bind turns it into tbprof.inc. A row is not a binding: a device
+# is served only when touch-ids.txt also binds it. A row whose source begins "test-only" is a
+# test row for an emulator id and matches a test-only line of touch-ids.txt.
+vid	pid	mi	bcd	class	transport	decoder	quirks	start	group	source
+04F3	2D4A	any	*	03	hid	hid	-	-	none	record 0002 section 16.4
+0430	056A	any	*	03	hid	hid	-	-	none	record 0015
+1209	0005	any	*	*	hid	hid	-	-	none	test-only QEMU usb-mtouch screen
+1209	0006	any	*	*	hid	hid	-	-	none	test-only QEMU usb-mtouch pen
+1209	0007	whole	0100-0100	FF	vendor	egalax	-	-	none	test-only QEMU usb-vtouch egalax
+1209	0007	whole	0101-0101	FF	vendor	mtouch	-	-	none	test-only QEMU usb-vtouch mtouch
+1209	0007	whole	0102-0102	FF	vendor	gunze	-	-	none	test-only QEMU usb-vtouch gunze
+1209	0007	whole	0103-0103	FF	vendor	nexio	-	-	none	test-only QEMU usb-vtouch nexio
+056A	0010	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0011	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0012	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0013	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0014	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0015	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0016	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0017	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0018	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0019	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0060	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0061	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0062	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0063	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0064	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0065	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0069	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	006A	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	006B	any	*	03	wacom	wacom-graphire	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D1	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D2	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D3	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D4	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D5	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D6	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D7	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00D8	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00DA	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00DB	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00DD	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00DE	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00DF	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0300	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0301	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0302	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0303	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	030E	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0323	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	037A	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	037B	any	*	03	wacom	wacom-bamboo	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0090	any	*	03	wacom	wacom-tpc	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0093	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0097	any	*	03	wacom	wacom-tpc	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	009A	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	009F	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00E2	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00E3	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00E5	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00E6	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00EC	any	*	03	wacom	wacom-tpc	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00ED	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	00EF	any	*	03	wacom	wacom-tpc	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0100	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0101	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	010D	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	010E	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	010F	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	0116	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	012C	any	*	03	wacom	wacom-tpc	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	4001	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	4004	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	5000	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	5002	any	*	03	wacom	wacom-tpc	-	-	pen-touch:wacom	linux:drivers/hid/wacom_wac.c wacom_ids
+056A	6004	any	*	03	wacom	wacom-tpc	-	-	none	linux:drivers/hid/wacom_wac.c wacom_ids
+1209	0009	any	0100-0100	03	wacom	wacom-graphire	-	-	none	test-only QEMU usb-wacom graphire
+1209	0009	any	0101-0101	03	wacom	wacom-bamboo	-	-	none	test-only QEMU usb-wacom bamboo pen
+1209	0009	any	0102-0102	03	wacom	wacom-tpc	-	-	pen-touch:wacom	test-only QEMU usb-wacom tablet pc single touch
+1209	0009	any	0103-0103	03	wacom	wacom-tpc	-	-	pen-touch:wacom	test-only QEMU usb-wacom tablet pc two finger touch
+3823	0001	whole	*	*	vendor	egalax	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+3823	0002	whole	*	*	vendor	egalax	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0EEF	0001	whole	*	*	vendor	egalax	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0EEF	0002	whole	*	*	vendor	egalax	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+134C	0001	whole	*	*	vendor	panjit	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+134C	0002	whole	*	*	vendor	panjit	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+134C	0003	whole	*	*	vendor	panjit	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+134C	0004	whole	*	*	vendor	panjit	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0596	0001	whole	*	*	vendor	mtouch	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0403	F9E9	whole	*	*	vendor	itm	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+16E3	F9E9	whole	*	*	vendor	itm	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0637	0001	whole	*	*	vendor	gunze	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0AFA	03E8	whole	*	*	vendor	dmc	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+255E	0001	whole	*	*	vendor	irtouch	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+595A	0001	whole	*	*	vendor	irtouch	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+6615	0001	whole	*	*	vendor	irtouch	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+6615	0012	whole	*	*	vendor	irtouch-hires	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+1391	1000	whole	*	*	vendor	idealtek	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0DFC	0001	whole	*	*	vendor	gtouch	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+08F2	007F	whole	*	*	vendor	gotop	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+08F2	00CE	whole	*	*	vendor	gotop	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+08F2	00F4	whole	*	*	vendor	gotop	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0F92	0001	whole	*	*	vendor	jastec	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+1AC7	0001	whole	*	*	vendor	e2i	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+14C8	0003	whole	*	*	vendor	zytronic	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0664	0309	whole	*	*	vendor	tc45	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+0664	0306	whole	*	*	vendor	tc45	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+04E7	0020	whole	*	*	vendor	elo	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices
+7374	0001	whole	*	*	vendor	etouch	-	-	none	linux-v6.12 usbtouchscreen.c usbtouch_devices

@@ -1,0 +1,46 @@
+diff --git a/hw/i2c/Kconfig b/hw/i2c/Kconfig
+index 0766130..89166ce 100644
+--- a/hw/i2c/Kconfig
++++ b/hw/i2c/Kconfig
+@@ -23,6 +23,15 @@ config DESIGNWARE_I2C
+     select REGISTER
+     select I2C
+ 
++config DW_I2C_PCI
++    bool
++    depends on PCI
++    select I2C
++
++config I2C_HID
++    bool
++    select I2C
++
+ config ACPI_SMBUS
+     bool
+     select SMBUS
+diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
+index 88aea35..ef79c33 100644
+--- a/hw/i2c/meson.build
++++ b/hw/i2c/meson.build
+@@ -12,6 +12,8 @@ i2c_ss.add(when: 'CONFIG_ALLWINNER_I2C', if_true: files('allwinner-i2c.c'))
+ i2c_ss.add(when: 'CONFIG_NRF51_SOC', if_true: files('microbit_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_NPCM7XX', if_true: files('npcm7xx_smbus.c'))
+ i2c_ss.add(when: 'CONFIG_DESIGNWARE_I2C', if_true: files('designware_i2c.c'))
++i2c_ss.add(when: 'CONFIG_DW_I2C_PCI', if_true: files('dw_i2c_pci.c'))
++i2c_ss.add(when: 'CONFIG_I2C_HID', if_true: files('i2c_hid_dev.c'))
+ i2c_ss.add(when: 'CONFIG_SMBUS_EEPROM', if_true: files('smbus_eeprom.c'))
+ i2c_ss.add(when: 'CONFIG_ARM_SBCON_I2C', if_true: files('arm_sbcon_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_OMAP', if_true: files('omap_i2c.c'))
+diff --git a/hw/i386/Kconfig b/hw/i386/Kconfig
+index e27d881..701212d 100644
+--- a/hw/i386/Kconfig
++++ b/hw/i386/Kconfig
+@@ -56,6 +56,8 @@ config PC
+ 
+ config PC_PCI
+     bool
++    select DW_I2C_PCI
++    select I2C_HID
+     select APIC
+     select IOAPIC
+     select PC

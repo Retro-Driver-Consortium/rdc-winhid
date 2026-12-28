@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Default translation settings. Log patterns omit the leading elapsed ms.
+# x y are client pixels. A pointer move appears only if it passes the probe's filter.
+# tap: WM_LBUTTONDOWN x y, WM_LBUTTONUP x y at the finger.
+tap	d 1 12000 14000; s; w 70; u 1; s
+# double-tap: two WM_LBUTTONDOWN / WM_LBUTTONUP pairs at the first point.
+double-tap	d 1 12000 14000; s; w 70; u 1; s; w 130; d 1 12500 13900; s; w 70; u 1; s
+# drag: WM_LBUTTONDOWN x y at the down point, WM_MOUSEMOVE x y, WM_LBUTTONUP x y at the end.
+drag	d 1 9000 10000; s; w 70; l 1 21000 18000 12 360; w 50; u 1; s
+# press-and-hold: WM_RBUTTONDOWN x y and WM_RBUTTONUP x y on lift.
+press-and-hold	d 1 14000 14000; s; w 1100; u 1; s
+# two-finger-tap: WM_RBUTTONDOWN x y, WM_RBUTTONUP x y.
+two-finger-tap	d 1 11000 15000; d 2 17000 15000; s; w 90; u 1; u 2; s
+# two-finger-scroll-down: WM_MOUSEWHEEL delta > 0 with default natural scrolling.
+two-finger-scroll-down	d 1 11000 9000; d 2 17000 9000; s; w 60; m 1 2 0 12000 12 360; w 50; u 1; u 2; s
+# two-finger-scroll-up: WM_MOUSEWHEEL delta < 0 with default natural scrolling.
+two-finger-scroll-up	d 1 11000 21000; d 2 17000 21000; s; w 60; m 1 2 0 -12000 12 360; w 50; u 1; u 2; s
+# pinch-in: WM_KEYDOWN VK_CONTROL, WM_MOUSEWHEEL delta < 0, WM_KEYUP VK_CONTROL.
+pinch-in	d 1 9000 16000; d 2 23000 16000; s; w 60; z 1 2 -8000 10 300; w 50; u 1; u 2; s
+# pinch-out: WM_KEYDOWN VK_CONTROL, WM_MOUSEWHEEL delta > 0, WM_KEYUP VK_CONTROL.
+pinch-out	d 1 13000 16000; d 2 19000 16000; s; w 60; z 1 2 8000 10 300; w 50; u 1; u 2; s
+# three-finger-tap: WM_MBUTTONDOWN x y, WM_MBUTTONUP x y.
+three-finger-tap	d 1 10000 14000; d 2 15000 14000; d 3 20000 14000; s; w 90; u 1; u 2; u 3; s
+# four-finger-tap: optional WM_MOUSEMOVE x y. The default action adds no button or key lines.
+four-finger-tap	d 1 9000 14000; d 2 13000 14000; d 3 17000 14000; d 4 21000 14000; s; w 90; u 1; u 2; u 3; u 4; s
+# three-finger-left: WM_KEYDOWN VK_MENU and VK_SHIFT, then VK_TAB down/up, then modifier ups.
+# Windows can consume Alt+Shift+Tab and move focus. Record the switch and the lines delivered.
+three-finger-left	d 1 15000 15000; d 2 19000 15000; d 3 23000 15000; s; w 60; d 1 12000 15000; d 2 16000 15000; d 3 20000 15000; s; w 60; d 1 8000 15000; d 2 12000 15000; d 3 16000 15000; s; w 60; u 1; u 2; u 3; s
+# pen-hover-and-tap (variant=pen): WM_MOUSEMOVE x y while hovering, then WM_LBUTTONDOWN x y and WM_LBUTTONUP x y.
+pen-hover-and-tap	p 2 9000 10000; s; w 80; p 2 17000 15000; s; w 80; p 3 17000 15000; s; w 80; p 2 17000 15000; s; w 80; p 0 17000 15000; s

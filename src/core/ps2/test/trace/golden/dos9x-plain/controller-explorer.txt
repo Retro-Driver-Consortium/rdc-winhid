@@ -1,0 +1,294 @@
+group=dos9x-plain blobs src/core/engine/dos9x/ptp.c=e1629c3a98d92efa8e8348c56ac52275fbcdf754 src/core/ps2/dos9x/kbc.c=8199ccc5f6b857b2b92050cf593d867284a31d99 src/core/ps2/dos9x/ps2.c=c4bd1bdef8fb74eb77776a86703ac93462adbdde src/core/ps2/dos9x/ps2tp.c=c5056db0fd7e39c0ab7753c8c560a41dfdc8bd15 src/core/ps2/dos9x/test/ps2test.c=7bf9c8e3890d336867803bffa17f41ca28a0fd30 src/core/ps2/dos9x/test/qemu/alpspad_core.h=594fa5646509894fd717999f1190d5b7982fd93e src/core/ps2/dos9x/test/tp.h=d89a50bde39916d7a2da632fd50b3d01cdc2dfb0 src/core/ps2/test/trace/controller.c=6b5694c3f452581d81bc74d3487f27fb5007d490 src/core/ps2/test/trace/trace.h=cd21e8e221b818290b06ca94bdcb38a5284ac125 src/core/ps2/test/trace/vxd.h=b7380d14006ea2522d329b6f02a969132f2d1c9e src/dos/core/usb.h=66e4c2307ab2c1748df9eccbbab3175911988a48 src/include/hidtrace.h=676d4e456eb2ec564c063e826687cb7ea824ceb7
+start irq=12
+input-init
+hook-v86 21 present=1
+irq-virtualize 12 options=2 timeout=500
+port-write 64 AD us=1000000
+port-keyboard 9D time=1000000
+port-write 64 20 us=1000000
+kbc-read aux=0 timeout-ms=30 us=1000000
+port-ccb 23 time=1000000
+kbc-result 23 time=1000000
+port-write 64 60 us=1000000
+port-write 60 01 us=1000000
+port-write 64 A8 us=1000000
+port-write 64 D4 us=1000000
+port-write 60 F5 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FE time=1000000
+kbc-result FE time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F5 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F6 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F3 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 C8 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F3 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 64 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F3 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 50 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F2 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux 03 time=1000000
+kbc-result 03 time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F3 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 C8 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F3 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 C8 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F3 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 50 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F2 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux 04 time=1000000
+kbc-result 04 time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F3 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 64 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 E8 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 03 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 E6 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 D4 us=1000000
+port-write 60 F4 us=1000000
+kbc-read aux=1 timeout-ms=30 us=1000000
+port-aux FA time=1000000
+kbc-result FA time=1000000
+port-write 64 60 us=1000000
+port-write 60 03 us=1000000
+port-write 64 AE us=1000000
+keyboard count=1 9D
+irq-unmask 1
+start-result 0 id=4 ccb=03
+port-aux 09 time=1000000
+port-aux 05 time=1000002
+port-aux 03 time=1000004
+port-aux 31 time=1000006
+vxd-pointer dx=5 dy=-3 wheel=-1 pan=0 buttons=25
+irq-eoi 1
+irq-result 0
+port-aux 08 time=1000008
+port-aux 00 time=1000010
+port-aux 00 time=1000012
+port-aux 42 time=1000014
+vxd-pointer dx=0 dy=0 wheel=0 pan=-2 buttons=0
+irq-eoi 1
+irq-result 0
+port-aux 08 time=1000016
+port-aux 00 time=1000018
+port-aux 00 time=1000020
+port-aux 82 time=1000022
+vxd-pointer dx=0 dy=0 wheel=-2 pan=0 buttons=0
+irq-eoi 1
+irq-result 0
+port-aux 49 time=1000024
+port-aux 55 time=1000026
+port-aux 05 time=1000028
+port-aux 00 time=1000030
+irq-eoi 1
+irq-result 0
+port-aux 08 time=1000032
+irq-eoi 1
+irq-result 0
+tick us=1001034
+engine-tick us=1001034
+tick us=1002036
+engine-tick us=1002036
+tick us=1003038
+engine-tick us=1003038
+tick us=1004040
+engine-tick us=1004040
+tick us=1005042
+engine-tick us=1005042
+tick us=1006044
+engine-tick us=1006044
+tick us=1007046
+engine-tick us=1007046
+tick us=1008048
+engine-tick us=1008048
+tick us=1009050
+engine-tick us=1009050
+tick us=1010052
+engine-tick us=1010052
+tick us=1011054
+engine-tick us=1011054
+tick us=1012056
+engine-tick us=1012056
+tick us=1013058
+engine-tick us=1013058
+tick us=1014060
+engine-tick us=1014060
+tick us=1015062
+engine-tick us=1015062
+tick us=1016064
+engine-tick us=1016064
+tick us=1017066
+engine-tick us=1017066
+tick us=1018068
+engine-tick us=1018068
+tick us=1019070
+engine-tick us=1019070
+tick us=1020072
+engine-tick us=1020072
+tick us=1021074
+engine-tick us=1021074
+tick us=1022076
+engine-tick us=1022076
+tick us=1023078
+engine-tick us=1023078
+tick us=1024080
+engine-tick us=1024080
+tick us=1025082
+engine-tick us=1025082
+tick us=1026084
+engine-tick us=1026084
+tick us=1027086
+engine-tick us=1027086
+tick us=1028088
+engine-tick us=1028088
+tick us=1029090
+engine-tick us=1029090
+tick us=1030092
+engine-tick us=1030092
+tick us=1031094
+engine-tick us=1031094
+tick us=1032096
+engine-tick us=1032096
+tick us=1033098
+engine-tick us=1033098
+tick us=1034100
+engine-tick us=1034100
+tick us=1035102
+engine-tick us=1035102
+tick us=1036104
+engine-tick us=1036104
+tick us=1037106
+engine-tick us=1037106
+tick us=1038108
+engine-tick us=1038108
+tick us=1039110
+engine-tick us=1039110
+tick us=1040112
+engine-tick us=1040112
+tick us=1041114
+engine-tick us=1041114
+port-aux 09 time=1041116
+port-aux 05 time=1041118
+port-aux 03 time=1041120
+port-aux 31 time=1041122
+vxd-pointer dx=5 dy=-3 wheel=-1 pan=0 buttons=25
+irq-eoi 1
+irq-result 0
+release
+off us=1041124
+port-write 64 AD us=1041124
+port-write 64 20 us=1041124
+kbc-read aux=0 timeout-ms=30 us=1041124
+port-ccb 03 time=1041124
+kbc-result 03 time=1041124
+port-write 64 60 us=1041124
+port-write 60 01 us=1041124
+port-write 64 A8 us=1041124
+port-write 64 D4 us=1041124
+port-write 60 F5 us=1041124
+kbc-read aux=1 timeout-ms=30 us=1041124
+port-aux FA time=1041124
+kbc-result FA time=1041124
+port-write 64 D4 us=1041124
+port-write 60 FF us=1041124
+kbc-read aux=1 timeout-ms=30 us=1041124
+port-aux FA time=1041124
+kbc-result FA time=1041124
+kbc-read aux=1 timeout-ms=1000 us=1041124
+port-aux AA time=1041124
+kbc-result AA time=1041124
+kbc-read aux=1 timeout-ms=30 us=1041124
+port-aux 00 time=1041124
+kbc-result 00 time=1041124
+port-write 64 60 us=1041124
+port-write 60 03 us=1041124
+port-write 64 AE us=1041124
+irq-default 1
+vmm-version 0400
+unhook-v86 21 present=1
+released held=0 ccb=03 absolute=0 enabled=0
+ps2: ok

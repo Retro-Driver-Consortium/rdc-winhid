@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Imports the 95 and 98-me SETUP.EXE may use (check-imports9x.py), one
+# MODULE!NAME a line. Each row is a name Windows 95 retail (4.00.950)
+# exports, read from the export tables of the files its setup installs:
+# the Windows 95 OEM retail CD image (SHA-256
+# 4cf4dc217b52338482d4a50997ac107abe63156bfe00bc65998124d265bcbace),
+# WIN95\WIN95_02.CAB, each file version 4.0.0.950:
+#   KERNEL32.DLL fb1a1fd3964711aced753c6fb921023066579c792be42ec3b30da4d20f372888 (680 names)
+#   USER32.DLL   3ae9886657bc4ab0f761ee5554645202fbf9806d27b22c2f4edb2c8621f235f2 (580 names)
+#   ADVAPI32.DLL 3f5fa2a030f5c6d4f047658efded2bb5db83d433116f642e1ab00ef85d4a7acd (200 names)
+#   VERSION.DLL  4a61ab205d759ef99d009f2f6fc973e0dec7d62adbdbfdf1904bc356a7f1ec69 (14 names)
+# The KERNEL32, USER32 and ADVAPI32 rows were also found in rdc-usb-windows
+# docs/gap-analysis/user-exports.csv, exported on 95 RTM, 95 OSR2, 98 FE,
+# 98 SE and ME (the same three files' hashes stand in its
+# user-exports-files.csv). Exported is not working: a name may still fail
+# when called (Windows 95's MoveFileExA, for one, is left out for that).
+# A new row needs the same reading.
+# The rows marked runtime are names SETUP.EXE passes to GetProcAddress
+# after LoadLibraryA, never imports (check-imports9x.py says why), read
+# from the export tables of the same CD's files in WIN95_02.CAB:
+#   OLE32.DLL    dfd3112583f11fbc4a541bf720e5782b76436c677776ea8b1537567bf866e10f (162 names, version 2.10.35.35)
+#   SHELL32.DLL  46caa1f6abc00969d67d31212af452389fd8947ecd71a29b3655282e01a02eec (86 names, version 4.0.0.950)
+# rdc-usb-windows' user-exports.csv has the three SHELL32 names on 95 RTM
+# to ME and missing on NT 3.1 and 3.5; it has no OLE32 rows. The KERNEL32
+# rows DeviceIoControl, FreeLibrary, GetProcAddress, LoadLibraryA and
+# MultiByteToWideChar are in its table on every system listed.
+# FlushFileBuffers, GetExitCodeProcess and OpenProcess (the record and
+# saved files on disk before a rename; a helper job that outlived the
+# unattended wait) are in the KERNEL32.DLL export table above and in its
+# user-exports.csv on every system listed.
+# The GDI32 rows, the scroll bar and focus rows of USER32 and lstrlenA are in
+# that user-exports.csv on NT 3.1 and on 95 RTM to ME.
+# CreateThread, GetCurrentThreadId, Sleep and the nine USER32 names of the box at
+# the start of Windows (AttachThreadInput, BringWindowToTop, CreateWindowExA,
+# GetForegroundWindow, GetLastActivePopup, GetSystemMetrics,
+# GetWindowThreadProcessId, SendMessageTimeoutA, ShowWindow) are in its
+# user-exports.csv on every system listed, read from the
+# KERNEL32.DLL and USER32.DLL above for 95 RTM.
+# GetModuleHandleA and the USER32 rows of the choice's dialog
+# (CheckDlgButton, DialogBoxParamA, EnableWindow, EndDialog, GetDlgItem,
+# SetDlgItemTextA, SetForegroundWindow, SetWindowTextA) were read in its
+# user-exports.csv, on every system listed, and so were IsDlgButtonChecked
+# and SendDlgItemMessageA of the serial row.
+# Setup must also start on NT 3.1 to 4.0, to say which folder is the right
+# one there: a KERNEL32, USER32 or ADVAPI32 import that its table shows
+# missing on NT 3.1 or 3.5 may not stand here as an import.
+# GetShortPathNameA is missing on NT 3.1, so it is looked up with
+# GetProcAddress in the loaded KERNEL32.DLL and marked runtime;
+# GetSystemTime and SystemTimeToFileTime, on every system listed, stand in
+# for GetSystemTimeAsFileTime, which is missing on NT 3.1 and 3.5.
+ADVAPI32.DLL!RegCloseKey
+ADVAPI32.DLL!RegCreateKeyExA
+ADVAPI32.DLL!RegDeleteKeyA
+ADVAPI32.DLL!RegDeleteValueA
+ADVAPI32.DLL!RegEnumKeyExA
+ADVAPI32.DLL!RegEnumValueA
+ADVAPI32.DLL!RegFlushKey
+ADVAPI32.DLL!RegOpenKeyExA
+ADVAPI32.DLL!RegQueryValueExA
+ADVAPI32.DLL!RegSetValueExA
+KERNEL32.DLL!AllocConsole
+KERNEL32.DLL!CloseHandle
+KERNEL32.DLL!CreateDirectoryA
+KERNEL32.DLL!CreateFileA
+KERNEL32.DLL!CreateProcessA
+KERNEL32.DLL!CreateThread
+KERNEL32.DLL!DeleteFileA
+KERNEL32.DLL!DeviceIoControl
+KERNEL32.DLL!ExitProcess
+KERNEL32.DLL!FindClose
+KERNEL32.DLL!FindFirstFileA
+KERNEL32.DLL!FindNextFileA
+KERNEL32.DLL!FlushFileBuffers
+KERNEL32.DLL!FreeLibrary
+KERNEL32.DLL!GetACP
+KERNEL32.DLL!GetCommandLineA
+KERNEL32.DLL!GetCurrentThreadId
+KERNEL32.DLL!GetExitCodeProcess
+KERNEL32.DLL!GetFileAttributesA
+KERNEL32.DLL!GetFileSize
+KERNEL32.DLL!GetFileTime
+KERNEL32.DLL!GetFileType
+KERNEL32.DLL!GetLastError
+KERNEL32.DLL!GetLocalTime
+KERNEL32.DLL!GetModuleFileNameA
+KERNEL32.DLL!GetModuleHandleA
+KERNEL32.DLL!GetProcAddress
+KERNEL32.DLL!GetProcessHeap
+KERNEL32.DLL!GetShortPathNameA runtime
+KERNEL32.DLL!GetStdHandle
+KERNEL32.DLL!GetSystemDefaultLangID
+KERNEL32.DLL!GetSystemInfo
+KERNEL32.DLL!GetSystemDirectoryA
+KERNEL32.DLL!GetSystemTime
+KERNEL32.DLL!GetTempPathA
+KERNEL32.DLL!GetTickCount
+KERNEL32.DLL!GetWindowsDirectoryA
+KERNEL32.DLL!HeapAlloc
+KERNEL32.DLL!HeapFree
+KERNEL32.DLL!HeapReAlloc
+KERNEL32.DLL!LoadLibraryA
+KERNEL32.DLL!MoveFileA
+KERNEL32.DLL!MultiByteToWideChar
+KERNEL32.DLL!OpenProcess
+KERNEL32.DLL!ReadFile
+KERNEL32.DLL!RemoveDirectoryA
+KERNEL32.DLL!SetFileAttributesA
+KERNEL32.DLL!SetFilePointer
+KERNEL32.DLL!SetFileTime
+KERNEL32.DLL!SetLastError
+KERNEL32.DLL!Sleep
+KERNEL32.DLL!SystemTimeToFileTime
+KERNEL32.DLL!WaitForSingleObject
+KERNEL32.DLL!WriteFile
+KERNEL32.DLL!WritePrivateProfileStringA
+USER32.DLL!AttachThreadInput
+USER32.DLL!BringWindowToTop
+USER32.DLL!CheckDlgButton
+USER32.DLL!CreateDialogParamA
+USER32.DLL!CreateWindowExA
+USER32.DLL!DestroyWindow
+USER32.DLL!DispatchMessageA
+USER32.DLL!DialogBoxParamA
+USER32.DLL!EnableWindow
+USER32.DLL!EndDialog
+USER32.DLL!ExitWindowsEx
+USER32.DLL!GetDlgItem
+USER32.DLL!GetForegroundWindow
+USER32.DLL!GetLastActivePopup
+USER32.DLL!GetSystemMetrics
+USER32.DLL!GetWindowThreadProcessId
+USER32.DLL!IsDialogMessageA
+USER32.DLL!IsDlgButtonChecked
+USER32.DLL!LoadIconA
+USER32.DLL!MessageBoxA
+USER32.DLL!PeekMessageA
+USER32.DLL!SendDlgItemMessageA
+USER32.DLL!SendMessageTimeoutA
+USER32.DLL!SetDlgItemTextA
+USER32.DLL!SetForegroundWindow
+USER32.DLL!SetWindowTextA
+USER32.DLL!ShowWindow
+USER32.DLL!wsprintfA
+VERSION.DLL!GetFileVersionInfoA
+VERSION.DLL!GetFileVersionInfoSizeA
+VERSION.DLL!VerQueryValueA
+OLE32.DLL!CoCreateInstance runtime
+OLE32.DLL!CoInitialize runtime
+OLE32.DLL!CoUninitialize runtime
+SHELL32.DLL!SHGetMalloc runtime
+SHELL32.DLL!SHGetPathFromIDListA runtime
+SHELL32.DLL!SHGetSpecialFolderLocation runtime
+# The Setup wizard (src/win32/setupwiz), read in rdc-usb-windows'
+# user-exports.csv: exported on NT 3.1 and on 95 RTM.
+KERNEL32.DLL!CreateEventA
+KERNEL32.DLL!FindResourceA
+KERNEL32.DLL!GetVersion
+KERNEL32.DLL!LoadResource
+KERNEL32.DLL!LockResource
+KERNEL32.DLL!ResetEvent
+KERNEL32.DLL!SetEvent
+KERNEL32.DLL!SizeofResource
+USER32.DLL!CheckRadioButton
+USER32.DLL!CreateDialogIndirectParamA
+USER32.DLL!DialogBoxIndirectParamA
+USER32.DLL!EnableMenuItem
+USER32.DLL!FillRect
+USER32.DLL!GetClientRect
+USER32.DLL!GetDC
+USER32.DLL!GetDlgCtrlID
+USER32.DLL!GetMessageA
+USER32.DLL!GetNextDlgTabItem
+USER32.DLL!GetSystemMenu
+USER32.DLL!GetWindow
+USER32.DLL!GetWindowLongA
+USER32.DLL!GetWindowRect
+USER32.DLL!IsWindowEnabled
+USER32.DLL!KillTimer
+USER32.DLL!MapDialogRect
+USER32.DLL!MapWindowPoints
+USER32.DLL!MoveWindow
+USER32.DLL!MsgWaitForMultipleObjects
+USER32.DLL!PostQuitMessage
+USER32.DLL!ReleaseDC
+USER32.DLL!SendMessageA
+USER32.DLL!SetFocus
+USER32.DLL!SetTimer
+USER32.DLL!SetWindowPos
+USER32.DLL!SystemParametersInfoA
+USER32.DLL!TranslateMessage
+USER32.DLL!UpdateWindow
+GDI32.DLL!CreateFontIndirectA
+GDI32.DLL!GetObjectA
+GDI32.DLL!GetTextMetricsA
+GDI32.DLL!SelectObject
+KERNEL32.DLL!lstrlenA
+USER32.DLL!GetFocus
+USER32.DLL!GetScrollRange
+USER32.DLL!SetScrollPos
+USER32.DLL!SetScrollRange
+USER32.DLL!ShowScrollBar
+USER32.DLL!DrawTextA

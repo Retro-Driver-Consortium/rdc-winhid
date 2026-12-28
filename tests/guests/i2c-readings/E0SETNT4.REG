@@ -1,0 +1,7 @@
+REGEDIT4
+
+; SPDX-License-Identifier: GPL-2.0-or-later
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run]
+"E0LEG"="cmd /c C:\\E0\\E0POLL4.CMD"
+

@@ -1,0 +1,52 @@
+group=nt-legacy blobs src/core/engine/nt/ptp.c=61c80984ab62fe9c22356408b12bab747b509e94 src/core/engine/nt/ptp.h=bcd36685e3045cba2b88a790ad22ab72f86fde80 src/core/ps2/nt/ps2pad.c=06250e812177921d0a86386c1d94a49ca9c364a6 src/core/ps2/nt/ps2pad.h=976e1668d889e9fa1fdcdf84d0cf416630e36e42 src/core/ps2/nt/test/tps2pad.c=41734034be3b774b55e3caea306b9624d6a272b9 src/core/ps2/test/trace/trace.h=cd21e8e221b818290b06ca94bdcb38a5284ac125 src/core/touch/test/host/parity-stubs/winusbnt.h=1f12e36e9d5e4fd97100ee91b55b68fe4018cce9 src/include/rdchset.h=67c1c77042017753a28d716f878b20c2e791e891 src/nt/rdchsetrd.h=a33bf2328e568c895f8546ce5bf18745ba96e558 src/nt/usbinput.h=b72ed7873267c1bb135ed53a9b3d372f1a583c77
+feed 9F ms=10828
+packet-state buffered=1 frames=0 resyncs=0
+feed 12 ms=10828
+packet-state buffered=2 frames=0 resyncs=0
+feed 16 ms=10828
+packet-state buffered=3 frames=0 resyncs=0
+feed 00 ms=10828
+packet-state buffered=4 frames=0 resyncs=0
+feed 63 ms=10828
+packet-state buffered=5 frames=0 resyncs=0
+feed 3C ms=10828
+packet-state buffered=0 frames=0 resyncs=0
+tick ms=10840
+engine-tick ms=10840
+packet-state buffered=0 frames=0 resyncs=0
+ok   alps: v3 position flagged for a bitmap waits for it
+feed EF ms=10840
+packet-state buffered=1 frames=0 resyncs=0
+feed 08 ms=10840
+packet-state buffered=2 frames=0 resyncs=0
+feed 11 ms=10840
+packet-state buffered=3 frames=0 resyncs=0
+feed 00 ms=10840
+packet-state buffered=4 frames=0 resyncs=0
+feed 00 ms=10840
+packet-state buffered=5 frames=0 resyncs=0
+feed 01 ms=10840
+contacts ms=10840 n=2 buttons=0 0:297,355 1:500,900
+packet-state buffered=0 frames=1 resyncs=0
+tick ms=10852
+engine-tick ms=10852
+packet-state buffered=0 frames=1 resyncs=0
+ok   alps: v3 profile puts the second contact at the opposite corner
+feed C8 ms=10852
+packet-state buffered=1 frames=0 resyncs=0
+feed 12 ms=10852
+packet-state buffered=2 frames=0 resyncs=0
+feed 16 ms=10852
+packet-state buffered=3 frames=0 resyncs=0
+feed 00 ms=10852
+packet-state buffered=4 frames=0 resyncs=0
+feed 43 ms=10852
+packet-state buffered=5 frames=0 resyncs=0
+feed 3C ms=10852
+contacts ms=10852 n=1 buttons=0 0:402,534
+packet-state buffered=0 frames=1 resyncs=0
+tick ms=10864
+engine-tick ms=10864
+packet-state buffered=0 frames=1 resyncs=0
+ok   alps: v5 position combines the low and high coordinate bits
+RESULT tps2pad PASS

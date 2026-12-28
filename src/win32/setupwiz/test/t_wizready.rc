@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The wizard's template for t_wizready.c. */
+#include <windows.h>
+#include "../setupwiz.h"
+#include "../setupwiz.rch"
+
+IDD_SETUPWIZ DIALOG 0, 0, 314, 222
+STYLE SETUPWIZ_STYLE
+BEGIN
+    SETUPWIZ_HEAD
+    LTEXT "", IDC_WIZ_LIST, 6, 26, 302, 150, NOT WS_VISIBLE
+    CONTROL "Serial", 211, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 6, 190, 100, 10
+    SETUPWIZ_FOOT
+END

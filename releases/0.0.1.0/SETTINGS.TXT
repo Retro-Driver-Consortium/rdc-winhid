@@ -1,0 +1,746 @@
+WinHID settings
+
+Find settings by package folder
+  95        95/98/Me input and wheel, VxD values, I2C and USB screen and pen
+  98-me     95/98/Me input and wheel, VxD values, I2C and USB screen and pen
+  nt3-4     NT input and helper, I2C and USB screen and pen
+  nt-x86    NT input and helper, I2C and USB screen and pen
+  nt-x64    NT input and helper, I2C and USB screen and pen
+
+NT input and helper settings
+Driver names in parentheses limit the setting to those drivers.
+NT service Parameters: HKLM\SYSTEM\CurrentControlSet\Services\<image>
+  \Parameters. The input drivers fall back to the service key for
+  missing values. Restart the driver or Windows after editing.
+RDCHMON rereads settings on notification or checks every five seconds
+  on systems without notification.
+
+Name                    Type   Default             Range
+DebugLevel              dword  1                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Controls diagnostic output. The input drivers use 1 when the value is absent.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCHID.VXD on 95, 98 and Me in HKLM\Software\RDC\WinHid.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+  Restart Windows.
+  9x log levels: 0 off, 1 errors, settings, devices and decisions, 2 also logs
+  protocol steps, retries, state changes and pointer or touch reports. Values
+  above 2 use 2.
+  Also read by RDCTOUCH, the USB touch screen driver (95, 98, Me: Parameters
+  under the screen's driver key; NT 3.1 to 4.0:
+  HKLM\SYSTEM\CurrentControlSet\Services \WDMHOST\Drivers\RDCTOUCH\Parameters;
+  2000 to 7: service Parameters).
+  USB default: 1. Read at driver load; on 95, 98 and Me when the screen is
+  plugged in or Windows starts.
+  USB log levels: 0 off, 1 normal, 2 diagnostic. Higher values use 1.
+DebugPort               dword  0                   0..65535
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Optional serial I/O port base. Zero disables serial output. RDCTSER accepts
+  the setting and always disables raw UART output.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+BootWaitMs              dword  1500                0..200000
+  Reads: Windows NT 3.x and 4.0
+  Time in milliseconds that DriverEntry services devices before the class
+  drivers connect.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+NoPollTimer             dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0
+  Skip the legacy polling timer. With 1, a held key on an I2C keyboard does not
+  repeat.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+TimerResolution         dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0
+  Reserved. It has no effect yet.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+ClockCheck              dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0
+  Check the legacy RTC when one is available.
+  NT images: RDCPS2, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+ReportWheel             dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Advertise wheel support from HID input.
+  NT images: RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+DisableKeyboard         dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7 (RDCHIDI)
+  Suppress the keyboard port or child. On Windows 2000 through 7, RDCHIDI reads
+  this setting.
+  NT images: RDCPS2, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+DisableMouse            dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7 (RDCSMB, RDCHIDI)
+  Suppress the mouse port or child. On Windows 2000 through 7, RDCSMB and
+  RDCHIDI read this setting.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+MouseSpeed              dword  100                 10..1000
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7 (RDCSMB, RDCHIDI)
+  Relative pointer speed in percent.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+MouseAccel              dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7 (RDCSMB, RDCHIDI)
+  Enable driver acceleration for relative pointers.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+MouseInvertWheel        dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Reverse vertical and horizontal relative wheel motion. All three images read
+  this setting on Windows 2000 through 7. Pinch direction is independent of
+  this setting.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+MouseSwapButtons        dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7 (RDCSMB, RDCHIDI)
+  Exchange the left and right mouse buttons.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+TouchpadTap             dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable tap to click.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadTapTime         dword  250                 80..1000
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Maximum tap duration in milliseconds.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadTapDrag         dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable tap and drag.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadScroll          dword  2                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 no two-finger scroll, 1 natural (content follows the fingers), 2
+  traditional (moving fingers down scrolls down, including at the edge).
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadSpeed           dword  100                 10..1000
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Pad pointer speed in percent.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadScrollSpeed     dword  100                 10..1000
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Pad scrolling speed in percent.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadAccel           dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable pad pointer acceleration.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadSwipe           dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable the pad swipe gesture.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadTwoFingerRight  dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  1: a two-finger tap, or pressing the pad with two fingers on it, is a right
+  click; 0: a left click.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadCornerRight     dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  1: pressing the bottom right corner of a clickpad is a right click; 0: a left
+  click.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadEdgeScroll      dword  2                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 off, 1 on, 2 automatic for single-finger pads.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadGestures        dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Request Precision Touchpad gesture mode.
+  NT images: RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+Ps2                     dword  2                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 off. On Windows NT 3.1 to 4.0, 1 and 2 both take the controller when
+  i8042prt is disabled or absent, and leave it to an enabled i8042prt. Either
+  nonzero value enables the WDM filter path.
+  NT images: RDCPS2
+  Storage: NT service Parameters (machine-wide).
+Ps2Byd                  dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Read the PS/2 touch pad as a BYD one.
+  NT images: RDCPS2
+  Storage: NT service Parameters (machine-wide).
+Ps2Touchpad             dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable PS/2 touchpad detection.
+  NT images: RDCPS2
+  Storage: NT service Parameters (machine-wide).
+Ps2MouseRate            dword  100                 10..200
+  Reads: Windows NT 3.x and 4.0
+  PS/2 reports per second. Hardware rates are 10, 20, 40, 60, 80, 100 and 200.
+  NT images: RDCPS2
+  Storage: NT service Parameters (machine-wide).
+Ps2MouseResolution      dword  2                   0..3
+  Reads: Windows NT 3.x and 4.0
+  Select 1, 2, 4 or 8 counts per mm.
+  NT images: RDCPS2
+  Storage: NT service Parameters (machine-wide).
+Smbus                   dword  1                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 off. Legacy NT uses 1 for listed InterTouch and newer ELAN pads, or 2 to
+  try all supported SMBus-capable pads, bypassing the InterTouch list and
+  newer-ELAN requirement. WDM uses 1 to probe listed Synaptics ACPI IDs, or 2
+  to broaden Synaptics discovery and try ELAN.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbusTouchpad           dword  0                   0..65535
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Address overrides in the low byte for Synaptics and high byte for ELAN. On
+  legacy NT a zero byte uses the usual address during hand-off. On WDM a
+  nonzero word probes its specified addresses on owned controllers and skips a
+  protocol with a zero byte.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+I2cHid                  dword  1                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 off, 1 normal discovery, 2 ACPI-declared targets only.
+  NT images: RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+TouchpadDragLock        dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  1 keeps a moving tap-drag held after lift. Touch again within TouchpadTapTime
+  to resume, or tap to release.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+TouchpadPinch           dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  1 emits Ctrl plus wheel for a pinch when a pinch route is available.
+  Spreading zooms in and closing zooms out, one detent per 5 mm after the
+  gesture selects zoom.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+  SMBus pinch needs the optional RDCSKBD.INF keyboard child.
+  Also read by RDCUTPAD, the USB touch pad driver (95, 98, Me: the pad's driver
+  key; NT 3.1 to 4.0: HKLM\SYSTEM\CurrentControlSet\Services
+  \WDMHOST\Drivers\RDCUTPAD\Parameters; 2000 to 7: service Parameters).
+WheelMode               dword  0                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 automatic, 1 mouse class only, 2 helper only.
+  NT images: RDCPS2, RDCSMB, RDCHIDI
+  Storage: NT service Parameters (machine-wide).
+StickPressSelect        dword  Not set             0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable pressure-to-select on supported sticks. Power-on 0.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickMiddleScroll       dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Scroll while the stick's middle button is held; a press released without
+  scrolling stays a middle click. 0 turns scrolling off.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+StickSensitivity        dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  TrackPoint sensitivity. Power-on 128.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickSpeed              dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint speed. Power-on 97.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickInertia            dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint negative inertia. Power-on 6.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickReach              dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint press backup. Power-on 10.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickDragHyst           dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint drag hysteresis. Power-on 255.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickMinDrag            dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint minimum drag force. Power-on 20.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickThresh             dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint minimum Z press. Power-on 8.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickUpThresh           dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint click threshold. Power-on 255.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickZTime              dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint press sharpness. Power-on 38.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickJenks              dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint double-click curvature. Power-on 135.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickDriftTime          dword  Not set             0..255
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  IBM TrackPoint hands-off time before drift correction. Power-on 5.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickMiddleButton       dword  Not set             0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable the IBM TrackPoint's middle button. Power-on 1.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickTwoHand            dword  Not set             0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable IBM TrackPoint two-handed mode. Power-on 0.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickSkipBack           dword  Not set             0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Suppress movement after an IBM TrackPoint drag release. Power-on 0.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+StickExtDevice          dword  Not set             0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Enable the IBM TrackPoint's external pointing device. Power-on 1.
+  NT images: RDCPS2, RDCSMB
+  Storage: NT service Parameters (machine-wide).
+  Setup writes 4294967295, which means not set: the TrackPoint keeps its own
+  value.
+SmbOwnedCount           dword  4294967295          0..8
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list size. An absent value allows the legacy
+  discovery path.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned0               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned1               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned2               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned3               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned4               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned5               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned6               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+SmbOwned7               dword  4294967295          0..4294967295
+  Reads: Windows NT 3.x and 4.0
+  Legacy controller ownership list PCI function key. An absent value leaves the
+  slot unused.
+  NT images: RDCSMB
+  Storage: NT service Parameters (machine-wide).
+HelperTimer             dword  1                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Request a 1 ms timer while the helper runs on NT 3.x through XP or Server
+  2003.
+  NT image: RDCHMON
+  Storage: HKLM\Software\RDC\WinHid (machine-wide).
+WheelLines              dword  3                   1..50
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Lines per detent when sending scroll messages.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+WheelTarget             dword  0                   0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 the window under the pointer, 1 the focus window.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+MiddleButton            dword  1                   0..2
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  0 middle click, 1 autoscroll, 2 autoscroll where there is a scroll bar and
+  middle click elsewhere.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+XButtons                dword  See below           0..1
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Send BackKeys and ForwardKeys for the X buttons.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+  Default: 1 on Windows NT 3.x and 4.0, 0 on Windows 2000 to 7.
+BackKeys                string Alt+Left            -
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Back chord with up to four keys joined by a plus sign.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+ForwardKeys             string Alt+Right           -
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Forward chord with up to four keys joined by a plus sign.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+AutoScrollSpeed         dword  100                 10..1000
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Autoscroll speed in percent.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+NoAutoScroll            string ""                  -
+  Reads: Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Semicolon-separated executable names whose middle button is left to the
+  application.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+ShowStatus              dword  1                   0..1
+  Reads: 9x,Windows NT 3.x and 4.0 and Windows 2000 to 7
+  A DWORD under HKCU\Software\RDC\WinHid: 0 hides the icon. Windows NT 3.x has
+  no tray: there the default is 0, and 1 opens the window at logon.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+QuickSaveKey            dword  0                   0..4
+  Reads: 9x,Windows NT 3.x and 4.0 and Windows 2000 to 7
+  Choose the key in the Settings window. The selection is stored as a DWORD
+  under HKCU\Software\RDC\WinHid. 0 is Off, 1 is Ctrl+Alt+F12, 2 is
+  Ctrl+Shift+F12, 3 is Ctrl+Alt+F10, and 4 is Ctrl+Alt+F9.
+  NT image: RDCHMON
+  Storage: HKCU\Software\RDC\WinHid (per-user).
+
+Windows 95, 98 and Me input settings
+Machine-wide storage: HKLM\Software\RDC\WinHid.
+Also see NT input and helper settings for rows that name RDCHID.VXD.
+Both 9x INFs preserve existing settings. Restart Windows after edits.
+Four-byte numeric values may be REG_BINARY or REG_DWORD.
+RDCHID.VXD reads the built-in touch pad and pointing stick values from the
+same key: TouchpadTap, TouchpadTapTime (300 if absent), TouchpadTapDrag,
+TouchpadScroll, TouchpadScrollSpeed, TouchpadSpeed,
+TouchpadSwipe, TouchpadEdgeScroll (0 or 2), TouchpadTwoFingerRight,
+TouchpadCornerRight, StickMiddleScroll, StickSensitivity, StickSpeed.
+Ranges as above for NT.
+
+Name                    Type   Default             Range
+Options                 string ""                  -
+  Reads: RDCHID.VXD
+  Space-separated switches. See Options switches below.
+Ps2Poll                 u32    0                   0..1
+  Reads: RDCHID.VXD
+  Poll the PS/2 mouse port if its interrupt never arrives. 0 off, 1 on.
+
+Options switches
+  /NOPS2 Leaves the PS/2 pointing port to its existing owner.
+  /NOSMB Keeps touch pads off the SMBus route.
+  /NOTP Uses mouse mode on the PS/2 port.
+  /NOSTICKSCROLL Turns off scrolling with the middle button of a PS/2
+    TrackPoint. The middle button can then be held and dragged like the other
+    buttons.
+  /NOHIDI Turns off RDCHID's HID over I2C client.
+  /D Enables debug output.
+  /COM1 Uses COM1 for debug output.
+
+Windows 95, 98 and Me wheel settings
+RDCWHL.EXE reads WIN.INI [WinWheel] at startup.
+
+Name                    Type   Default             Range
+Lines                   int    3                   1..20
+  Scroll lines per wheel notch for fallback scroll messages. Native wheel
+  dispatch bypasses Lines.
+Invert                  int    0                   0..1
+  Set to 1 to reverse the wheel direction.
+AutoScroll              int    1                   0..1
+  A wheel click in a window with scroll bars starts autoscroll when enabled.
+XButtons                int    1                   0..1
+  Back and forward buttons send Alt+Left and Alt+Right.
+AutoScrollSpeed         int    100                 10..1000
+  Autoscroll speed in percent.
+NoAutoScroll            string See below           -
+  Comma-separated window classes that receive the middle button themselves.
+  Default: Internet Explorer_Server,_WwG,EXCEL7,MozillaWindowClass,
+  OperaWindowClass (one comma-separated value).
+
+Screen and pen settings
+RDCHID.VXD (95, 98 and Me): HKLM\Software\RDC\WinHid (machine-wide).
+  Restart the I2C device or Windows after changing touch settings.
+RDCHIDI (NT 3.1 to 7) and RDCTOUCH (USB touch screens and pens):
+  RDCHIDI and, on Windows 2000 to 7, RDCTOUCH use the machine-wide NT
+  service Parameters for the named image. On Windows 95, 98 and Me,
+  RDCTOUCH uses Parameters under the screen's driver key; on NT 3.1 to
+  4.0, HKLM\SYSTEM\CurrentControlSet\Services\WDMHOST\Drivers
+  \RDCTOUCH\Parameters.
+  Restart RDCHIDI after editing its settings.
+  To apply TouchNative or TouchNativeAuto, restart the USB device. On
+  Windows XP to 7, also uninstall its HID devices in Device Manager, hidden
+  ones too, then plug it in again.
+  With native reports from a USB touch screen or pen (the default on
+  Windows 7), Windows' own gestures act, press and hold included. The
+  driver's gesture settings, such as TouchHold, TouchHoldTime and
+  TouchPenHold, then have no effect.
+
+Name                    Type   Default             Range
+TouchHoldTime           u32    900                 0 or 200..5000
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Press and hold threshold in ms. Zero disables hold. Nonzero range is
+  200..5000.
+  9x default: 900 (REG_BINARY or REG_DWORD).
+TouchTwoFingerTapTime   u32    350                 50..2000
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Longest two-finger tap in ms.
+  9x default: 350 (REG_BINARY or REG_DWORD).
+TouchDoubleTapTime      u32    500                 100..2000
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Maximum interval to the second tap in ms.
+  9x default: 500 (REG_BINARY or REG_DWORD).
+TouchTapSlop            u32    1000                50..20000
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Movement threshold for a tap or hold in units of 1/65536 of the screen.
+  9x default: 1000 (REG_BINARY or REG_DWORD).
+TouchDoubleTapSlop      u32    2500                0..20000
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Maximum separation of the two taps in screen units.
+  9x default: 2500 (REG_BINARY or REG_DWORD).
+TouchScrollStep         u32    2600                200..30000
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Finger travel per wheel notch in screen units.
+  9x default: 2600 (REG_BINARY or REG_DWORD).
+TouchZoomStep           u32    15                  2..200
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Change in finger separation per zoom notch, in percent.
+  9x default: 15 (REG_BINARY or REG_DWORD).
+TouchRotation           u32    0                   0..270
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Clockwise screen rotation in degrees. Allowed values are 0, 90, 180 and 270.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchSwapXY             u32    0                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Swap the X and Y axes.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchInvertX            u32    0                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Invert the X axis.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchInvertY            u32    0                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Invert the Y axis.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchXMin               u32    0                   0..65535
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Raw X coordinate mapped to the left edge.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchXMax               u32    65535               0..65535
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Raw X coordinate mapped to the right edge.
+  9x default: 65535 (REG_BINARY or REG_DWORD).
+TouchYMin               u32    0                   0..65535
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Raw Y coordinate mapped to the top edge.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchYMax               u32    65535               0..65535
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Raw Y coordinate mapped to the bottom edge.
+  9x default: 65535 (REG_BINARY or REG_DWORD).
+TouchHold               u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Press and hold produces a right click.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchTwoFingerTap       u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Two-finger tap produces a right click.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchTwoFingerScroll    u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Two-finger motion scrolls.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchPinchZoom          u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Pinch produces Ctrl plus wheel.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchNaturalScroll      u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Scroll content follows the fingers.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchHorizontalScroll   u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Enable sideways scrolling.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+  Before Vista, RDCHIDI touch-screen horizontal scrolling needs RDCHMON. The
+  driver drops it when RDCHMON is absent or WheelMode is 1.
+TouchDoubleTapSnap      u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Place the second tap at the first tap's location.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchPenHold            u32    0                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Enable press and hold for pen input.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchMultiFinger        u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Enable three- and four-finger taps and swipes.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchThreeFingerTap     u32    1                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a three-finger tap.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+TouchThreeFingerLeft    u32    3                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a three-finger swipe left.
+  9x default: 3 (REG_BINARY or REG_DWORD).
+TouchThreeFingerRight   u32    2                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a three-finger swipe right.
+  9x default: 2 (REG_BINARY or REG_DWORD).
+TouchThreeFingerUp      u32    4                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a three-finger swipe up.
+  9x default: 4 (REG_BINARY or REG_DWORD).
+TouchThreeFingerDown    u32    5                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a three-finger swipe down.
+  9x default: 5 (REG_BINARY or REG_DWORD).
+TouchFourFingerTap      u32    0                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a four-finger tap.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchFourFingerLeft     u32    6                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a four-finger swipe left.
+  9x default: 6 (REG_BINARY or REG_DWORD).
+TouchFourFingerRight    u32    7                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a four-finger swipe right.
+  9x default: 7 (REG_BINARY or REG_DWORD).
+TouchFourFingerUp       u32    0                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a four-finger swipe up.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchFourFingerDown     u32    0                   0..10
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Action for a four-finger swipe down.
+  9x default: 0 (REG_BINARY or REG_DWORD).
+TouchFeedback           u32    1                   0..1
+  Reads: RDCTOUCH
+  Reserved for visual feedback. It has no effect yet.
+TouchNative             u32    0                   0..2
+  Reads: RDCHIDI (Windows 7), RDCTOUCH
+  0 automatic, 1 native, 2 translate. The USB INF supplies TouchNativeAuto (1
+  on Windows 7 client, 0 on fallback models).
+  RDCHIDI always translates input, even with native selected.
+TouchZoomCtrlHold       u32    0                   0..10000
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Time in ms to keep Ctrl down after zoom.
+  9x default: 1500 (REG_BINARY or REG_DWORD).
+TouchEnable             u32    1                   0..1
+  Reads: RDCHID.VXD, RDCHIDI, RDCTOUCH
+  Enable touch-screen input. Values outside 0..1 use the default.
+  9x default: 1 (REG_BINARY or REG_DWORD).
+
+Three- and four-finger actions: 0 none, 1 middle click, 2 Alt + Tab, 3 Alt +
+  Shift + Tab, 4 Ctrl + Esc, 5 Windows + D, 6 Alt + Left, 7 Alt + Right, 8 Alt
+  + F4, 9 Windows + Tab, 10 right click.
+
+TouchNativeAuto         u32    By USB model        0..1
+  Reads: RDCTOUCH when TouchNative is 0 (automatic). INF defaults: 1 on Windows
+  7 client, 0 on fallback models. 1 selects native reports, 0 selects
+  translation. The INF refreshes this value and preserves TouchNative. Use
+  TouchNative for a manual override. Screen and pen settings above says how to
+  apply it.

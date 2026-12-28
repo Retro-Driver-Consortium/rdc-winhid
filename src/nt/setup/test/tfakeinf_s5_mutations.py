@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Mutants of the fake PnP and SetupAPI world; each must fail its self-test."""
+MUTATIONS = (
+    ("test/fakeinf.c",
+     "if (!fakeinf_find_published(name) && GetFileAttributesA(path) == 0xFFFFFFFFUL)",
+     "if (!fakeinf_find_published(name))", "fakeinf_oem_allocation"),
+    ("test/fakeinf.c",
+     "if (fakeinf.device[i].exists && (fakeinf.device[i].driver_key || fakeinf.device[i].leaving) &&",
+     "if (fakeinf.device[i].exists && fakeinf.device[i].present && fakeinf.device[i].driver_key &&",
+     "fakeinf_refcounts"),
+    ("test/fakeinf.c",
+     "if (fakeinf.fault_at && fakeinf.fault_at == n)",
+     "if (fakeinf.fault_at && fakeinf.fault_at == n + 1)", "fakeinf_fault_ordinal"),
+    ("test/fakeinf.c",
+     "if (!b->fired && b->at == n && b->device < fakeinf.devices)",
+     "if (!b->fired && b->at < n && b->device < fakeinf.devices)", "fakeinf_rebind"),
+    ("test/fakeinf.c",
+     "if (string_value(d, name, value, sizeof(value))) {", "if (0) {", "fakeinf_inf_text"),
+    ("test/fakeinf.c",
+     "    if (length > n)\n        buffer[n] = 0;", "    buffer[n] = 0;", "fakeinf_cm"),
+    ("test/fakeinf.c",
+     "if (c->trust == FAKEINF_UNSIGNED ||\n        (!c->sha1_signature &&",
+     "if (c->trust == FAKEINF_UNSIGNED ||\n        (0 &&", "fakeinf_trust"),
+    ("test/fakeinf.c",
+     "    if (fakeinf.os_major >= 6) {\n        if (take(\"SetupCopyOEMInfA:store\"))",
+     "    if (fakeinf.os_major >= 7) {\n        if (take(\"SetupCopyOEMInfA:store\"))",
+     "fakeinf_store"),
+)

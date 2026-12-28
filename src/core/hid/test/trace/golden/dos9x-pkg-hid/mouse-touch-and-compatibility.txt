@@ -1,0 +1,27 @@
+group=dos9x-pkg-hid blobs platform/include/i2c/9x/acpi_hidi2c.h=51234f88f2e315ae0c36d7782f0cb26ed78ffd99 platform/include/plat_smb_bus.h=f57c27a809b04d2910d910b9f01c847e2d412147 platform/include/plat_types.h=4ab04d75b06c80192d442f31eeac5b2c21e15960 platform/src/common/winusb9x/acpi.h=5871e14d49aa7d5e0b91caa47f99bc3bba4799a1 platform/src/common/winusb9x/core.h=7878240874c291c0460aad1c32416cd0c84b845c platform/src/common/winusb9x/platpublish.h=087bc88bacd21ec419fb6582f18f473ae02cde5f platform/src/common/winusb9x/winapi.h=48140cbd7aa4cb5b125afe81257d87fb55de2312 platform/src/i2c/i2chid/i2cbus.h=f3b6ad0206dffaee60d514f8ca064e102046af44 src/core/hid/hidwalk.c=697edfaec47c1fc20f3ec8bdd59dcbf20283fb31 src/core/hid/hidwalk.h=c36e79c97869864ee5ac7de15f51174119fadf2f src/core/hid/test/trace/dos.c=1a92c7564fe71f807456f3ab1938a61df38c724c src/core/hid/test/trace/fixture.h=94e2b0ddc65a3769ad90bc92b675b915ed0f6489 src/core/hid/test/trace/scenarios.py=e668fed17f42e2edeb8520ed40d3a0516856800d src/core/hid/test/trace/trace.py=90e66ce71eead2c1331a1a0db91faacd8dede3a5 src/core/store/rdchword.h=51113266d945f4a3cd6366368ba76fc9bc85fc3d src/dos/core/hidmouse.c=a606184a9f87170cc1bde9a187ed2945cea6f0c6 src/dos/core/usb.h=596eb6813e3d866f2b41d0ebc25e437c8d410580 src/include/hidtrace.h=0949ac483e4c3653def072cdc58479c6a93bbcd8 src/include/rdchdiag.h=809b856c54a6b0155a190774eede2a512b431048 src/include/wh_types.h=5b20b2cb5a7b9fa4b19583bbbd4431c40a8736cd src/platform.commit=ea7dbd8eb976ca2b3a78818e43d86c8f58dc34f3 src/vxd/hidlog.h=c3a9bcdaee27b0ba8a5fb94b97b3a7215a7e9166
+descriptor 134 sha256=2973f0df42fd5fcb8ca3c14c2b45df419abeedf878f2e88b2c922296373edc70
+package-log hidmouse: tablet / touch screen, 1 buttons
+package-log hidmouse: mouse, 3 buttons, wheel
+new 1
+report id 1
+fallback id 4
+report 6 04 01 05 fb 00 00
+relative 5 -5 0 0 1
+report 4 01 01 40 80
+absolute 16448 32896 0 0 1
+report 6 04 01 05 fb 00 00
+relative 5 -5 0 0 1
+report 2 02 01
+report 2 03 01
+report 2 09 01
+report 0
+report 6 04 01 05 fb 00 00
+sink 0 5 -5 0 0 1
+report 4 01 01 40 80
+sink 1 16448 32896 0 0 1
+report id 4
+fallback id 4
+report 6 04 01 05 fb 00 00
+sink 0 5 -5 0 0 1
+report 4 01 01 40 80
+free

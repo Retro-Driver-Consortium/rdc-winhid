@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# DLL  exported name  minimum resolver gate  rationale
+# OS_OTHER is the resolver's Windows 2000 floor. Callers also check any
+# later OS requirement and treat an unavailable export as unavailable.
+advapi32.dll GetFileSecurityA OS_NT31 Check the private record descriptors using a floor export.
+advapi32.dll GetKernelObjectSecurity OS_NT31 Read the exact file descriptor, SACL included, through the checked handle.
+advapi32.dll GetTokenInformation OS_NT31 Query newer token classes only after the caller checks for Vista.
+advapi32.dll RegDeleteKeyExA OS_OTHER Delete from the native registry view after the Vista version and architecture checks.
+advapi32.dll RegDeleteValueA OS_OTHER Take the status program out of the logon list; resolved so that a host fixture sees it.
+advapi32.dll RegOpenKeyExA OS_OTHER Select the native registry view after XP x64 checks or read installing-context signing policy on 5.x.
+advapi32.dll SetKernelObjectSecurity OS_NT31 Restore the exact file descriptor, SACL included, through the stage handle.
+cfgmgr32.dll CM_Get_DevNode_Status OS_OTHER Distinguish a running devnode from a configured binding.
+kernel32.dll CreateToolhelp32Snapshot OS_OTHER Collect the live process list and candidate executable paths.
+kernel32.dll CreateThread OS_NT31 Make the first Program Manager connect where it can be left behind.
+kernel32.dll CreateFileA OS_OTHER Open the system volume to write it out; resolved so that a host fixture can stand for it.
+kernel32.dll CreatePipe OS_OTHER Carry the request and the reply of the native worker session on x64.
+kernel32.dll FlushFileBuffers OS_OTHER Write out the system volume after Windows copied driver files.
+kernel32.dll GetNativeSystemInfo OS_OTHER Discover the native architecture after a successful WOW64 probe.
+kernel32.dll IsWow64Process OS_OTHER Architecture discovery checks the running version before probing WOW64.
+kernel32.dll Module32First OS_OTHER Read the main executable of a candidate process.
+kernel32.dll QueryDosDeviceA OS_NT31 Resolve a COM link to its serial device for the serial touch port checks.
+kernel32.dll MoveFileExA OS_NT31 File replacement and the deferred rename route use the gated implementation.
+kernel32.dll Process32First OS_OTHER Begin enumerating live process names.
+kernel32.dll Process32Next OS_OTHER Continue enumerating live process names.
+kernel32.dll Sleep OS_OTHER Wait for a started bus driver's devices; resolved so that a host fixture need not wait.
+kernel32.dll SetHandleInformation OS_OTHER Let the native worker inherit exactly its two session handles.
+kernel32.dll ProcessIdToSessionId OS_OTHER Compare only within the Setup session.
+ntdll.dll NtSetInformationFile OS_NT31 Publish or unlink the file rechecked through the same handle.
+ntdll.dll NtDeleteKey OS_NT31 Delete the verified, empty registry key through its open handle.
+rpcrt4.dll UuidCreate OS_NT31 Generate a locally unique input for the volatile calibration nonce.
+ntdll.dll RtlGetVersion OS_OTHER Read the native version for newer-system diagnostics after the reported version check.
+psapi.dll EnumProcessModules OS_NT351 Locate the main module of a candidate on NT 3.51 and 4.0.
+psapi.dll GetModuleFileNameExA OS_NT351 Read the candidate executable path on NT 3.51 and 4.0.
+setupapi.dll SetupDiCreateDeviceInfoList OS_OTHER Open the exact input devnode for post-boot verification.
+setupapi.dll SetupDiDestroyDeviceInfoList OS_OTHER Release the input device information set.
+setupapi.dll SetupDiGetDeviceRegistryPropertyA OS_OTHER Read the service associated with the started devnode.
+setupapi.dll SetupDiOpenDeviceInfoA OS_OTHER Select the recorded input devnode by instance id.
+kernel32.dll GetTickCount64 OS_OTHER Read a monotonic boot-relative clock after the Vista version check.
+psapi.dll GetModuleInformation OS_NT351 Compare the loaded module of a candidate process with the verified image.
+setupapi.dll SetupDiGetDeviceInterfaceDetailA OS_OTHER Name the exact device interface of the recorded input device.
+setupapi.dll SetupDiOpenDeviceInterfaceA OS_OTHER Open the exact recorded input device interface.
+user32.dll GetRawInputData OS_OTHER Read the device-identified input report after the XP check.
+user32.dll GetRawInputDeviceInfoA OS_OTHER Identify the physical input device after the XP check.
+user32.dll GetRawInputDeviceList OS_OTHER List raw input devices after the XP check.
+user32.dll RegisterRawInputDevices OS_OTHER Receive device-identified input during the timed check after the XP check.
+user32.dll GetSystemMetrics OS_OTHER See whether Windows has Tablet PC input, which serves touch screens itself.
+newdev.dll DiInstallDevice OS_OTHER Install the exact selected node on Vista and 7 after numeric version checks.
+setupapi.dll SetupCopyOEMInfA OS_OTHER Publish the exact source from a private intent directory.
+setupapi.dll SetupUninstallOEMInfA OS_OTHER Withdraw the exact unreferenced OEM name on XP and later.
+setupapi.dll SetupDiGetClassDevsA OS_OTHER Open the complete device set, including nonpresent devices.
+setupapi.dll SetupDiEnumDeviceInfo OS_OTHER Enumerate the device set to its documented end.
+setupapi.dll SetupDiGetDeviceInstanceIdA OS_OTHER Read or verify the exact named devnode.
+setupapi.dll SetupSetNonInteractiveMode OS_OTHER Save and restore SetupAPI quiet mode.
+setupapi.dll SetupDiBuildDriverInfoList OS_OTHER Build compatible driver nodes for a single INF.
+setupapi.dll SetupDiEnumDriverInfoA OS_OTHER Enumerate every candidate driver node.
+setupapi.dll SetupDiGetDriverInfoDetailA OS_OTHER Match the INF path, section and checked hardware or compatible ID.
+setupapi.dll SetupDiDestroyDriverInfoList OS_OTHER Release the compatible driver list.
+setupapi.dll SetupDiGetDeviceInstallParamsA OS_OTHER Read exact install parameters and restart flags.
+setupapi.dll SetupDiSetDeviceInstallParamsA OS_OTHER Request single-INF enumeration and quiet installation.
+setupapi.dll SetupDiSetSelectedDriverA OS_OTHER Select the exact driver node on 5.x.
+setupapi.dll SetupDiGetSelectedDriverW OS_OTHER Hand the selected node to DiInstallDevice in the wide form it takes.
+setupapi.dll SetupDiCallClassInstaller OS_OTHER Perform ordered 5.x class calls and guarded owned-child removal on 5.x and 6.x.
+setupapi.dll SetupDiSetClassInstallParamsA OS_OTHER Prepare qualified owned-child removal with global scope.
+setupapi.dll SetupDiOpenDevRegKey OS_OTHER Read the exact per-device driver key before withdrawal.
+advapi32.dll RegQueryValueExA OS_OTHER Read typed InfPath and 5.x signing policy.
+advapi32.dll RegCloseKey OS_OTHER Release withdrawal scan and signing policy keys.
+setupapi.dll SetupOpenInfFileA OS_OTHER Open the exact package or stock INF to read its sections.
+setupapi.dll SetupCloseInfFile OS_OTHER Release an opened INF.
+setupapi.dll SetupFindFirstLineA OS_OTHER Find an INF directive or the first line of a section.
+setupapi.dll SetupFindNextLine OS_OTHER Read the lines of an INF section to its documented end.
+setupapi.dll SetupGetStringFieldA OS_OTHER Read one INF field and check its required size.
+setupapi.dll SetupDiGetActualSectionToInstallA OS_OTHER Name the install section Windows selects for the x86 system.
+wintrust.dll CryptCATAdminCalcHashFromFileHandle OS_OTHER Compute the SHA-1 member hash of a package file.
+wintrust.dll CryptCATOpen OS_OTHER Open the package catalog for exact member lookup.
+wintrust.dll CryptCATGetMemberInfo OS_OTHER Read the SHA-1 digest of a package catalog member.
+wintrust.dll CryptCATClose OS_OTHER Release the package catalog.
+wintrust.dll CryptCATAdminAcquireContext OS_OTHER Open the driver catalog database to find registered catalogs naming the INF.
+wintrust.dll CryptCATAdminEnumCatalogFromHash OS_OTHER Enumerate the registered catalogs naming the exact INF hash.
+wintrust.dll CryptCATCatalogInfoFromContext OS_OTHER Name the registered catalog file to verify.
+wintrust.dll CryptCATAdminReleaseCatalogContext OS_OTHER Release a registered catalog context when the enumeration stops early.
+wintrust.dll CryptCATAdminReleaseContext OS_OTHER Release the driver catalog database.
+wintrust.dll WinVerifyTrust OS_OTHER Verify catalog members with the driver action, no UI and no revocation retrieval.
+crypt32.dll CertFreeCertificateContext OS_OTHER Free the signer certificate the driver action returns.
+cfgmgr32.dll CM_Get_Parent OS_OTHER Walk the parent devnode chain of an instance to the root.
+cfgmgr32.dll CM_Get_Device_IDA OS_OTHER Name each parent devnode of the chain exactly.
+user32.dll GetUserObjectInformationA OS_NT31 Verify the interactive window station and desktop when available.
+kernel32.dll WTSGetActiveConsoleSessionId OS_OTHER Identify the active console session when available.
+ntdll.dll NtQueryInformationProcess OS_NT31 Read the x86 process environment block address on legacy NT, and the parent of the native worker.
+psapi.dll GetMappedFileNameA OS_NT351 Bind a running monitor to the installed file through the kernel name of its image mapping.
+kernel32.dll QueryFullProcessImageNameA OS_OTHER Name the primary executable of a monitor in the kernel form on Vista and later.
+psapi.dll GetProcessImageFileNameA OS_OTHER Name the primary executable of a monitor in the kernel form on XP.
+user32.dll DdeInitializeA OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeCreateStringHandleA OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeFreeStringHandle OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeConnect OS_NT31 Program Manager conversation and peer proof.
+user32.dll MsgWaitForMultipleObjects OS_NT31 Bound the wait for a Program Manager connect, answering sent messages.
+user32.dll PeekMessageA OS_NT31 Answer sent messages while a connect is waited for.
+user32.dll DdeDisconnect OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeUninitialize OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeClientTransaction OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeGetData OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeFreeDataHandle OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeQueryConvInfo OS_NT31 Program Manager conversation and peer proof.
+user32.dll DdeGetLastError OS_NT31 Program Manager conversation and peer proof.
+user32.dll GetWindowThreadProcessId OS_NT31 Program Manager conversation and peer proof.
+ole32.dll CoInitialize OS_NT40 Explorer shell link persistence.
+ole32.dll CoUninitialize OS_NT40 Explorer shell link persistence.
+ole32.dll CoCreateInstance OS_NT40 Explorer shell link persistence.
+kernel32.dll MultiByteToWideChar OS_NT31 Convert the full link pathname for IPersistFile.
+kernel32.dll GetModuleFileNameA OS_NT31 Check that the shell helper ran from installed Setup.
+setupapi.dll SetupDiGetDriverInstallParamsA OS_OTHER Rank of a driver node on 2000 and later.
+setupapi.dll SetupDiSetDeviceRegistryPropertyA OS_OTHER Instance filter values on 2000 and later.
+cfgmgr32.dll CM_Locate_DevNodeA OS_OTHER Root device for a new detection on 2000 and later.
+cfgmgr32.dll CM_Reenumerate_DevNode OS_OTHER New detection of removed devices on 2000 and later.
+setupapi.dll CMP_WaitNoPendingInstallEvents OS_OTHER Let Windows finish with a touch screen's parts on XP and later before they are renewed.
+advapi32.dll RegCreateKeyExA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll RegSetValueExA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll RegEnumKeyA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll RegEnumValueA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll RegDeleteKeyA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll RegFlushKey OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll OpenSCManagerA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll OpenServiceA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll ChangeServiceConfigA OS_OTHER See whether an earlier removal left the driver service to the next start.
+advapi32.dll CreateServiceA OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll DeleteService OS_OTHER Setup record, services or settings on 2000 and later.
+advapi32.dll CloseServiceHandle OS_OTHER Setup record, services or settings on 2000 and later.
+version.dll GetFileVersionInfoA OS_NT31 Read the version of a file the Setup log names.
+version.dll GetFileVersionInfoSizeA OS_NT31 Size that version block.
+version.dll VerQueryValueA OS_NT31 Take the fixed version from the block.

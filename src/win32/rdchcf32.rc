@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "buildid.h"
+#include "rdchver.h"
+
+1 24 "rdchcf32.manifest"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION RDCH_PRODUCT_VERSION_PARTS
+FILEOS 0x00000004L
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "Build", RDCH_BUILD
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
+
+/* The program's own icon: Explorer and the menus show the first one. */
+1 ICON "settings.ico"

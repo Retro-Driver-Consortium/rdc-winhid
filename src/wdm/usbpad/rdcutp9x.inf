@@ -1,0 +1,60 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; rdcutpad - Windows 98 SE and Me: USB precision touch pads (design record 0034).
+;
+; No class match: each model line names one device id. USB\RDCUTPAD_PICK is an id no device
+; reports; the user binds that line by hand to a pad that is not listed.
+; hidclass.sys and hidparse.sys are not copied: they are Microsoft's and come with the
+; system's USB HID support.
+; Copyright (C) 2026 Yeo Kheng Meng
+[Version]
+Signature="$CHICAGO$"
+Class=HIDClass
+ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider=%Provider%
+DriverVer = @DRIVER_VER@
+
+[Manufacturer]
+%Provider%=Models
+
+[Models]
+%Pad%=RDCUTPAD,USB\RDCUTPAD_PICK
+
+[SourceDisksNames]
+1=%Disk%,,,
+
+[SourceDisksFiles]
+rdcutpad.sys=1
+
+[DestinationDirs]
+RDCUTPAD.Copy=10,system32\drivers
+
+[RDCUTPAD]
+CopyFiles=RDCUTPAD.Copy
+AddReg=RDCUTPAD.AddReg
+
+[RDCUTPAD.Copy]
+rdcutpad.sys
+
+[RDCUTPAD.AddReg]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,rdcutpad.sys
+; The driver's settings at their defaults; 9x takes a DWORD as its four bytes.
+HKR,,TouchpadGestures,0x00000003,01,00,00,00
+HKR,,TouchpadTap,0x00000003,01,00,00,00
+HKR,,TouchpadTapTime,0x00000003,FA,00,00,00
+HKR,,TouchpadScroll,0x00000003,02,00,00,00
+HKR,,TouchpadEdgeScroll,0x00000003,02,00,00,00
+HKR,,TouchpadSpeed,0x00000003,64,00,00,00
+HKR,,TouchpadAccel,0x00000003,01,00,00,00
+HKR,,TouchpadScrollSpeed,0x00000003,64,00,00,00
+HKR,,TouchpadSwipe,0x00000003,01,00,00,00
+HKR,,TouchpadTwoFingerRight,0x00000003,01,00,00,00
+HKR,,TouchpadCornerRight,0x00000003,01,00,00,00
+HKR,,TouchpadTapDrag,0x00000003,01,00,00,00
+HKR,,TouchpadDragLock,0x00000003,00,00,00,00
+HKR,,TouchpadPinch,0x00000003,00,00,00,00
+
+[Strings]
+Provider="Retro Driver Consortium"
+Disk="Retro Driver Consortium drivers"
+Pad="USB Touch Pad (RDC)"

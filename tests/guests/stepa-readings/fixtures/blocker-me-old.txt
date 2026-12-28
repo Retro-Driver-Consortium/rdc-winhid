@@ -1,0 +1,16 @@
+E0 LOG-BEGIN blocker
+489227
+497227
+
+E0 LOG-END blocker
+E0 LOG-BEGIN rdchid-log-hold
+i2c-trace read 487590 0 no-gpio -1 0 12 ffff 2
+i2c-trace beat 495718 0 8 4 57
+i2c-trace read 495718 0 no-gpio -1 0 12 000c 2
+i2c-trace read 495718 0 no-gpio -1 0 12 ffff 0
+i2c-trace read 495841 0 no-gpio -1 0 12 ffff 1
+i2c-trace read 496391 0 no-gpio -1 0 12 ffff 1
+i2c-trace beat 496937 0 4 4 2
+i2c-trace read 496937 0 no-gpio -1 0 12 ffff 2
+i2c-trace read 497486 0 no-gpio -1 0 12 ffff 1
+E0 LOG-END rdchid-log-hold

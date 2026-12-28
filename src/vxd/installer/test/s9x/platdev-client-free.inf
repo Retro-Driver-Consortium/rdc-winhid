@@ -1,0 +1,40 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; Host fixture: PLATDEV.INF as the client-free platform build ships it,
+; copying PLAT.VXD only (record 0033 section 10).
+
+[Version]
+Signature="$CHICAGO$"
+Class=System
+Provider=%Provider%
+
+[DestinationDirs]
+DefaultDestDir=11
+
+[SourceDisksNames]
+1=%DiskName%,,0
+
+[SourceDisksFiles]
+PLAT.VXD=1
+
+[Manufacturer]
+%Provider%=PLAT
+
+[PLAT]
+%I2C.Desc%=PLATDEV.Dev,PCI\VEN_8086&DEV_9D60
+%I2C.Desc%=PLATDEV.Dev,PCI\VEN_8086&DEV_9D61
+%I2C.Desc%=PLATDEV.Dev,ACPI\AMDI0010
+
+[PLATDEV.Dev]
+CopyFiles=PLATDEV.Copy
+AddReg=PLATDEV.AddReg
+
+[PLATDEV.AddReg]
+HKR,,DevLoader,,PLAT.VXD
+
+[PLATDEV.Copy]
+PLAT.VXD
+
+[Strings]
+Provider="PLAT"
+DiskName="PLAT host disk"
+I2C.Desc="PLAT I2C Controller"

@@ -1,0 +1,10 @@
+REGEDIT4
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Mouse\0000]
+"DevLoader"="*vmouse"
+"DriverDesc"="Standard PS/2 Port Mouse"
+"InfPath"="MSMOUSE.INF"
+"InfSection"="StdPS2"
+
+[HKEY_LOCAL_MACHINE\Enum\BIOS\*PNP0F13\00]
+"DeviceDesc"="Standard PS/2 Port Mouse"

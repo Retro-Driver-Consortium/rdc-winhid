@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# First wire-clock reading immediately before and after each named decision.
+# Columns: build scenario decision clock-before clock-after.
+# D-PS-06: capture after D-PS-05 and after D-PS-06.
+# D-PS-07: capture after D-PS-06 and after D-PS-07.
+# D-PS-03: capture before and after the DOS/9x family gate and rollback.
+# D-PS-29: capture after D-PS-11 and after D-PS-29 in the controller sequence.
+dos9x-pkg-hid alps-detection D-PS-06 20688256 20691856
+dos9x-pkg-hid alps-detection D-PS-07 20691856 20694256
+dos9x-pkg-hid alps-interleave D-PS-06 24831336 24834936
+dos9x-pkg-hid alps-interleave D-PS-07 24834936 24837336
+dos9x-pkg-hid alps-pad D-PS-06 23315064 23318664
+dos9x-pkg-hid alps-pad D-PS-07 23318664 23321064
+dos9x-pkg-hid alps-special D-PS-06 24336564 24340164
+dos9x-pkg-hid alps-special D-PS-07 24340164 24342564
+dos9x-pkg-hid alps-stick D-PS-06 24359504 24363104
+dos9x-pkg-hid alps-stick D-PS-07 24363104 24365504
+dos9x-pkg-hid elan D-PS-06 8507936 8509136
+dos9x-pkg-hid elan D-PS-07 8509136 8510336
+dos9x-pkg-hid hpmini D-PS-06 6065826 6066626
+dos9x-pkg-hid hpmini D-PS-07 6066626 6067826
+dos9x-pkg-hid nav50 D-PS-06 9716628 9717828
+dos9x-pkg-hid nav50 D-PS-07 9717828 9719028
+dos9x-pkg-hid syn-edge-drag D-PS-06 19051362 19054562
+dos9x-pkg-hid syn-edge-drag D-PS-07 19054562 19056962
+dos9x-pkg-hid syn-edge-tap D-PS-06 16529732 16532532
+dos9x-pkg-hid syn-edge-tap D-PS-07 16532532 16534932
+dos9x-pkg-hid syn-secondary D-PS-06 13334160 13335760
+dos9x-pkg-hid syn-secondary D-PS-07 13335760 13336960
+dos9x-pkg-hid syn-single D-PS-06 13860140 13862540
+dos9x-pkg-hid syn-single D-PS-07 13862540 13864940
+dos9x-plain alps-detection D-PS-06 9716628 9717828
+dos9x-plain alps-detection D-PS-07 9717828 9719028
+dos9x-plain alps-interleave D-PS-06 13859708 13860908
+dos9x-plain alps-interleave D-PS-07 13860908 13862108
+dos9x-plain alps-pad D-PS-06 12343436 12344636
+dos9x-plain alps-pad D-PS-07 12344636 12345836
+dos9x-plain alps-special D-PS-06 13364936 13366136
+dos9x-plain alps-special D-PS-07 13366136 13367336
+dos9x-plain alps-stick D-PS-06 13387876 13389076
+dos9x-plain alps-stick D-PS-07 13389076 13390276
+dos9x-plain elan D-PS-06 8507936 8509136
+dos9x-plain elan D-PS-07 8509136 8510336
+dos9x-plain hpmini D-PS-06 6065826 6066626
+dos9x-plain hpmini D-PS-07 6066626 6067826
+dos9x-pkg-hid alps-interleave D-PS-03 24837336 24856136
+dos9x-pkg-hid alps-pad D-PS-03 23321064 23339864
+dos9x-pkg-hid alps-special D-PS-03 24342564 24361364
+dos9x-pkg-hid alps-stick D-PS-03 24365504 24384304
+dos9x-plain alps-interleave D-PS-03 13862108 13880908
+dos9x-plain alps-pad D-PS-03 12345836 12364636
+dos9x-plain alps-special D-PS-03 13367336 13386136
+dos9x-plain alps-stick D-PS-03 13390276 13409076
+dos9x-pkg-hid alps-interleave D-PS-29 24856136 25027536
+dos9x-pkg-hid alps-pad D-PS-29 23339864 23495864
+dos9x-pkg-hid alps-special D-PS-29 24361364 24519564
+dos9x-pkg-hid alps-stick D-PS-29 24384304 24551304
+dos9x-plain alps-interleave D-PS-29 13880908 14052308
+dos9x-plain alps-pad D-PS-29 12364636 12520636
+dos9x-plain alps-special D-PS-29 13386136 13544336
+dos9x-plain alps-stick D-PS-29 13409076 13576076

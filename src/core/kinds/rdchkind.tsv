@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Setup driver choice by device kind: record 0011 section 3.5.
+# gen_rdchkind.py writes rdchkind_tab.h from this file; check_kinds.py
+# compares it with the record's role table. Fields are separated by tabs.
+#
+# family FAMILY
+#   The families in order. 98SE is 98 Second Edition; ME is Windows Me.
+# kind TOKEN device|program ROLE,ROLE...
+#   The rows in display order (3.5.1).
+# role ROLE single|shared|follow fixed|plug
+#   single: one device on the bus at a time (the PS/2 rule of 3.5.5).
+#   follow: no device of its own; planned with any other planned role of
+#   the same ticked kind (the wheel helper).
+#   fixed: an internal bus, known at install time: planned with evidence,
+#   when recorded, or (for a kind with no evidence) when it cannot be
+#   detected. plug: a device that may come later: also planned for a
+#   ticked kind with no evidence on any route (3.5.5).
+# route FAMILY ROLE COMPONENT,COMPONENT...|absent:REASON
+#   The components a usable route plans (3.5.2), or absent with the key
+#   of the greyed reason. Components named in several routes are shared.
+#   This one line per family also turns a role on when its driver comes.
+# need FAMILY kind:KIND COMPONENT,COMPONENT...
+#   Background work planned when KIND is selected and one of its routes
+#   is planned, whatever the program rows say (3.5.3).
+# lock FAMILY kind:KIND|role:ROLE PROGRAM REASON
+#   PROGRAM cannot be cleared while KIND has (or ROLE is) a route that is
+#   planned, waits for PROGRAM, or has a held binding. It is ticked unless
+#   its row is greyed; the lock stands then too, and the route waits
+#   (3.5.3).
+# excl FAMILY KIND COMPONENT,... WHEN SETTING READER (at most 32 per family)
+#   With a COMPONENT kept and KIND not served by any of them (no planned
+#   route, live or held binding or unselected target's pair of KIND on a
+#   route with one of them; a route that waits with no live binding does not
+#   count, except on DOS, whose one option line is for all targets), write
+#   SETTING (3.5.4). COMPONENTs are all the drivers that
+#   read SETTING. SETTING "-" is the coupling note, for a cleared KIND only.
+#   WHEN is always, ps2-not-mouse (the PS/2 device is not identified as a
+#   mouse) or no-pinch (no kept pad uses a keyboard collection; otherwise
+#   the coupling note). READERs are the sources that read
+#   SETTING, one per reading driver, or "-".
+
+family	95
+family	98FE
+family	98SE
+family	ME
+family	NT_X86
+family	NT_X64
+family	NT34
+family	DOS
+
+kind	TOUCHPAD	device	PS2_POINTER,SMB_PAD,I2C_POINTER,USB_TOUCHPAD,WHEEL
+kind	MOUSE	device	PS2_POINTER,I2C_POINTER,WHEEL
+kind	KEYBOARD	device	I2C_KEYBOARD
+kind	TOUCH	device	I2C_DIGITIZER,SERIAL_TOUCH,USB_TOUCH
+kind	GAMEPAD	device	USB_PAD
+kind	SETTINGS	program	SETTINGS
+kind	STATUS	program	STATUS
+
+role	PS2_POINTER	single	fixed
+role	SMB_PAD	shared	fixed
+role	I2C_POINTER	shared	fixed
+role	I2C_KEYBOARD	shared	fixed
+role	I2C_DIGITIZER	shared	fixed
+role	SERIAL_TOUCH	shared	plug
+role	USB_TOUCH	shared	plug
+role	USB_TOUCHPAD	shared	plug
+role	USB_PAD	shared	plug
+role	WHEEL	follow	plug
+role	SETTINGS	shared	plug
+role	STATUS	shared	plug
+
+# Windows 95: RDCHID.VXD with its bindings (src/vxd/installer).
+route	95	PS2_POINTER	vxd,mouse-driver,ps2-binding
+route	95	SMB_PAD	vxd,mouse-driver,smbus-binding
+route	95	I2C_POINTER	vxd,mouse-driver,i2c-client,i2c-bus
+route	95	I2C_KEYBOARD	vxd,i2c-client,i2c-bus
+route	95	I2C_DIGITIZER	vxd,mouse-driver,i2c-client,i2c-bus
+route	95	SERIAL_TOUCH	vxd,mouse-driver,serial-touch
+route	95	USB_TOUCH	vxd,mouse-driver,usb-touch
+route	95	USB_TOUCHPAD	usb-touchpad
+route	95	USB_PAD	game-pads
+route	95	WHEEL	rdcwhl
+route	95	SETTINGS	settings-client
+route	95	STATUS	rdchmon,status-view
+
+route	98FE	PS2_POINTER	vxd,mouse-driver,ps2-binding
+route	98FE	SMB_PAD	vxd,mouse-driver,smbus-binding
+route	98FE	I2C_POINTER	vxd,mouse-driver,i2c-client,i2c-bus
+route	98FE	I2C_KEYBOARD	vxd,i2c-client,i2c-bus
+route	98FE	I2C_DIGITIZER	vxd,mouse-driver,i2c-client,i2c-bus
+route	98FE	SERIAL_TOUCH	vxd,mouse-driver,serial-touch
+route	98FE	USB_TOUCH	usb-touch
+route	98FE	USB_TOUCHPAD	usb-touchpad
+route	98FE	USB_PAD	game-pads
+route	98FE	WHEEL	rdcwhl
+route	98FE	SETTINGS	settings-client
+route	98FE	STATUS	rdchmon,status-view
+
+route	98SE	PS2_POINTER	vxd,mouse-driver,ps2-binding
+route	98SE	SMB_PAD	vxd,mouse-driver,smbus-binding
+route	98SE	I2C_POINTER	vxd,mouse-driver,i2c-client,i2c-bus
+route	98SE	I2C_KEYBOARD	vxd,i2c-client,i2c-bus
+route	98SE	I2C_DIGITIZER	vxd,mouse-driver,i2c-client,i2c-bus
+route	98SE	SERIAL_TOUCH	vxd,mouse-driver,serial-touch
+route	98SE	USB_TOUCH	usb-touch
+route	98SE	USB_TOUCHPAD	usb-touchpad
+route	98SE	USB_PAD	game-pads
+route	98SE	WHEEL	rdcwhl
+route	98SE	SETTINGS	settings-client
+route	98SE	STATUS	rdchmon,status-view
+
+route	ME	PS2_POINTER	vxd,mouse-driver,ps2-binding
+route	ME	SMB_PAD	vxd,mouse-driver,smbus-binding
+route	ME	I2C_POINTER	vxd,mouse-driver,i2c-client,i2c-bus
+route	ME	I2C_KEYBOARD	vxd,i2c-client,i2c-bus
+route	ME	I2C_DIGITIZER	vxd,mouse-driver,i2c-client,i2c-bus
+route	ME	SERIAL_TOUCH	vxd,mouse-driver,serial-touch
+route	ME	USB_TOUCH	usb-touch
+route	ME	USB_TOUCHPAD	usb-touchpad
+route	ME	USB_PAD	game-pads
+route	ME	WHEEL	rdcwhl
+route	ME	SETTINGS	settings-client
+route	ME	STATUS	rdchmon,status-view
+
+# Windows 2000 to 7 (src/nt/setup, nt-x86 INF port roles X86_*).
+route	NT_X86	PS2_POINTER	rdcps2
+route	NT_X86	SMB_PAD	rdcsmb,rdcsmou,rdcskbd
+route	NT_X86	I2C_POINTER	rdchidi,rdchidm,i2c-bus
+route	NT_X86	I2C_KEYBOARD	rdchidi,rdchidk,i2c-bus
+route	NT_X86	I2C_DIGITIZER	rdchidi,i2c-bus
+route	NT_X86	SERIAL_TOUCH	rdctser,rdchmon,rdchmon-agent,machine-store
+route	NT_X86	USB_TOUCH	rdctouch
+route	NT_X86	USB_TOUCHPAD	rdcutpad
+route	NT_X86	USB_PAD	rdcupad
+route	NT_X86	WHEEL	rdchmon,rdchmon-agent
+route	NT_X86	SETTINGS	settings-client
+route	NT_X86	STATUS	rdchmon,status-view
+
+route	NT_X64	PS2_POINTER	rdcps2
+route	NT_X64	SMB_PAD	rdcsmb,rdcsmou,rdcskbd
+route	NT_X64	I2C_POINTER	rdchidi,rdchidm,i2c-bus
+route	NT_X64	I2C_KEYBOARD	rdchidi,rdchidk,i2c-bus
+route	NT_X64	I2C_DIGITIZER	rdchidi,i2c-bus
+route	NT_X64	SERIAL_TOUCH	rdctser,rdchmon,rdchmon-agent,machine-store
+route	NT_X64	USB_TOUCH	rdctouch
+route	NT_X64	USB_TOUCHPAD	rdcutpad
+route	NT_X64	USB_PAD	rdcupad
+route	NT_X64	WHEEL	rdchmon,rdchmon-agent
+route	NT_X64	SETTINGS	settings-client
+route	NT_X64	STATUS	rdchmon,status-view
+
+# Windows NT 3.1 to 4.0 (src/nt/setup legacy adapter).
+route	NT34	PS2_POINTER	rdcps2
+route	NT34	SMB_PAD	rdcsmb
+route	NT34	I2C_POINTER	rdchidi,i2c-bus
+route	NT34	I2C_KEYBOARD	rdchidi,i2c-bus
+route	NT34	I2C_DIGITIZER	rdchidi,i2c-bus
+route	NT34	SERIAL_TOUCH	rdctser
+route	NT34	USB_TOUCH	rdctouch
+route	NT34	USB_TOUCHPAD	rdcutpad,rdchmon,rdchmon-agent
+route	NT34	USB_PAD	rdcupad
+route	NT34	WHEEL	rdchmon,rdchmon-agent
+route	NT34	SETTINGS	settings-client
+route	NT34	STATUS	rdchmon,status-view
+
+# DOS and Windows 1.x to 3.x (src/dos/setup). win-binding, rdchid386,
+# win3-tools and rdcthlpw are expanded per selected Windows target;
+# ps2-port is the resident's PS/2 takeover (RDCHDRV without /NOPS2).
+route	DOS	PS2_POINTER	rdchdrv,ps2-port,win-binding,rdchid386
+route	DOS	SMB_PAD	absent:WHY_SMB_DOS
+route	DOS	I2C_POINTER	rdchdrv,rdchi2c,plat-pair,win-binding,rdchid386
+route	DOS	I2C_KEYBOARD	absent:WHY_KBD_I2C
+route	DOS	I2C_DIGITIZER	rdchdrv,rdchi2c,plat-pair,win-binding,rdchid386
+route	DOS	SERIAL_TOUCH	rdchdrv,serial-touch,win-binding,rdchid386
+route	DOS	USB_TOUCH	absent:WHY_USB_DOS
+route	DOS	USB_TOUCHPAD	absent:WHY_USB_DOS
+route	DOS	USB_PAD	absent:WHY_PAD_DOS
+route	DOS	WHEEL	rdcwhl
+route	DOS	SETTINGS	rdchcfg,win3-tools
+route	DOS	STATUS	status-view
+
+need	95	kind:TOUCHPAD	rdchmon,rdchmon-agent
+need	98FE	kind:TOUCHPAD	rdchmon,rdchmon-agent
+need	98SE	kind:TOUCHPAD	rdchmon,rdchmon-agent
+need	ME	kind:TOUCHPAD	rdchmon,rdchmon-agent
+need	DOS	kind:TOUCH	rdcthlpw
+
+lock	*	kind:TOUCH	SETTINGS	LOCK_CALIBRATE
+lock	95	role:USB_TOUCH	SETTINGS	LOCK_USB_9X
+lock	95	role:USB_TOUCHPAD	SETTINGS	LOCK_USB_9X
+lock	95	role:USB_PAD	SETTINGS	LOCK_USB_9X
+lock	98FE	role:USB_TOUCH	SETTINGS	LOCK_USB_9X
+lock	98FE	role:USB_PAD	SETTINGS	LOCK_USB_9X
+lock	98SE	role:USB_TOUCH	SETTINGS	LOCK_USB_9X
+lock	98FE	role:USB_TOUCHPAD	SETTINGS	LOCK_USB_9X
+lock	98SE	role:USB_TOUCHPAD	SETTINGS	LOCK_USB_9X
+lock	ME	role:USB_TOUCHPAD	SETTINGS	LOCK_USB_9X
+lock	98SE	role:USB_PAD	SETTINGS	LOCK_USB_9X
+lock	ME	role:USB_TOUCH	SETTINGS	LOCK_USB_9X
+lock	ME	role:USB_PAD	SETTINGS	LOCK_USB_9X
+
+excl	95	TOUCHPAD	ps2-binding	ps2-not-mouse	Options:/NOTP	src/vxd/coexist.c
+excl	95	TOUCHPAD	i2c-client	always	-	-
+excl	95	MOUSE	i2c-client	always	-	-
+excl	95	KEYBOARD	i2c-client	always	-	-
+excl	95	TOUCH	i2c-client,serial-touch	always	WinHid:TouchEnable=0	src/core/i2chid/dos9x/i2c.c,src/vxd/sertouch.c
+excl	98FE	TOUCHPAD	ps2-binding	ps2-not-mouse	Options:/NOTP	src/vxd/coexist.c
+excl	98FE	TOUCHPAD	i2c-client	always	-	-
+excl	98FE	MOUSE	i2c-client	always	-	-
+excl	98FE	KEYBOARD	i2c-client	always	-	-
+excl	98FE	TOUCH	i2c-client,serial-touch	always	WinHid:TouchEnable=0	src/core/i2chid/dos9x/i2c.c,src/vxd/sertouch.c
+excl	98SE	TOUCHPAD	ps2-binding	ps2-not-mouse	Options:/NOTP	src/vxd/coexist.c
+excl	98SE	TOUCHPAD	i2c-client	always	-	-
+excl	98SE	MOUSE	i2c-client	always	-	-
+excl	98SE	KEYBOARD	i2c-client	always	-	-
+excl	98SE	TOUCH	i2c-client,serial-touch	always	WinHid:TouchEnable=0	src/core/i2chid/dos9x/i2c.c,src/vxd/sertouch.c
+excl	ME	TOUCHPAD	ps2-binding	ps2-not-mouse	Options:/NOTP	src/vxd/coexist.c
+excl	ME	TOUCHPAD	i2c-client	always	-	-
+excl	ME	MOUSE	i2c-client	always	-	-
+excl	ME	KEYBOARD	i2c-client	always	-	-
+excl	ME	TOUCH	i2c-client,serial-touch	always	WinHid:TouchEnable=0	src/core/i2chid/dos9x/i2c.c,src/vxd/sertouch.c
+excl	NT_X86	TOUCHPAD	rdcps2	ps2-not-mouse	RDCPS2:Ps2Touchpad=0	src/nt/ps2/wdmps2.c
+excl	NT_X86	TOUCHPAD	rdchidi	always	-	-
+excl	NT_X86	MOUSE	rdchidi	always	-	-
+excl	NT_X86	KEYBOARD	rdchidi	no-pinch	RDCHIDI:DisableKeyboard=1	src/nt/wdm/wdmhidi.c
+excl	NT_X86	TOUCH	rdchidi	always	RDCHIDI:TouchEnable=0	src/core/hid/nt/hidin.c
+excl	NT_X64	TOUCHPAD	rdcps2	ps2-not-mouse	RDCPS2:Ps2Touchpad=0	src/nt/ps2/wdmps2.c
+excl	NT_X64	TOUCHPAD	rdchidi	always	-	-
+excl	NT_X64	MOUSE	rdchidi	always	-	-
+excl	NT_X64	KEYBOARD	rdchidi	no-pinch	RDCHIDI:DisableKeyboard=1	src/nt/wdm/wdmhidi.c
+excl	NT_X64	TOUCH	rdchidi	always	RDCHIDI:TouchEnable=0	src/core/hid/nt/hidin.c
+excl	NT34	TOUCHPAD	rdcps2	ps2-not-mouse	RDCPS2:Ps2Touchpad=0	src/nt/ps2/ntps2.c
+excl	NT34	TOUCHPAD	rdchidi	always	-	-
+excl	NT34	MOUSE	rdchidi	always	-	-
+excl	NT34	KEYBOARD	rdchidi	no-pinch	RDCHIDI:DisableKeyboard=1	src/nt/ntinput.c
+excl	NT34	TOUCH	rdchidi	always	RDCHIDI:TouchEnable=0	src/core/hid/nt/hidin.c
+excl	DOS	TOUCHPAD	ps2-port	ps2-not-mouse	RDCHDRV:/NOTP	src/dos/core/hostopt.c
+excl	DOS	TOUCHPAD	rdchi2c	always	-	-
+excl	DOS	MOUSE	rdchi2c	always	-	-
+excl	DOS	KEYBOARD	rdchi2c	always	-	-
+excl	DOS	TOUCH	rdchi2c	always	-	-

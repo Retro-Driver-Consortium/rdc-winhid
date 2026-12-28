@@ -1,0 +1,5 @@
+# label<TAB>platform path<TAB>old text<TAB>new text
+tap-time-default	src/common/winusbnt/ptp.c	#define TAP_MS          250	#define TAP_MS          251
+tap-time-clamp	src/common/winusbnt/ptp.c	if (S->TapMs < 80) S->TapMs = 80;	if (S->TapMs < 81) S->TapMs = 81;
+registry-name	src/host/nt/ntos.c	L"MouseSpeed",         0, FALSE	L"MouseSpeedChanged",  0, FALSE
+service-start-boundary	src/host/nt/ntservice.c	&& start < 4	&& start < 3
