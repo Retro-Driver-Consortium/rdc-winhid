@@ -5,3 +5,6 @@ external/
 __pycache__/
 *.pyc
 /build/host-*/
+
+# Published files keep every folder of their download.
+!releases/**

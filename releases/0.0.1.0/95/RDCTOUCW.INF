@@ -1,0 +1,81 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+
+[Version]
+Signature   = "$CHICAGO$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+DriverVer   = 12/28/2026,1.0.0.0
+
+[ClassInstall]
+AddReg = RDC_95Class
+
+[RDC_95Class]
+HKR,,,,%ClassName%
+
+[Manufacturer]
+%Provider% = RDC
+
+[RDC]
+; Record 0002, C4 and C5: use the exact ID so the generic HID match loses.
+%DeviceName% = RDC_Install, USB\VID_0430&PID_056A
+%ScreenName% = RDC_Install, USB\RDCTOUCH_PICK
+
+[RDC_Install]
+; WinHID Setup has already placed RDCTOUCH.SYS in SYSTEM32\DRIVERS.
+AddReg    = RDC_95Loader, RDC_95Params, RDC_95TranslateDefault
+
+[RDC_95Loader]
+HKR,,DevLoader,,*WDMKIT
+HKR,,NTMPDriver,,RDCTOUCH.SYS
+
+; Record 0002, section 21.3: SETUPX uses four little-endian binary bytes.
+[RDC_95Params]
+HKR, Parameters, TouchNative, 3, 00, 00, 00, 00
+HKR, Parameters, TouchHoldTime, 3, 84, 03, 00, 00
+HKR, Parameters, TouchTwoFingerTapTime, 3, 5e, 01, 00, 00
+HKR, Parameters, TouchDoubleTapTime, 3, f4, 01, 00, 00
+HKR, Parameters, TouchTapSlop, 3, e8, 03, 00, 00
+HKR, Parameters, TouchDoubleTapSlop, 3, c4, 09, 00, 00
+HKR, Parameters, TouchScrollStep, 3, 28, 0a, 00, 00
+HKR, Parameters, TouchZoomStep, 3, 0f, 00, 00, 00
+HKR, Parameters, TouchRotation, 3, 00, 00, 00, 00
+HKR, Parameters, TouchSwapXY, 3, 00, 00, 00, 00
+HKR, Parameters, TouchInvertX, 3, 00, 00, 00, 00
+HKR, Parameters, TouchInvertY, 3, 00, 00, 00, 00
+HKR, Parameters, TouchXMin, 3, 00, 00, 00, 00
+HKR, Parameters, TouchXMax, 3, ff, ff, 00, 00
+HKR, Parameters, TouchYMin, 3, 00, 00, 00, 00
+HKR, Parameters, TouchYMax, 3, ff, ff, 00, 00
+HKR, Parameters, TouchHold, 3, 01, 00, 00, 00
+HKR, Parameters, TouchTwoFingerTap, 3, 01, 00, 00, 00
+HKR, Parameters, TouchTwoFingerScroll, 3, 01, 00, 00, 00
+HKR, Parameters, TouchPinchZoom, 3, 01, 00, 00, 00
+HKR, Parameters, TouchNaturalScroll, 3, 01, 00, 00, 00
+HKR, Parameters, TouchHorizontalScroll, 3, 01, 00, 00, 00
+HKR, Parameters, TouchDoubleTapSnap, 3, 01, 00, 00, 00
+HKR, Parameters, TouchPenHold, 3, 00, 00, 00, 00
+HKR, Parameters, TouchMultiFinger, 3, 01, 00, 00, 00
+HKR, Parameters, TouchThreeFingerTap, 3, 01, 00, 00, 00
+HKR, Parameters, TouchThreeFingerLeft, 3, 03, 00, 00, 00
+HKR, Parameters, TouchThreeFingerRight, 3, 02, 00, 00, 00
+HKR, Parameters, TouchThreeFingerUp, 3, 04, 00, 00, 00
+HKR, Parameters, TouchThreeFingerDown, 3, 05, 00, 00, 00
+HKR, Parameters, TouchFourFingerTap, 3, 00, 00, 00, 00
+HKR, Parameters, TouchFourFingerLeft, 3, 06, 00, 00, 00
+HKR, Parameters, TouchFourFingerRight, 3, 07, 00, 00, 00
+HKR, Parameters, TouchFourFingerUp, 3, 00, 00, 00, 00
+HKR, Parameters, TouchFourFingerDown, 3, 00, 00, 00, 00
+HKR, Parameters, TouchFeedback, 3, 01, 00, 00, 00
+HKR, Parameters, TouchZoomCtrlHold, 3, 00, 00, 00, 00
+HKR, Parameters, TouchEnable, 3, 01, 00, 00, 00
+HKR, Parameters, DebugLevel, 3, 01, 00, 00, 00
+
+[RDC_95TranslateDefault]
+HKR, Parameters, TouchNativeAuto, 1, 00, 00, 00, 00
+
+[Strings]
+Provider   = "Retro Driver Consortium"
+DeviceName = "USB Touch Device (RDC)"
+ScreenName = "USB Touch Screen (RDC)"
+ClassName  = "Human Interface Devices"

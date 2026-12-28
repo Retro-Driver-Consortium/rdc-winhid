@@ -1,0 +1,155 @@
+; Arrived as TOUCHWIN.INF.
+; Copyright (C) 2026 ages2001. GPL-2.0-only.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+DriverVer   = 12/28/2026,1.0.0.0
+CatalogFile = rdctouch.cat
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Provider%,,,
+2 = %Provider%,,,\AMD64
+
+[SourceDisksFiles]
+rdctouch.sys = 1
+
+[SourceDisksFiles.amd64]
+rdctouch.sys = 2
+
+[Manufacturer]
+%Provider% = RDC, NTx86, NTamd64, NTx86.6.1.1, NTamd64.6.1.1, NTx86.6.2, NTamd64.6.2
+
+; The undecorated models section serves Windows 2000. ProductType 1
+; selects workstation editions, excluding Server 2008 R2.
+[RDC]
+; Hardware IDs come from src/include/touch-ids.txt.
+; No device has the last one: Setup binds that line to a screen it knows by its HID collection.
+%DeviceName% = RDC_Install, USB\VID_04F3&PID_2D4A
+%DeviceName% = RDC_Install, USB\VID_0430&PID_056A
+%DeviceName% = RDC_Install, USB\RDCTOUCH_PICK
+
+[RDC.NTx86]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC_Install, USB\VID_04F3&PID_2D4A
+%DeviceName% = RDC_Install, USB\VID_0430&PID_056A
+%DeviceName% = RDC_Install, USB\RDCTOUCH_PICK
+
+[RDC.NTamd64]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC_Install, USB\VID_04F3&PID_2D4A
+%DeviceName% = RDC_Install, USB\VID_0430&PID_056A
+%DeviceName% = RDC_Install, USB\RDCTOUCH_PICK
+
+[RDC.NTx86.6.1.1]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC7_Install, USB\VID_04F3&PID_2D4A
+%DeviceName% = RDC7_Install, USB\VID_0430&PID_056A
+%DeviceName% = RDC7_Install, USB\RDCTOUCH_PICK
+
+[RDC.NTamd64.6.1.1]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC7_Install, USB\VID_04F3&PID_2D4A
+%DeviceName% = RDC7_Install, USB\VID_0430&PID_056A
+%DeviceName% = RDC7_Install, USB\RDCTOUCH_PICK
+
+; Windows 8 and later select empty Models sections.
+[RDC.NTx86.6.2]
+
+[RDC.NTamd64.6.2]
+
+[RDC_Install.NT]
+Include   = input.inf
+Needs     = HID_Inst.NT
+CopyFiles = RDC_Copy
+
+[RDC7_Install.NT]
+Include   = input.inf
+Needs     = HID_Inst.NT
+CopyFiles = RDC_Copy
+
+[RDC_Copy]
+rdctouch.sys
+
+[RDC_Install.NT.Services]
+AddService = RDCTOUCH, 0x00000002, RDC_Service
+
+[RDC7_Install.NT.Services]
+AddService = RDCTOUCH, 0x00000002, RDC7_Service
+
+[RDC_Service]
+DisplayName    = %DeviceName%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %12%\rdctouch.sys
+LoadOrderGroup = Extended Base
+AddReg         = RDC_Params, RDC_TranslateDefault
+
+[RDC7_Service]
+DisplayName    = %DeviceName%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %12%\rdctouch.sys
+LoadOrderGroup = Extended Base
+AddReg         = RDC_Params, RDC_NativeDefault
+
+; TouchNative 0 is automatic. The Models decoration supplies the policy
+; through TouchNativeAuto: 1 on Windows 7 client, 0 on the fallback models.
+; Preserve the user's TouchNative choice but always refresh the policy.
+[RDC_TranslateDefault]
+HKR, Parameters, TouchNativeAuto, 0x00010001, 0
+
+[RDC_NativeDefault]
+HKR, Parameters, TouchNativeAuto, 0x00010001, 1
+
+[RDC_Params]
+HKR, Parameters, DebugLevel, 0x00010003, 1
+HKR, Parameters, TouchNative, 0x00010003, 0
+HKR, Parameters, TouchHoldTime, 0x00010003, 900
+HKR, Parameters, TouchTwoFingerTapTime, 0x00010003, 350
+HKR, Parameters, TouchDoubleTapTime, 0x00010003, 500
+HKR, Parameters, TouchTapSlop, 0x00010003, 1000
+HKR, Parameters, TouchDoubleTapSlop, 0x00010003, 2500
+HKR, Parameters, TouchScrollStep, 0x00010003, 2600
+HKR, Parameters, TouchZoomStep, 0x00010003, 15
+HKR, Parameters, TouchRotation, 0x00010003, 0
+HKR, Parameters, TouchSwapXY, 0x00010003, 0
+HKR, Parameters, TouchInvertX, 0x00010003, 0
+HKR, Parameters, TouchInvertY, 0x00010003, 0
+HKR, Parameters, TouchXMin, 0x00010003, 0
+HKR, Parameters, TouchXMax, 0x00010003, 65535
+HKR, Parameters, TouchYMin, 0x00010003, 0
+HKR, Parameters, TouchYMax, 0x00010003, 65535
+HKR, Parameters, TouchHold, 0x00010003, 1
+HKR, Parameters, TouchTwoFingerTap, 0x00010003, 1
+HKR, Parameters, TouchTwoFingerScroll, 0x00010003, 1
+HKR, Parameters, TouchPinchZoom, 0x00010003, 1
+HKR, Parameters, TouchNaturalScroll, 0x00010003, 1
+HKR, Parameters, TouchHorizontalScroll, 0x00010003, 1
+HKR, Parameters, TouchDoubleTapSnap, 0x00010003, 1
+HKR, Parameters, TouchPenHold, 0x00010003, 0
+HKR, Parameters, TouchMultiFinger, 0x00010003, 1
+HKR, Parameters, TouchThreeFingerTap, 0x00010003, 1
+HKR, Parameters, TouchThreeFingerLeft, 0x00010003, 3
+HKR, Parameters, TouchThreeFingerRight, 0x00010003, 2
+HKR, Parameters, TouchThreeFingerUp, 0x00010003, 4
+HKR, Parameters, TouchThreeFingerDown, 0x00010003, 5
+HKR, Parameters, TouchFourFingerTap, 0x00010003, 0
+HKR, Parameters, TouchFourFingerLeft, 0x00010003, 6
+HKR, Parameters, TouchFourFingerRight, 0x00010003, 7
+HKR, Parameters, TouchFourFingerUp, 0x00010003, 0
+HKR, Parameters, TouchFourFingerDown, 0x00010003, 0
+HKR, Parameters, TouchFeedback, 0x00010003, 1
+HKR, Parameters, TouchZoomCtrlHold, 0x00010003, 0
+HKR, Parameters, TouchEnable, 0x00010003, 1
+
+[Strings]
+Provider   = "Retro Driver Consortium"
+DeviceName = "USB Touch Device (RDC)"

@@ -1,0 +1,153 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+
+[Version]
+Signature   = "$CHICAGO$"
+Class       = HID
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+DriverVer   = 12/28/2026,1.0.0.0
+LayoutFile  = layout.inf, layout1.inf, layout2.inf
+
+[DestinationDirs]
+RDC_98Copy = 10,System32\Drivers
+RDC_98HidCopy = 10,System32\Drivers
+
+[SourceDisksNames]
+1 = %Provider%,,,
+
+[SourceDisksFiles]
+rdctouch.sys = 1
+
+[Manufacturer]
+%Provider% = RDC
+
+[RDC]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC_Install, USB\VID_0403&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_04E7&PID_0020
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0010
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0011
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0012
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0013
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0014
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0015
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0016
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0017
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0018
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0019
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0060
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0061
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0062
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0063
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0064
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0065
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0069
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0090
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0097
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D4
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D5
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EC
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EF
+%DeviceName% = RDC_Install, USB\VID_056A&PID_012C
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0300
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0301
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_6004
+%DeviceName% = RDC_Install, USB\VID_0596&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0637&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0306
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0309
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_007F
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00CE
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00F4
+%DeviceName% = RDC_Install, USB\VID_0AFA&PID_03E8
+%DeviceName% = RDC_Install, USB\VID_0DFC&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0002
+%DeviceName% = RDC_Install, USB\VID_0F92&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0002
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0003
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0004
+%DeviceName% = RDC_Install, USB\VID_1391&PID_1000
+%DeviceName% = RDC_Install, USB\VID_14C8&PID_0003
+%DeviceName% = RDC_Install, USB\VID_16E3&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_1AC7&PID_0001
+%DeviceName% = RDC_Install, USB\VID_255E&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0002
+%DeviceName% = RDC_Install, USB\VID_595A&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0012
+%DeviceName% = RDC_Install, USB\VID_7374&PID_0001
+; No device has the last one: Setup binds that line to a screen it knows by its HID collection.
+; Its own name keeps it in the list of all models, which has each name once.
+
+[RDC_Install]
+CopyFiles = RDC_98Copy, RDC_98HidCopy
+AddReg    = RDC_98Loader, RDC_98Params, RDC_98TranslateDefault
+
+[RDC_98Copy]
+rdctouch.sys
+
+; Windows 98 DDK CopyFiles Sections and SETUPAPI.H: NOSKIP | NO_VERSION_DIALOG.
+[RDC_98HidCopy]
+hidclass.sys,,,0x22
+hidparse.sys,,,0x22
+
+[RDC_98Loader]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,RDCTOUCH.SYS
+
+; Record 0002, section 21.3: SETUPX uses four little-endian binary bytes.
+[RDC_98Params]
+HKR, Parameters, TouchNative, 3, 00, 00, 00, 00
+HKR, Parameters, TouchHoldTime, 3, 84, 03, 00, 00
+HKR, Parameters, TouchTwoFingerTapTime, 3, 5e, 01, 00, 00
+HKR, Parameters, TouchDoubleTapTime, 3, f4, 01, 00, 00
+HKR, Parameters, TouchTapSlop, 3, e8, 03, 00, 00
+HKR, Parameters, TouchDoubleTapSlop, 3, c4, 09, 00, 00
+HKR, Parameters, TouchScrollStep, 3, 28, 0a, 00, 00
+HKR, Parameters, TouchZoomStep, 3, 0f, 00, 00, 00
+HKR, Parameters, TouchRotation, 3, 00, 00, 00, 00
+HKR, Parameters, TouchSwapXY, 3, 00, 00, 00, 00
+HKR, Parameters, TouchInvertX, 3, 00, 00, 00, 00
+HKR, Parameters, TouchInvertY, 3, 00, 00, 00, 00
+HKR, Parameters, TouchXMin, 3, 00, 00, 00, 00
+HKR, Parameters, TouchXMax, 3, ff, ff, 00, 00
+HKR, Parameters, TouchYMin, 3, 00, 00, 00, 00
+HKR, Parameters, TouchYMax, 3, ff, ff, 00, 00
+HKR, Parameters, TouchHold, 3, 01, 00, 00, 00
+HKR, Parameters, TouchTwoFingerTap, 3, 01, 00, 00, 00
+HKR, Parameters, TouchTwoFingerScroll, 3, 01, 00, 00, 00
+HKR, Parameters, TouchPinchZoom, 3, 01, 00, 00, 00
+HKR, Parameters, TouchNaturalScroll, 3, 01, 00, 00, 00
+HKR, Parameters, TouchHorizontalScroll, 3, 01, 00, 00, 00
+HKR, Parameters, TouchDoubleTapSnap, 3, 01, 00, 00, 00
+HKR, Parameters, TouchPenHold, 3, 00, 00, 00, 00
+HKR, Parameters, TouchMultiFinger, 3, 01, 00, 00, 00
+HKR, Parameters, TouchThreeFingerTap, 3, 01, 00, 00, 00
+HKR, Parameters, TouchThreeFingerLeft, 3, 03, 00, 00, 00
+HKR, Parameters, TouchThreeFingerRight, 3, 02, 00, 00, 00
+HKR, Parameters, TouchThreeFingerUp, 3, 04, 00, 00, 00
+HKR, Parameters, TouchThreeFingerDown, 3, 05, 00, 00, 00
+HKR, Parameters, TouchFourFingerTap, 3, 00, 00, 00, 00
+HKR, Parameters, TouchFourFingerLeft, 3, 06, 00, 00, 00
+HKR, Parameters, TouchFourFingerRight, 3, 07, 00, 00, 00
+HKR, Parameters, TouchFourFingerUp, 3, 00, 00, 00, 00
+HKR, Parameters, TouchFourFingerDown, 3, 00, 00, 00, 00
+HKR, Parameters, TouchFeedback, 3, 01, 00, 00, 00
+HKR, Parameters, TouchZoomCtrlHold, 3, 00, 00, 00, 00
+HKR, Parameters, TouchEnable, 3, 01, 00, 00, 00
+HKR, Parameters, DebugLevel, 3, 01, 00, 00, 00
+
+[RDC_98TranslateDefault]
+HKR, Parameters, TouchNativeAuto, 1, 00, 00, 00, 00
+
+[Strings]
+Provider   = "Retro Driver Consortium"
+DeviceName = "USB Touch Device (RDC)"
+ScreenName = "USB Touch Screen (RDC)"
