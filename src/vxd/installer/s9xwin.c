@@ -7,9 +7,11 @@
 #include <shlobj.h>
 #include "s9xdlg.h"
 #include "s9xwin.h"
+#include "../../wdm/pad/rdcupmrg.c"   /* XpHidRead */
 #include "s9xeng.h"
 #include "s9xbuild.h"
 #include "rdchctl.h"
+#include "rdchmonstop.h"
 
 #define W_HELPER_NAME "RDCHDI.EXE"
 /* Draft names (record 0033 section 2 keeps the job and result contract;
@@ -184,6 +186,26 @@ static unsigned long w_ticks(void *ctx)
 {
     (void)ctx;
     return GetTickCount();
+}
+
+/* A global atom: Windows 95 to Me keep it when the program that made it has
+   ended and when the user logs off, and lose it when they start (read on 95,
+   95 OSR2, 98, 98 SE and Me). */
+static int w_start_mark(void *ctx, int set)
+{
+    static const char mark[] = "RDCWinHidStart";
+
+    (void)ctx;
+    if (GlobalFindAtomA(mark) != 0) {
+        return 1;
+    }
+    return set && GlobalAddAtomA(mark) != 0;
+}
+
+static int w_lead_byte(void *ctx, unsigned char c)
+{
+    (void)ctx;
+    return IsDBCSLeadByte(c) != 0;
 }
 
 static void w_host_info(void *ctx, char *when, unsigned when_size, char *machine, unsigned machine_size)
@@ -2170,6 +2192,69 @@ static void w_wait_ms(void *ctx, unsigned long ms)
     Sleep(ms);
 }
 
+/* The HID class stand-in's table of HID game pads (record 0037, section 8).
+   Windows 95 routes no program to a driver WINWDM.386 hosts but through its
+   gateway on \\.\WDMKIT (rdc-winwdm record 0029): WK_GATE_OPEN with the
+   driver's link name, the driver's own control, WK_GATE_CLOSE. */
+#define W_GATE_OPEN  0x83372804UL
+#define W_GATE_CLOSE 0x83372808UL
+
+static int w_hid_pads(void *ctx)
+{
+    static const struct { DWORD access; char name[13]; } open = { 0, "RdcuHidClass" };
+    static XU8 bytes[XP_HID_TABLE_MAX];
+    XP_HID_PAD pads[XP_HID_PADS];
+    HANDLE h;
+    DWORD got = 0, none = 0;
+    unsigned i;
+    int rc = -1;
+
+    (void)ctx;
+    h = CreateFileA("\\\\.\\WDMKIT", 0, 0, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        return -1;
+    }
+    if (DeviceIoControl(h, W_GATE_OPEN, (void *)&open, sizeof open, NULL, 0, &none, NULL)) {
+        /* The gateway takes an output buffer only the program has written. */
+        for (i = 0; i < sizeof bytes; i++) {
+            bytes[i] = 0;
+        }
+        if (DeviceIoControl(h, IOCTL_RDCUHC_PADS, NULL, 0, bytes, sizeof bytes, &got, NULL) &&
+            got <= sizeof bytes && XpHidRead(bytes, got, pads)) {
+            rc = 0;
+            for (i = 0; i < XP_HID_PADS; i++) {
+                if (pads[i].Present) {
+                    rc = 1;
+                }
+            }
+        }
+        DeviceIoControl(h, W_GATE_CLOSE, NULL, 0, NULL, 0, &none, NULL);
+    }
+    CloseHandle(h);
+    return rc;
+}
+
+/* The status program's window class and title (rdchmon.c). WM_CLOSE is the
+   stop it honours (rdchmonstop.h). */
+#define W_MON_WINDOW "RdcHidMon"
+
+static int w_stop_status(void *ctx)
+{
+    HWND window = FindWindowA(W_MON_WINDOW, W_MON_WINDOW);
+    DWORD pid = 0, state = WAIT_TIMEOUT;
+    HANDLE process;
+
+    (void)ctx;
+    if (!window) return 0;
+    GetWindowThreadProcessId(window, &pid);
+    process = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (!process) return 0;
+    if (PostMessageA(window, WM_CLOSE, 0, 0))
+        state = WaitForSingleObject(process, RDCHMON_CLOSE_MS + RDCHMON_RELEASE_MS);
+    CloseHandle(process);
+    return state == WAIT_OBJECT_0;
+}
+
 /* ---- the table ---- */
 
 void s9x_win_table(struct s9x_sys *sys, const char *sysdrive,
@@ -2214,6 +2299,8 @@ void s9x_win_table(struct s9x_sys *sys, const char *sysdrive,
     sys->log = w_log;
     sys->host_info = w_host_info;
     sys->ticks = w_ticks;
+    sys->start_mark = w_start_mark;
+    sys->lead_byte = w_lead_byte;
     sys->reg_create_key = w_reg_create_key;
     sys->dir_entry = w_dir_entry;
     sys->remove_dir = w_remove_dir;
@@ -2222,11 +2309,13 @@ void s9x_win_table(struct s9x_sys *sys, const char *sysdrive,
     sys->shortcut_create = w_shortcut_create;
     sys->driver_devices = w_driver_devices;
     sys->wait_ms = w_wait_ms;
+    sys->stop_status = w_stop_status;
     sys->short_path = w_short_path;
     sys->lock = w_lock;
     sys->file_patch = w_file_patch;
     sys->reg_flush = w_reg_flush;
     sys->disk_flush = w_disk_flush;
+    sys->hid_pads = w_hid_pads;
 }
 
 int s9x_win_log_state(char *path, unsigned size)

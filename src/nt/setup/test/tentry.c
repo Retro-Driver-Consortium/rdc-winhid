@@ -53,6 +53,8 @@ static int bad_view, allow_child, bad_worker, peer_pending, accepted, bad_guidan
 static int shell_summary, shell_restart, nothing_recorded, retained_launch, launched_installed;
 /* A change over an installed record, and how often it was applied. */
 static int upgrade_plan, upgrades;
+static int removal_clears;             /* finishing it leaves nothing installed */
+static int items_left;                 /* the removal left items to clear away */
 /* The record between two runs, as setupapply.c keeps it on NT 3.x: the first
  * run leaves it open until the restart, with the observation that the shell
  * items waited. Whoever goes on with it closes it and gets that observation
@@ -63,6 +65,7 @@ static enum setup_operation launched_operation;
 /* The gathering that reads another recorded choice, as a second Setup. */
 static unsigned changed_record;
 static unsigned alone_until;            /* only CMP_PS2 is recorded so far */
+static unsigned alone_from;             /* and from this look on, not 0 */
 static const struct setup_object summary_item = {
     OBJ_SHELL, "Program Manager\\RDC WinHID", "Read Me"
 };
@@ -484,6 +487,8 @@ FILL_STUB(real_registry_backups, const struct real_registry_backups)
 /* A restart port only for the cases that ask for one. It refuses as
  * portrestart.c's does, when the adapter does not say what was requested. */
 static int restart_wanted, restarts, restarts_refused;
+static int keep_wanted;                 /* the engine's plan needs Test Mode kept on */
+static char finished_page[4096];
 static enum setup_status fixture_restart(void *context)
 {
     const struct real_system *s = context;
@@ -532,6 +537,7 @@ void inf_setup_run(struct real_system *s, const struct setup_args *a,
     }
     r->code = restart_wanted ? EXIT_RESTART : EXIT_DONE;
     r->restart = restart_wanted;
+    r->keep_test_mode = keep_wanted;
     strcpy(r->report, "Modern report\r\n");
 }
 
@@ -608,9 +614,14 @@ enum setup_status real_gather_facts(struct real_system *s, const struct setup_po
     }
     if (next_previous) {
         f->record_present = f->record_valid = 1;
-        f->recorded_components = seen == (int)changed_record || seen <= (int)alone_until ? CMP_PS2 : next_previous;
+        f->recorded_components = seen == (int)changed_record || seen <= (int)alone_until ||
+                                 (alone_from && seen >= (int)alone_from) ? CMP_PS2 : next_previous;
         f->exact_routes = s->request->previous == next_previous ? 0 : 1;
         f->kept_components = kept_fake;
+    }
+    if (removal_clears && !next_previous) {
+        f->record_present = f->record_valid = 0;
+        f->recorded_components = f->kept_components = 0;
     }
     return preview_plan ? PORT_OK : PORT_FAILURE;
 }
@@ -629,6 +640,7 @@ static struct setup_result fake_apply(const struct setup_apply_port *p,
     if (upgrade_plan) {
         ++upgrades;
         r.code = EXIT_DONE;
+        r.unresolved = items_left ? CMP_COMMON : 0;
         return r;
     }
     if (!plan->provider.owner[0])
@@ -753,6 +765,8 @@ static struct setup_result fake_continue(const struct setup_apply_port *p,
         while (!setup_closed(w))
             ++w->progress[0].phase;
         between.open = 0;
+        if (removal_clears)
+            next_previous = 0;
         if (between.blocked) {
             r.code = EXIT_PENDING;
             r.reason = REASON_CLASS;
@@ -767,6 +781,9 @@ static unsigned serial_clicks, port_picks, box_last;
 static int swap_blocked;
 static unsigned box_purges, box_offers, box_clicks, box_ticks, box_plans[4], box_plan_count, box_bad;
 #define CHECK_BOX(x) (box_bad |= !(x))
+/* A click on the PS/2 row, during which another Setup writes a removal. */
+#define FIXTURE_PS2 902
+static int removal_click;
 
 static char host_commands_run[80];
 static unsigned host_mode, host_runs, host_fails, host_given_back, host_applied, host_note, host_busy;
@@ -981,6 +998,36 @@ void setup_device_rows(const struct setup_system *system, unsigned selected, str
     out->count = 0;
 }
 
+/* Two devices of one model read apart by their instances; a device alone,
+ * and one of another model, show none. */
+static int devices_twins(void)
+{
+    struct setup_choice choice;
+    struct dialog view;
+    static struct setupwiz_row rows[SETUPWIZ_ROWS];
+    static struct setup_devices devs;
+    unsigned i;
+
+    memset(&choice, 0, sizeof(choice));
+    memset(&view, 0, sizeof(view));
+    memset(&devs, 0, sizeof(devs));
+    view.choice = &choice;
+    choice.devices = &devs;
+    choice.screens = 1;
+    devs.count = 3;
+    for (i = 0; i < devs.count; ++i) {
+        devs.row[i].kind = DEVICE_USB_SCREEN;
+        devs.row[i].found = 1;
+        strcpy(devs.row[i].name, "panel");
+        /* The page leaves the revision out. */
+        strcpy(devs.row[i].hardware_id, i == 2 ? "USB\\B" : i ? "USB\\A&REV_0200" : "USB\\A&REV_0100");
+        sprintf(devs.row[i].instance, "USB\\X\\PORT%u", i);
+    }
+    return devices_rows(&view, rows, SETUPWIZ_ROWS) == 3 && strstr(rows[0].detail, "USB\\X\\PORT0") &&
+           strstr(rows[1].detail, "USB\\X\\PORT1") && !strstr(rows[2].detail, "PORT2") &&
+           strcmp(rows[0].detail, rows[1].detail);
+}
+
 /* The lists show a port given on the command line beside COM1 to COM4, start
  * at the choice, and write it back with its baud rate kept. */
 static int serial_lists(void)
@@ -1117,6 +1164,13 @@ static int WINAPI fake_dialog(HINSTANCE module, LPCSTR resource, HWND owner,
             box_last = CMP_SERIAL;
             return IDC_SETUP_SERIAL;
         }
+        if (removal_click) {
+            removal_click = 0;
+            between.on = between.open = between.removal = 1;
+            between.selected = CMP_HIDI;
+            box_last = CMP_PS2;
+            return FIXTURE_PS2;
+        }
         box_last = CMP_HIDI;
         if (box_clicks) {
             --box_clicks;
@@ -1125,6 +1179,8 @@ static int WINAPI fake_dialog(HINSTANCE module, LPCSTR resource, HWND owner,
     }
     if (takeover_prompt && view->question && !strstr(view->text, "Continue?"))
         lstrcpynA(ownership_prompt, view->text, sizeof(ownership_prompt));
+    if (strstr(view->text, "finished."))
+        lstrcpynA(finished_page, view->text, sizeof(finished_page));
     if (strstr(view->text, "Plan: result ") || strstr(view->text, "Modern plan"))
         lstrcpynA(preview_output, view->text, sizeof(preview_output));
     if (strstr(view->text, "Continue?")) {
@@ -1148,7 +1204,8 @@ static int cancel_page;
 static int fake_wizard(const struct setupwiz_request *r)
 {
     static const struct { int control; unsigned component; } parts[] = {
-        { FIXTURE_I2C, CMP_HIDI }, { IDC_SETUP_SERIAL, CMP_SERIAL }
+        { FIXTURE_I2C, CMP_HIDI }, { IDC_SETUP_SERIAL, CMP_SERIAL },
+        { FIXTURE_PS2, CMP_PS2 }
     };
     struct dialog view;
     struct setup_choice *choice = NULL;
@@ -2204,6 +2261,9 @@ static unsigned plain_texts(void)
     return failures;
 }
 
+#define NEWER_TEXT "RDC WinHID is not tested much on this version of Windows. " \
+    "If a device stops working, remove RDC WinHID."
+
 int main(void)
 {
     unsigned failures = provider_native_handoff() + provider_entry_switches() + agent_guidance() + plain_texts();
@@ -2300,12 +2360,16 @@ int main(void)
     box_clicks = 2;
     run("setup");
     CHECK(box_offers == 3 && box_ticks == 2 && !box_bad);
-    CHECK(serial_lists() && devices_changes());
+    CHECK(serial_lists() && devices_changes() && devices_twins());
     /* The window names the switch only RDCHCMD.EXE takes. */
     clear_fixture();
     run("setup /unattended");
     CHECK(code == 1 && strstr(output, "SETUP.EXE does not take /unattended.") &&
           strstr(output, "run RDCHCMD.EXE."));
+    /* A line the console program refuses too is not sent there. */
+    clear_fixture();
+    run("setup /unattended /bogus");
+    CHECK(code == 1 && strstr(output, "These options do not fit") && !strstr(output, "RDCHCMD"));
     CHECK(box_plan_count == 3 && !(box_plans[0] & CMP_HIDI) && (box_plans[1] & CMP_HIDI) &&
           box_plans[2] == box_plans[0]);
     /* A first install starts with nothing ticked. */
@@ -2428,6 +2492,53 @@ int main(void)
     box_clicks = 2;
     run("setup /purge /noi2c");
     CHECK(box_plan_count == 3 && box_purges == 2);
+    /* A box clicked while another Setup writes a removal: that is finished,
+     * and Setup goes on with the click instead of ending as the removal. */
+    clear_fixture();
+    memset(&between, 0, sizeof(between));
+    preview_plan = 1;
+    next_previous = CMP_PS2 | CMP_HIDI;
+    box_offers = box_ticks = box_plan_count = 0;
+    removal_click = 1;
+    continued = 0;
+    run("setup");
+    CHECK(continued == 1 && box_offers == 2 && box_plan_count == 3 && box_plans[2] == CMP_HIDI);
+    memset(&between, 0, sizeof(between));
+    /* The same where the removal leaves nothing installed. */
+    clear_fixture();
+    preview_plan = 1;
+    next_previous = CMP_PS2 | CMP_HIDI;
+    box_offers = box_ticks = box_plan_count = 0;
+    removal_click = removal_clears = 1;
+    continued = 0;
+    run("setup");
+    CHECK(continued == 1 && box_offers == 2);
+    removal_clears = 0;
+    memset(&between, 0, sizeof(between));
+    /* /purge does not keep the page of that removal from opening. */
+    clear_fixture();
+    preview_plan = 1;
+    next_previous = CMP_PS2 | CMP_HIDI;
+    box_offers = box_ticks = box_plan_count = 0;
+    removal_click = removal_clears = 1;
+    continued = 0;
+    run("setup /purge /noi2c");
+    CHECK(continued == 1 && box_offers == 2);
+    removal_clears = 0;
+    memset(&between, 0, sizeof(between));
+    /* Only that page opens afresh: a later click met by another change ends
+     * the run as stale, it is not dropped. */
+    clear_fixture();
+    preview_plan = 1;
+    next_previous = CMP_PS2 | CMP_HIDI;
+    box_offers = box_ticks = box_plan_count = 0;
+    removal_click = box_clicks = 1;
+    alone_from = 5;
+    continued = 0;
+    run("setup");
+    CHECK(continued == 1 && box_offers == 2 && code == setup_exit_code(EXIT_REFUSED));
+    alone_from = box_clicks = 0;
+    memset(&between, 0, sizeof(between));
     /* The same with a plan that went stale between the two clicks: the
      * retry still knows that /purge was typed. */
     clear_fixture();
@@ -2988,14 +3099,19 @@ int main(void)
      * that is still there. */
     {
         int left;
-        for (left = 0; left < 4; ++left) {
+        enum setup_family family = entry_family;
+        for (left = 0; left < 5; ++left) {
             clear_fixture();
             preview_plan = accepted = upgrade_plan = 1;
             next_previous = CMP_PS2 | CMP_HIDI;
             /* none left; on NT 3.1 another's file and the package's own;
-             * the same bytes on NT 3.51, where no removal leaves one */
+             * the same bytes on NT 3.51, where no removal leaves one; the
+             * package's own on NT 3.1 with items still to clear away */
             setup_left = left != 0;
             left_is_ours = left >= 2;
+            items_left = left == 4;
+            /* NT 3.x goes through the plan itself. */
+            entry_family = left == 4 ? SETUP_NT34 : family;
             version_override = left == 3 ? (1057UL << 16) | (51UL << 8) | 3 :
                                            (528UL << 16) | (10UL << 8) | 3;
             run("setup /uninstall");
@@ -3003,6 +3119,8 @@ int main(void)
             CHECK(!strstr(output, "Retained object: RDCHID\\SETUP.EXE") == (left == 0 || left == 2));
             upgrade_plan = 0;
         }
+        items_left = 0;
+        entry_family = family;
     }
     /* An empty file in the root may be anyone's. */
     clear_fixture();
@@ -3293,22 +3411,35 @@ int main(void)
             native_version_mode = native_build ? 1 : -1;
             run(SETUP_CONSOLE ? "rdchcmd /nopause" : "setup");
             page = SETUP_CONSOLE ? output : preview_output;
-            notice = strstr(page, "This system is newer than the supported range");
+            notice = strstr(page, NEWER_TEXT);
             CHECK(code == EXIT_DONE && inf_opens == 1 && !seen && opens);
             CHECK(native_version_reads == 1 && strstr(logged, "Modern plan") &&
                   strstr(logged, cases[i].version) &&
-                  strstr(logged, "Newer system: This system is newer than the supported range"));
+                  strstr(logged, "Newer system: " NEWER_TEXT));
             CHECK(strstr(page, "Modern plan") && notice && strstr(notice, cases[i].version) &&
-                  !strstr(notice + 1, "This system is newer than the supported range"));
+                  !strstr(notice + 1, NEWER_TEXT));
         }
     }
+
+    for (keep_wanted = 1; keep_wanted >= 0; --keep_wanted) {
+        const char *last;
+        clear_fixture();
+        finished_page[0] = 0;
+        entry_family = SETUP_NT_X86;
+        is_modern = route_offered = preview_plan = 1;
+        run(SETUP_CONSOLE ? "rdchcmd /nopause" : "setup");
+        last = SETUP_CONSOLE ? output : finished_page;
+        CHECK(code == EXIT_DONE && strstr(last, "has finished."));
+        CHECK(!strstr(last, "Keep Test Mode on as long as RDC WinHID is installed.") == !keep_wanted);
+    }
+    keep_wanted = 0;
 
     run_provider_version(&launcher, "SETUP.EXE /LIST", 1);
     {
         const char *page = SETUP_CONSOLE ? output : preview_output;
-        const char *notice = strstr(page, "This system is newer than the supported range");
+        const char *notice = strstr(page, NEWER_TEXT);
         CHECK(code == 0 && launches == 1 && !opens && native_version_reads == 1);
-        CHECK(notice && !strstr(notice + 1, "This system is newer than the supported range") &&
+        CHECK(notice && !strstr(notice + 1, NEWER_TEXT) &&
               strstr(page, "Windows NT 10.0, build 26100"));
     }
 

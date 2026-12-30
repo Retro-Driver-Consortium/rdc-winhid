@@ -5,15 +5,19 @@ RDC WinHID Settings and the version. The window and the command line use the
 same report and snapshot writers.
 ## From the window
 
-1. Open RDCHCF32.EXE. The Devices page shows Windows' input devices and
-   the same detection evidence as the report when it can read it,
-   including model, PNP id, route and capabilities. A device served
-   with fewer features or declined can carry a Why line. Refusal records
-   that cannot be matched to the current driver evidence are marked as
-   from an earlier start. Scroll horizontally to read the rest of a
-   row when it is wider than the Devices list. On Windows NT 3.1 to 4.0 the
-   list does not show a USB touch pad. Its settings are in the same window,
-   under "Touch pad settings...".
+1. Open RDCHCF32.EXE. The Devices page shows each input device on two
+   lines: its name, as Windows has it, and whose driver it runs and how it
+   does, as in "RDC WinHID driver, working" or "Windows driver, not working
+   (problem 10)". A line says only what is known of that device: where the
+   driver cannot be told it is left out, and "No driver" is said only where
+   Windows says so. "Switched off" is our driver's input turned off by a
+   setting. On Windows NT 3.1 to 3.51 no state is shown. Two devices of one
+   name are numbered. A "Status" part appears only when there is something
+   to know or do: a touch screen to calibrate, or a fault our driver reports
+   that cannot be tied to one device of the list. The report has the
+   detail: the detection evidence, refusal records and status values. On
+   Windows NT 3.1 to 4.0 the list does not show a USB touch pad. Its
+   settings are in the same window, under "Touch pad settings...".
 2. To change DebugLevel, select the driver if there is a driver list,
    select 0 (off), 1 (normal) or 2 (diagnostic), then choose Set log level.
    RDCHID on Windows 95, 98 and Me applies the level immediately and saves
@@ -212,9 +216,11 @@ the values for PS/2, SMBus and I2C pads are under
 2. On Windows 2000 through 7 it reads the Windows devices through the
    device installation APIs. On NT 3.51 and 4.0 it uses the Pointer
    Port and Keyboard Port service groups and HARDWARE\DEVICEMAP.
-   On NT, logs, live evidence and snapshots say "Not read on this
-   version of the driver." Refusals and settings come from the
-   registry. NT 3.51 uses a plain list box without common controls.
+   On NT, what a driver does not offer of logs, live evidence and snapshots
+   says "Not read on this version of the driver." in the report and at
+   Save Snapshot. Refusals and
+   settings come from the registry. NT 3.51 uses a plain list box without
+   common controls.
 3. If RDCHCF32 cannot start on NT 3.1 or 3.5, open REGEDT32, select
    HKEY_LOCAL_MACHINE, then go to
    SYSTEM\CurrentControlSet\Services. Select the affected driver's
@@ -223,7 +229,11 @@ the values for PS/2, SMBus and I2C pads are under
    Parameters to save its settings.
 4. Firmware details depend on the SMBIOS API or Windows' BIOS inventory
    being present. The report names the missing section when neither
-   provides the required fields. Until Setup's messages are defined,
-   reports on every system omit its log. The Setup log section says "Setup log unavailable." and
-   is counted as complete. Files with missing data still get an end
+   provides the required fields. The Setup log section holds what the last Setup run that you started, and
+   Setup's own runs after it, wrote to each of its logs (`RDCHINST.LOG`, and on Windows NT `RDCH00nn.LOG`), with
+   the names masked as in the rest of the report, and says which file each
+   part is from. With no log it says
+   "No setup log.". On Windows NT only administrators may read the log;
+   for others the section says "Setup log unavailable.". Neither counts
+   as a missing part. Files with missing data still get an end
    marker and an Incomplete line when the writer can finish the report.

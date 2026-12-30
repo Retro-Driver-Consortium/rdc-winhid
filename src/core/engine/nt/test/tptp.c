@@ -383,6 +383,39 @@ static void Report(int N, LONG X0, LONG Y0, LONG X1, LONG Y1, LONG X2, LONG Y2, 
     PtpReport(&S, report, sizeof(report), NULL);
 }
 
+/* A pad without a Pad Type that reports a second button but no third has two switches of its
+   own: its first is the left one wherever a finger rests. Every other pad, and a press of three
+   fingers, is read as ever. "extra" holds the second button in bit 0 and the third in bit 1. */
+static void SeparateSwitches(void)
+{
+    static const struct { int extra, typed, n; LONG x0, y0, x1, y1, x2, y2; const char *seq, *what; } at[] = {
+        { 1, 0, 1, 2700, 1900, 0, 0, 0, 0, "10", "switches: a finger resting bottom right, the left one is left" },
+        { 1, 0, 2, 2700, 1900, 800, 600, 0, 0, "10", "switches: resting bottom right beside a pointing finger" },
+        { 1, 0, 2, 1000, 600, 1600, 600, 0, 0, "20", "switches: two fingers on the pad give the right button" },
+        { 1, 0, 1, 800, 600, 0, 0, 0, 0, "10", "switches: one finger high" },
+        { 1, 0, 3, 600, 600, 1200, 600, 1800, 600, "40", "switches: three fingers give the middle button" },
+        { 1, 0, 3, 600, 600, 1200, 600, 2700, 1900, "20", "switches: three fingers, one bottom right: as ever" },
+        { 1, 1, 1, 2700, 1900, 0, 0, 0, 0, "20", "switches: a pad that has a Pad Type keeps its corner" },
+        { 3, 0, 1, 2700, 1900, 0, 0, 0, 0, "20", "switches: a ClickPad with two buttons beside it keeps its corner" },
+        { 2, 0, 1, 2700, 1900, 0, 0, 0, 0, "20", "switches: a third button alone changes nothing" },
+        { 0, 0, 1, 2700, 1900, 0, 0, 0, 0, "20", "switches: a ClickPad without them keeps its corner" },
+    };
+    int i;
+
+    for (i = 0; i < (int)(sizeof(at) / sizeof(at[0])); i++) {
+        ReportInit(0, 3000, 0, 2000);
+        S.Flags |= PTP_PAD_CLICKPAD;
+        S.Typed = (UCHAR)at[i].typed;
+        S.ExtraButtons[0].Valid = (UCHAR)(at[i].extra & 1);
+        S.ExtraButtons[1].Valid = (UCHAR)(at[i].extra >> 1);
+        S.Out = Out;
+        Report(at[i].n, at[i].x0, at[i].y0, at[i].x1, at[i].y1, at[i].x2, at[i].y2, 0);
+        Report(at[i].n, at[i].x0, at[i].y0, at[i].x1, at[i].y1, at[i].x2, at[i].y2, 1);
+        Report(at[i].n, at[i].x0, at[i].y0, at[i].x1, at[i].y1, at[i].x2, at[i].y2, 0);
+        chk(SeqIs(at[i].seq), at[i].what);
+    }
+}
+
 static void ReportBounds(void)
 {
     ReportInit(-5, 8, 2, 11);
@@ -868,6 +901,7 @@ int main(int argc, char **argv)
 #ifndef RDC_WDM_PINCH
     Pinch();
 #endif
+    SeparateSwitches();
     ReportBounds();
     ReportPinch();
     ReportPointer();

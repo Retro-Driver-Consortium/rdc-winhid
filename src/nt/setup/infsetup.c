@@ -44,6 +44,10 @@
 #define WALK_LIMIT 65535U
 #define COPY_TRIES 3
 #define LEFT_ROWS 160                  /* left out, over all runs; one more is as new to an unattended run */
+#define ACPI_TABLE (4UL * 1024UL * 1024UL) /* larger than any DSDT */
+#define ELAN_VALUE "I2cProtocolNodes"
+#define ELAN_WAS "I2cProtocolNodesWas"   /* the value there was */
+#define ELAN_NONE "I2cProtocolNodesNone" /* there was none */
 #define ELAN_NODE "SYSTEM\\CurrentControlSet\\Enum\\ACPI\\ELAN0001"
 #define CHILD_TRIES 20                  /* half seconds until a started parent shows its children */
 #define PLACED ".rdcnew"                /* a driver image on its way */
@@ -67,6 +71,7 @@
 #define MOVE_THROUGH 8UL
 
 enum { STATE_NONE, STATE_INSTALLING, STATE_INSTALLED, STATE_REMOVING };
+enum { WITHHELD_OTHERS = 1, WITHHELD_OURS = 2 };
 #define ALL_ROLES ((1U << X86_ROLE_COUNT) - 1U)
 enum { FROM_OURS, FROM_RECORD, FROM_OTHERS };
 
@@ -109,7 +114,7 @@ const struct x86_package x86_packages[X86_ROLE_COUNT] = {
     { X86_UTOUCH, SETUP_CMP_UNTRIED, "RDCTCHU.INF", "rdctchu.cat", "rdctouch.sys", "RDC_Install",
       NULL, X86_ROLE_COUNT, 0x500, 0x600 },
     { X86_UTOUCH7, SETUP_CMP_UNTRIED, "RDCTCHU.INF", "rdctchu.cat", "rdctouch.sys", "RDC7_Install",
-      NULL, X86_ROLE_COUNT, 0x601, 0xffff },
+      NULL, X86_ROLE_COUNT, 0x601, 0x601 },
     { X86_UAPPLE, SETUP_CMP_UNTRIED, "RDCUTAPL.INF", "rdcutapl.cat", "rdcutpad.sys", "RDCUTPAD",
       NULL, X86_ROLE_COUNT, 0x500, 0xffff },
     /* The ELAN protocol node (record 0031): untried, and there only with the bus
@@ -139,7 +144,8 @@ static const char *const names[X86_ROLE_COUNT] = {
     "HID over I2C device", "HID over I2C keyboard", "HID over I2C pointer",
     "USB game pad", "USB game pad", "I2C controller",
     "USB touch screen", "USB touch screen", "USB touch pad",
-    "Untried USB touch device", "Untried USB touch device", "Untried Apple USB trackpad", "Untried ELAN touch screen"
+    "USB touch panel or Wacom tablet", "USB touch panel or Wacom tablet", "Apple USB trackpad",
+    "ELAN touch screen"
 };
 
 typedef LONG (WINAPI *P_CreateKey)(HKEY, LPCSTR, DWORD, LPSTR, DWORD, REGSAM, LPSECURITY_ATTRIBUTES,
@@ -231,7 +237,10 @@ struct target {
     int added;                          /* recorded in this run */
     int had_ours;                       /* our driver was on it in this run, or it cannot be told */
     int failed;                         /* and did not get the driver, with no restart owed for it */
+    int refused;                        /* because the user refused Windows' question */
     int changed;                        /* another maker's driver, installed since the record was written */
+    int maker;                          /* its maker's driver was on it when this run recorded it */
+    char entry[96];                     /* its key in the record, once written in this run */
 };
 
 struct pack {
@@ -246,7 +255,14 @@ struct owned {
     int current;                        /* the INF beside Setup, not an older one */
 };
 
+#define PAGE_NAME 256       /* a device's name as Windows has it */
+#define SHOWN_NAME 60       /* and at most on a page */
+
 struct work {
+    /* What the pages have called each device, so that a later message calls
+     * it the same, whatever Windows calls it by then. */
+    struct { char id[SETUP_ROOT]; char name[PAGE_NAME], label[PAGE_NAME + 16]; } paged[SETUP_DEVICE_ROWS];
+    unsigned paged_count;
     struct real_system *r;
     const struct setup_args *args;
     const struct inf_setup_ui *ui;
@@ -258,7 +274,8 @@ struct work {
     int settled;                        /* every device runs on ours already */
     int bus_tries;                      /* waits left for the devices of all I2C controllers */
     int others;                         /* the I2C bus driver is not ours to change */
-    int declined;                       /* the user refused Windows' question */
+    int unsure;                         /* a cut left the window's choice unknown */
+    int declined, declined_before;      /* refusals so far, and ahead of this device */
     int changed, bound;                 /* a file placed, a device given our driver */
     int unsettled;                      /* a device could not go back to its driver */
     int unwritten;                      /* a volume flush failed: nothing counts as done */
@@ -274,23 +291,30 @@ struct work {
     int serial_write;                   /* the store gets serial */
     int serial_ask;                     /* /serial= or the window: 1, /noserial: -1 */
     char asked[SERIAL_TEXT];            /* the text for serial_ask 1 */
+    int pad_service_taken;              /* another driver's pad runs our service */
     int serial_bad;                     /* the port the window names cannot be used */
     int serial_purge;                   /* the settings and calibration go too */
     int serial_replay;                  /* the write is one that was cut */
     int serial_waits;                   /* a recorded write whose port is away */
     int detect;                         /* a device was removed for Windows to find again */
     int again;                          /* an I2C controller waits for the next start */
+    int unknown;                        /* whether a driver started cannot be told */
+    int no_node;                        /* the earlier driver's INF offers none for the device */
+    int lost;                           /* a lookup failed: that it offers none is not known */
+    const char *intent;                 /* record key that names Windows' choice before its bind */
     struct target target[TARGETS];
     unsigned targets;
     int screens;                        /* also the touch screens Windows itself serves */
     unsigned windows;                   /* so many of the screens below are Windows' */
     int untried;                        /* take the untried USB touch devices */
+    int withheld;                       /* devices left as they are: WITHHELD_* */
+    int keep, acting;                   /* the plan installs a driver; the user took it */
     int untried_found, untried_recorded;
     int elan;                           /* take the ELAN protocol node */
     int elan_recorded;                  /* the record holds the tick or the setting's earlier value */
     int apple;                          /* take the untried Apple USB trackpads */
     int apple_found, apple_recorded;
-    struct { char id[SETUP_ROOT]; int maker; } left[X86_PAD_LIMIT]; /* screens that keep their driver */
+    struct { char id[SETUP_ROOT]; int maker, native; } left[X86_PAD_LIMIT]; /* screens that keep their driver */
     unsigned lefts;
     struct pack pack[X86_ROLE_COUNT];
     struct owned owned[OWNED];
@@ -494,21 +518,36 @@ static void trace_registry(const struct work *w, char *line, const char *verb, c
 }
 
 /* One line of the report: what and, when given, the object it is about. */
+/* Kept free of names, for the lines of the failures still to come. */
+#define REPORT_ROOM 2048
+
+int inf_report_line(char *report, const char *what, const char *object)
+{
+    unsigned used = (unsigned)lstrlenA(report), need = (unsigned)lstrlenA(what) + 3;
+    if (object && used + need + (unsigned)lstrlenA(object) + 2 + REPORT_ROOM > INF_SETUP_REPORT)
+        object = NULL;
+    if (used + need + (object ? (unsigned)lstrlenA(object) + 2 : 0) > INF_SETUP_REPORT)
+        return 0;
+    lstrcpyA(report + used, what);
+    if (object) {
+        lstrcatA(report, ": ");
+        lstrcatA(report, object);
+    }
+    lstrcatA(report, "\r\n");
+    return 1;
+}
+
 static void report(struct work *w, const char *what, const char *object)
 {
-    char *out = w->out->report;
-    unsigned used = (unsigned)lstrlenA(out);
-    unsigned need = (unsigned)lstrlenA(what) + (object ? (unsigned)lstrlenA(object) + 2 : 0) + 3;
-    if (used + need > INF_SETUP_REPORT)
-        return;
-    lstrcpyA(out + used, what);
-    if (object) {
-        lstrcpyA(out + lstrlenA(out), ": ");
-        lstrcpyA(out + lstrlenA(out), object);
-    }
-    lstrcpyA(out + lstrlenA(out), "\r\n");
+    inf_report_line(w->out->report, what, object);
+    /* The log has the whole line, whatever the report kept of it. */
     w->ui->clear();
-    put(w, out + used);
+    put(w, what);
+    if (object) {
+        put(w, ": ");
+        put(w, object);
+    }
+    put(w, "\r\n");
     (void)w->ui->log();
 }
 
@@ -523,6 +562,11 @@ static void note(struct work *w, const char *what, const char *object)
     put(w, "\r\n");
     (void)w->ui->log();
 }
+
+static const char *device_shown(struct work *w, const char *id, const char *what);
+static const char *target_shown(struct work *w, const struct target *t);
+static int window_there(const struct work *w);
+static const char *page_name(struct work *w, const char *id, const char *what);
 
 static void note_error(struct work *w, const char *what, DWORD error)
 {
@@ -832,6 +876,58 @@ static int record_state(struct work *w, const char *state)
            write_text(w, RECORD_KEY, "State", state) && flush_record(w);
 }
 
+#define LEFT_NAME "Left"
+#define LEFT_KEY RECORD_KEY "\\" LEFT_NAME
+/* There while the window's choice is being written: after a cut the list is
+ * then not the whole of it. A cut can also come between the making of the
+ * record's key and its first value, so an empty one says the same. */
+#define CHOOSING "Choosing"
+
+static int choice_lost(const struct work *w)
+{
+    char name[SETUP_ROOT];
+    DWORD value, type, length = sizeof(name);
+    HKEY key;
+    int empty;
+    if (read_value(w, RECORD_KEY, CHOOSING, REG_DWORD, &value, sizeof(value), NULL) == 1)
+        return 1;
+    if (w->a.open(HKEY_LOCAL_MACHINE, RECORD_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return 0;
+    empty = w->a.enum_value(key, 0, name, &length, NULL, &type, NULL, NULL) == ERROR_NO_MORE_ITEMS &&
+            w->a.enum_key(key, 0, name, sizeof(name)) == ERROR_NO_MORE_ITEMS;
+    w->a.close(key);
+    return empty;
+}
+
+/* A record that was never completed goes, all but what the user left out:
+ * that is written first, and no run may install it unasked. */
+static int drop_incomplete(const struct work *w)
+{
+    char name[SETUP_ROOT], child[SETUP_ROOT];
+    DWORD index = 0;
+    HKEY key;
+    LONG error;
+    if (!key_exists(w, LEFT_KEY) && !choice_lost(w))
+        return delete_tree(w, RECORD_KEY);
+    for (;;) {
+        if (w->a.open(HKEY_LOCAL_MACHINE, RECORD_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS)
+            return 0;
+        error = w->a.enum_key(key, index, name, sizeof(name));
+        w->a.close(key);
+        if (error == ERROR_NO_MORE_ITEMS)
+            break;
+        if (error != ERROR_SUCCESS || !join(child, sizeof(child), RECORD_KEY, name))
+            return 0;
+        if (same(name, LEFT_NAME))
+            ++index;
+        else if (!delete_tree(w, child))
+            return 0;
+    }
+    /* What record_state writes ahead of State. */
+    return delete_value(w, RECORD_KEY, "Format") && delete_value(w, RECORD_KEY, "Version") &&
+           delete_value(w, RECORD_KEY, ELAN_TICK);
+}
+
 /* 0 when a record is there that this Setup cannot read. */
 static int record_load(struct work *w)
 {
@@ -845,7 +941,7 @@ static int record_load(struct work *w)
     /* Cut before the record was complete: nothing had changed, and the
      * drivers it names may be other ones by now. */
     if (!found)
-        return w->args->request.mode == SETUP_PREVIEW || delete_tree(w, RECORD_KEY);
+        return w->args->request.mode == SETUP_PREVIEW || drop_incomplete(w);
     if (found < 0 ||
         read_value(w, RECORD_KEY, "Format", REG_DWORD, &format, sizeof(format), NULL) != 1 ||
         format != RECORD_FORMAT)
@@ -920,8 +1016,120 @@ static int device_key(const struct work *w, const char *id, int make, char out[S
     return 0;
 }
 
+static HDEVINFO open_device(const struct work *w, const char *id, PSP_DEVINFO_DATA d);
+
+/* A USB touch panel of the untried ids (record 0030). */
+static int untried_role(enum x86_role role)
+{
+    return role == X86_UTOUCH || role == X86_UTOUCH7;
+}
+
+/* What Windows writes into the two keys of a device with a driver, and what
+ * our touch driver writes there. Calibration is under a key, so it is not one. */
+static const char *const not_the_users[] = {
+    "DriverDesc", "DriverDate", "DriverDateData", "DriverVersion", "InfPath", "InfSection",
+    "InfSectionExt", "MatchingDeviceId", "ProviderName", "SymbolicName",
+    "RdcHidRefusal", "RdcHidRefusedStart"
+};
+
+#define PROFILES_KEY "SYSTEM\\CurrentControlSet\\Hardware Profiles"
+
+/* No hardware profile holds a key of the device, such as one that disables it
+ * there or a driver's setting of that profile. 0 also where that cannot be
+ * told. */
+static int no_profile_key(const struct work *w, const char *id, const char *driver)
+{
+    static char name[SETUP_ROOT], path[SETUP_ROOT * 2];
+    static const char *const below[2] = { "System\\CurrentControlSet\\Enum\\",
+                                          "System\\CurrentControlSet\\Control\\Class\\" };
+    HKEY key, there;
+    DWORD index;
+    LONG error;
+    unsigned i;
+    int none = 1;
+    error = w->a.open(HKEY_LOCAL_MACHINE, PROFILES_KEY, 0, KEY_READ, &key);
+    if (error != ERROR_SUCCESS)
+        return error == ERROR_FILE_NOT_FOUND;
+    for (index = 0; none; ++index) {
+        error = w->a.enum_key(key, index, name, sizeof(name));
+        if (error != ERROR_SUCCESS) {
+            none = error == ERROR_NO_MORE_ITEMS;
+            break;
+        }
+        for (i = 0; none && i < 2; ++i) {
+            const char *of = i ? driver : id;
+            if (!of[0])
+                continue;
+            if (sizeof(PROFILES_KEY) + (unsigned)lstrlenA(name) + (unsigned)lstrlenA(below[i]) +
+                    (unsigned)lstrlenA(of) + 2 > sizeof(path)) {
+                none = 0;
+                break;
+            }
+            lstrcpyA(path, PROFILES_KEY "\\");
+            lstrcatA(path, name);
+            lstrcatA(path, "\\");
+            lstrcatA(path, below[i]);
+            lstrcatA(path, of);
+            error = w->a.open(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &there);
+            if (error == ERROR_SUCCESS)
+                w->a.close(there);
+            none = error == ERROR_FILE_NOT_FOUND;
+        }
+    }
+    w->a.close(key);
+    return none;
+}
+
+/* Neither the hardware key nor the driver key of the device holds a key, or a
+ * value: removing its node loses nothing. With ours, the values named above do
+ * not count. 0 also where that cannot be told. */
+static int holds_nothing(const struct work *w, const char *id, int ours)
+{
+    static const DWORD kinds[2] = { DIREG_DEV, DIREG_DRV };
+    static char name[512], driver[SETUP_ROOT];
+    SP_DEVINFO_DATA d;
+    HDEVINFO h = open_device(w, id, &d);
+    HKEY key;
+    DWORD index, length, type;
+    LONG error;
+    unsigned i, k;
+    int none = 1;
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    for (i = 0; none && i < 2; ++i) {
+        key = w->a.driver_key(h, &d, DICS_FLAG_GLOBAL, 0, kinds[i], KEY_READ);
+        if (key == (HKEY)INVALID_HANDLE_VALUE || !key) {
+            none = GetLastError() == ERROR_KEY_DOES_NOT_EXIST;
+            continue;
+        }
+        for (index = 0; none; ++index) {
+            length = sizeof(name);
+            error = w->a.enum_value(key, index, name, &length, NULL, &type, NULL, NULL);
+            if (error == ERROR_NO_MORE_ITEMS)
+                break;
+            k = sizeof(not_the_users) / sizeof(not_the_users[0]);
+            if (ours && error == ERROR_SUCCESS)
+                for (k = 0; k < sizeof(not_the_users) / sizeof(not_the_users[0]) &&
+                            !same(name, not_the_users[k]); ++k)
+                    ;
+            none = k < sizeof(not_the_users) / sizeof(not_the_users[0]);
+        }
+        none = none && w->a.enum_key(key, 0, name, sizeof(name)) == ERROR_NO_MORE_ITEMS;
+        w->a.close(key);
+    }
+    if (none) {
+        /* The driver key's place under Class, where it has one. */
+        real_zero(driver, sizeof(driver));
+        if (!w->a.property(h, &d, SPDRP_DRIVER, &type, (PBYTE)driver, sizeof(driver) - 1, &length))
+            none = GetLastError() == ERROR_INVALID_DATA;
+        none = none && no_profile_key(w, id, driver);
+    }
+    w->a.inf.destroy(h);
+    return none;
+}
+
 /* Instance is written last: an entry with it is whole. */
-static int record_device(const struct work *w, const struct target *t)
+static int record_device(const struct work *w, struct target *t)
 {
     const struct x86_binding *b = &t->now;
     char path[SETUP_ROOT];
@@ -931,7 +1139,13 @@ static int record_device(const struct work *w, const struct target *t)
     if (device_key(w, t->id.id, 0, path) ? !write_text(w, path, "Instance", "-") :
                                            !device_key(w, t->id.id, 1, path))
         return 0;
+    if ((unsigned)lstrlenA(path) >= sizeof(t->entry))
+        return 0;
+    lstrcpyA(t->entry, path);
     if (!delete_value(w, path, "UpperFilters") || !delete_value(w, path, "LowerFilters") ||
+        !delete_value(w, path, "Owed") || !delete_value(w, path, "Bare") ||
+        !delete_value(w, path, "Chosen") || !delete_value(w, path, "Choosing") ||
+        !delete_value(w, path, "PresentInf") ||
         !write_value(w, path, "Role", REG_DWORD, &role, sizeof(role)) ||
         !write_value(w, path, "Unbound", REG_DWORD, &unbound, sizeof(unbound)))
         return 0;
@@ -945,6 +1159,10 @@ static int record_device(const struct work *w, const struct target *t)
           !write_value(w, path, "UpperFilters", REG_MULTI_SZ, b->upper, b->upper_len)) ||
          (b->lower_present &&
           !write_value(w, path, "LowerFilters", REG_MULTI_SZ, b->lower, b->lower_len))))
+        return 0;
+    /* Asked before the first change to the device. */
+    if (untried_role(t->role) && b->unbound && !t->ours && holds_nothing(w, t->id.id, 0) &&
+        !write_value(w, path, "Bare", REG_DWORD, &unbound, sizeof(unbound)))
         return 0;
     return write_text(w, path, "Instance", t->id.id);
 }
@@ -1317,7 +1535,7 @@ static int publish(struct work *w, enum x86_role role)
                              &required, NULL);
         error = done ? ERROR_SUCCESS : GetLastError();
         if (trust_error(error)) {
-            w->declined = w->pack[role].prompt != INF_QUIET;
+            w->declined += w->pack[role].prompt != INF_QUIET;
             w->stopped = 1;
             break;
         }
@@ -1423,6 +1641,9 @@ static struct target *add_target(struct work *w, const char *id, enum x86_role r
  * and still counts as ours when its driver key names our INF. */
 static int earlier(const struct work *w, const char *id, char inf[SETUP_ROOT], struct x86_binding *was);
 
+/* The provider our INFs name, and rdc-usb-windows' and rdc-usb-function-drivers' pad INFs too. */
+#define PAD_PROVIDER "Retro Driver Consortium"
+
 /* A later version from the same INF is another driver. */
 static int same_driver(const struct x86_binding *now, const char *inf, const struct x86_binding *was)
 {
@@ -1463,7 +1684,8 @@ static void read_target(struct work *w, struct target *t)
     /* A cut inside the bind: our service, still with the INF from before. */
     if (t->recorded && t->readable && same(t->now.service, services[t->role]) &&
         (t->now.unbound || stock_inf(t->now.inf_path) ||
-         (read_value(w, path, "Inf", REG_SZ, was, sizeof(was), NULL) == 1 && same(t->now.inf_path, was))))
+         (read_value(w, path, "Inf", REG_SZ, was, sizeof(was), NULL) == 1 && same(t->now.inf_path, was) &&
+          !(earlier(w, t->id.id, was, &before) && same(before.provider, PAD_PROVIDER)))))
         t->ours = 1;
     /* A driver installed after a stop, or since: it is neither what the
      * user agreed to replace nor what the record would bring back. The
@@ -1471,6 +1693,29 @@ static void read_target(struct work *w, struct target *t)
     t->changed = t->recorded && t->readable && !t->ours && !t->now.unbound && !stock_inf(t->now.inf_path) &&
                  !same(t->now.service, services[t->role]) &&
                  !(earlier(w, t->id.id, was, &before) && same_driver(&t->now, was, &before));
+}
+
+/* Also a device with no INF yet and a service that is not ours, as one that
+ * is just being bound has. */
+static int held_elsewhere(struct work *w, const struct target *t)
+{
+    char service[64];
+    DWORD type = 0, length = 0;
+    SP_DEVINFO_DATA d;
+    HDEVINFO h;
+    int found;
+    if (has_inf(w, t))
+        return 1;
+    h = open_device(w, t->id.id, &d);
+    if (h == INVALID_HANDLE_VALUE)
+        return 1;
+    real_zero(service, sizeof(service));
+    if (w->a.property(h, &d, SPDRP_SERVICE, &type, (PBYTE)service, sizeof(service) - 1, &length))
+        found = service[0] && !same(service, services[t->role]);
+    else
+        found = GetLastError() != ERROR_INVALID_DATA;     /* that one says there is none */
+    w->a.inf.destroy(h);
+    return found;
 }
 
 /* The role whose filter the device's UpperFilters names, or the count. */
@@ -1589,7 +1834,7 @@ static void add_recorded(struct work *w)
             continue;
         w->a.inf.destroy(h);
         if (!add_target(w, id, (enum x86_role)role))
-            report(w, "Too many devices", id);
+            report(w, "Too many devices", device_shown(w, id, names[role]));
     }
 }
 
@@ -1608,6 +1853,14 @@ static const char *base_name(const char *path)
 /* The driver node to install. FROM_OURS and FROM_RECORD read one INF; the
  * recorded section, provider and version are preferred there. FROM_OTHERS
  * takes the best node that is not from our INFs. 2 for the exact one. */
+static int build_list(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, DWORD list)
+{
+    int ok = w->a.inf.build(h, d, list);
+    if (!ok)
+        w->lost = 1;
+    return ok;
+}
+
 static int choose_node(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, DWORD list, int from, const char *inf,
                        const struct x86_binding *was, INF_DRIVER_NODE *chosen)
 {
@@ -1623,21 +1876,28 @@ static int choose_node(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, DWORD lis
     for (index = 0; index < WALK_LIMIT; ++index) {
         real_zero(&node, sizeof(node));
         node.size = sizeof(node);
-        if (!w->a.inf.driver(h, d, list, index, &node))
+        if (!w->a.inf.driver(h, d, list, index, &node)) {
+            if (GetLastError() != ERROR_NO_MORE_ITEMS)
+                w->lost = 1;
             break;
+        }
         real_zero(&detail, sizeof(detail));
         detail.data.cbSize = sizeof(detail.data);
         /* A long ID list does not fit, but the INF name before it does. */
         if (!w->a.inf.detail(h, d, &node, &detail.data, sizeof(detail), NULL) &&
-            GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+            GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+            w->lost = 1;
             continue;
+        }
         if (from == FROM_OTHERS ? find_owned(w, base_name(detail.data.InfFileName)) != NULL :
                                   !same(base_name(detail.data.InfFileName), inf))
             continue;
         real_zero(&params, sizeof(params));
         params.cbSize = sizeof(params);
-        if (!w->a.driver_params(h, d, &node, &params))
+        if (!w->a.driver_params(h, d, &node, &params)) {
+            w->lost = 1;
             continue;
+        }
         exact = from == FROM_RECORD && was->section[0] && same(detail.data.SectionName, was->section) &&
                 same(node.provider, was->provider) && node.version_low == was->version_low &&
                 node.version_high == was->version_high;
@@ -1653,6 +1913,8 @@ static int choose_node(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, DWORD lis
         *chosen = node;
         lstrcpyA(w->chosen, base_name(detail.data.InfFileName));
     }
+    if (index == WALK_LIMIT)
+        w->lost = 1;
     return found + chosen_exact;
 }
 
@@ -1734,11 +1996,18 @@ static int no_second_copy(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d)
 
 static int remove_parts(struct work *w, const char *id);
 
+/* Whether the user refused Windows' question: a trust error of a package
+ * that Windows takes without one is not that. */
+static int refusal(const struct work *w, int ours, int asked, DWORD error)
+{
+    return ours && !w->unattended && trust_error(error) && (asked || error == ERROR_CANCELLED);
+}
+
 /* The class-installer calls Windows' own wizard makes for one device. The
  * parts of a touch screen (screen, its ID) go right before its driver
  * changes, or Windows can find them again first. */
 static int install_node(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, INF_DRIVER_NODE *node,
-                        int copy, int ours, int hid, const char *screen, int *restart)
+                        int copy, int ours, int asked, int hid, const char *screen, int *restart)
 {
     static const unsigned calls[] = {
         DIF_ALLOW_INSTALL, DIF_INSTALLDEVICEFILES, DIF_REGISTER_COINSTALLERS,
@@ -1768,7 +2037,7 @@ static int install_node(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, INF_DRIV
             return 1;
         }
         error = GetLastError();
-        w->declined |= ours && !w->unattended && trust_error(error);
+        w->declined += refusal(w, ours, asked, error);
         note_error(w, "DiInstallDevice error", error);
         return 0;
     }
@@ -1796,7 +2065,7 @@ static int install_node(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, INF_DRIV
         }
         if (calls[i] == DIF_INSTALLDEVICEFILES && ours && hid && hid_missing(w))
             report_hid(w);
-        w->declined |= ours && !w->unattended && trust_error(error);
+        w->declined += refusal(w, ours, asked, error);
         note_error(w, calls[i] == DIF_INSTALLDEVICE ? "DIF_INSTALLDEVICE error" :
                       calls[i] == DIF_INSTALLDEVICEFILES ? "DIF_INSTALLDEVICEFILES error" :
                       "Class installer error", error);
@@ -1897,6 +2166,7 @@ static int install_chosen(struct work *w, const struct target *t, int from, cons
     DWORD list = t->role == X86_TPAD && from == FROM_OURS ? SPDIT_CLASSDRIVER : SPDIT_COMPATDRIVER;
     if (h == INVALID_HANDLE_VALUE)
         return 0;
+    w->lost = 0;
     real_zero(&params, sizeof(params));
     params.cbSize = sizeof(params);
     if (w->a.inf.get_params(h, &d, &params)) {
@@ -1913,7 +2183,7 @@ static int install_chosen(struct work *w, const struct target *t, int from, cons
         set = ok && w->a.inf.set_params(h, &d, &params);
         if (ok && !set)
             note_error(w, "SetupDiSetDeviceInstallParams error", GetLastError());
-        ok = set && w->a.inf.build(h, &d, list);
+        ok = set && build_list(w, h, &d, list);
         for (try = 0; set; ++try) {
             ok = !ok ? 0 : choose_node(w, h, &d, list, from, inf, was, &node);
             /* A maker's driver that was chosen by hand: its INF does not name
@@ -1921,10 +2191,10 @@ static int install_chosen(struct work *w, const struct target *t, int from, cons
              * that was there the one for the device serves. */
             if (from == FROM_RECORD && ok != 2) {
                 w->a.inf.drop(h, &d, list);
-                if (!w->a.inf.build(h, &d, SPDIT_CLASSDRIVER) ||
+                if (!build_list(w, h, &d, SPDIT_CLASSDRIVER) ||
                     choose_node(w, h, &d, SPDIT_CLASSDRIVER, from, inf, was, &node) != 2) {
                     w->a.inf.drop(h, &d, SPDIT_CLASSDRIVER);
-                    ok = w->a.inf.build(h, &d, list) && choose_node(w, h, &d, list, from, inf, was, &node);
+                    ok = build_list(w, h, &d, list) && choose_node(w, h, &d, list, from, inf, was, &node);
                 } else {
                     list = SPDIT_CLASSDRIVER;
                     ok = 1;
@@ -1934,7 +2204,7 @@ static int install_chosen(struct work *w, const struct target *t, int from, cons
             if (!ok && from == FROM_OURS && (t->role == X86_TOUCH || t->role == X86_TOUCH7)) {
                 w->a.inf.drop(h, &d, list);
                 list = SPDIT_CLASSDRIVER;
-                ok = w->a.inf.build(h, &d, list) && choose_node(w, h, &d, list, from, inf, was, &node);
+                ok = build_list(w, h, &d, list) && choose_node(w, h, &d, list, from, inf, was, &node);
             }
             /* Windows writes the compiled copy of an INF through its cache,
              * so a power cut can leave it with its size and wrong content.
@@ -1942,11 +2212,13 @@ static int install_chosen(struct work *w, const struct target *t, int from, cons
             if (ok || try || !drop_compiled(w, from == FROM_OTHERS ? stock_name(t->role) : inf))
                 break;
             w->a.inf.drop(h, &d, list);
-            ok = w->a.inf.build(h, &d, list);
+            ok = build_list(w, h, &d, list);
         }
-        if (!ok)
+        if (!ok) {
+            if (from == FROM_RECORD && set && !w->lost)
+                w->no_node = 1;
             note(w, "No driver found in", from == FROM_OTHERS ? "the INF folder" : inf);
-        else {
+        } else {
             /* The mouse's stock files are in use and ours is in place. */
             if (t->role == X86_PS2 && !w->a.inf.install &&
                 (from == FROM_OURS || same(w->chosen, "msmouse.inf"))) {
@@ -1964,6 +2236,11 @@ static int install_chosen(struct work *w, const struct target *t, int from, cons
                 copy = 0;
                 params.Flags |= FLAG_NOFILECOPY;
             }
+            /* On disk before the bind, so that a cut does not leave Windows'
+             * choice to look like the user's own. A write that fails does not
+             * leave the device without it. */
+            if (w->intent && write_text(w, w->intent, "Choosing", w->chosen))
+                (void)flush_record(w);
             /* XP asks whether the mouse's own driver may replace the
              * keyboard's, which is the same i8042prt. A no would keep ours. */
             quiet = from != FROM_OURS && same(w->chosen, "msmouse.inf");
@@ -1976,7 +2253,8 @@ static int install_chosen(struct work *w, const struct target *t, int from, cons
             quiet = quiet && w->a.inf.mode && !w->a.inf.install;
             if (quiet)
                 old = w->a.inf.mode(TRUE);
-            ok = ok && install_node(w, h, &d, &node, copy, from == FROM_OURS, hid_role(t->role),
+            ok = ok && install_node(w, h, &d, &node, copy, from == FROM_OURS,
+                                    w->pack[t->role].prompt != INF_QUIET, hid_role(t->role),
                                     touch_role(t->role) ? t->id.id : NULL, &restart);
             if (quiet)
                 w->a.inf.mode(old);
@@ -2387,51 +2665,278 @@ static int record_filters(const struct work *w, const struct target *t)
     return flush_record(w);
 }
 
+/* The device's maker's driver is to come back and has not yet. It is noted
+ * before the try, so that a cut leaves the note too. A note that cannot be
+ * written does not hold the driver back. */
+static int owed(const struct work *w, const char *id)
+{
+    char path[SETUP_ROOT];
+    DWORD value;
+    return device_key(w, id, 0, path) &&
+           read_value(w, path, "Owed", REG_DWORD, &value, sizeof(value), NULL) == 1;
+}
+
+static int bare(const struct work *w, const char *id)
+{
+    char path[SETUP_ROOT];
+    DWORD value;
+    return device_key(w, id, 0, path) &&
+           read_value(w, path, "Bare", REG_DWORD, &value, sizeof(value), NULL) == 1;
+}
+
+static void owe(struct work *w, const char *id, DWORD on)
+{
+    char path[SETUP_ROOT];
+    if (!device_key(w, id, 0, path))
+        return;
+    if (!on)
+        (void)delete_value(w, path, "Owed");
+    else if (write_value(w, path, "Owed", REG_DWORD, &on, sizeof(on)))
+        (void)flush_record(w);
+}
+
+/* A later install over another driver keeps the first record. The filters of
+ * that driver are noted beside it before they are taken out, so that a cut
+ * does not lose them. */
+static int note_present(struct work *w, const char *id, const struct x86_binding *now)
+{
+    char path[SETUP_ROOT], from[SETUP_ROOT];
+    if (!now->upper_present && !now->lower_present)
+        return 1;                       /* a note from before a cut stays */
+    if (!device_key(w, id, 0, path))
+        return 0;
+    /* A note of this driver stays one while it is written again. */
+    return ((read_value(w, path, "PresentInf", REG_SZ, from, sizeof(from), NULL) == 1 &&
+             same(from, now->inf_path)) || write_text(w, path, "PresentInf", "-")) &&
+           (!now->upper_present ? delete_value(w, path, "PresentUpper") :
+            write_value(w, path, "PresentUpper", REG_MULTI_SZ, now->upper, now->upper_len)) &&
+           (!now->lower_present ? delete_value(w, path, "PresentLower") :
+            write_value(w, path, "PresentLower", REG_MULTI_SZ, now->lower, now->lower_len)) &&
+           write_text(w, path, "PresentInf", now->inf_path) && flush_record(w);
+}
+
+/* The noted filters of the driver from inf, or 0. */
+static int noted_present(const struct work *w, const char *id, const char *inf, char upper[FILTERS],
+                         char lower[FILTERS])
+{
+    char path[SETUP_ROOT], from[SETUP_ROOT];
+    if (!device_key(w, id, 0, path) ||
+        read_value(w, path, "PresentInf", REG_SZ, from, sizeof(from), NULL) != 1 || !same(from, inf))
+        return 0;
+    if (read_value(w, path, "PresentUpper", REG_MULTI_SZ, upper, FILTERS, NULL) != 1)
+        real_zero(upper, FILTERS);
+    if (read_value(w, path, "PresentLower", REG_MULTI_SZ, lower, FILTERS, NULL) != 1)
+        real_zero(lower, FILTERS);
+    return 1;
+}
+
+/* A noted list as a binding holds it. */
+static void take_filters(unsigned char *out, int *present, unsigned *length, const char *list)
+{
+    unsigned n = 0, i;
+    while (list[n])
+        n += (unsigned)lstrlenA(list + n) + 1;
+    if (!n || n + 1 > X86_FILTERS)
+        return;
+    for (i = 0; i <= n; ++i)
+        out[i] = (unsigned char)list[i];
+    *length = n + 1;
+    *present = 1;
+}
+
+static void forget_present(struct work *w, const char *id)
+{
+    char path[SETUP_ROOT];
+    if (device_key(w, id, 0, path))
+        (void)delete_value(w, path, "PresentInf");
+}
+
 /* The earlier driver back, or the best one that is not ours, or none. A
  * removal that was cut after Windows' own driver went in tries the earlier
  * one again; any other driver there now is somebody's later choice. */
+/* Whether the file's bytes hold our company's name as a version resource writes it. */
+static int names_us(const char *path)
+{
+    static const char name[] = "Retro Driver Consortium";
+    unsigned char buffer[1024];
+    unsigned at = 0, i;
+    DWORD got;
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 0;
+    /* Two bytes a character. No beginning of the name occurs inside it, so a miss starts over. */
+    while (at < 2 * (sizeof(name) - 1) && ReadFile(file, buffer, sizeof(buffer), &got, NULL) && got)
+        for (i = 0; i < got && at < 2 * (sizeof(name) - 1); ++i) {
+            unsigned char want = at & 1 ? 0 : (unsigned char)name[at / 2];
+            if (buffer[i] == want)
+                ++at;
+            else
+                at = buffer[i] == (unsigned char)name[0];
+        }
+    CloseHandle(file);
+    return at == 2 * (sizeof(name) - 1);
+}
+
+/* A file under the pad driver's name that neither this package nor rdc-usb-windows put there: its
+ * bytes are not those beside Setup and its version resource does not name us. One that cannot be
+ * read is not known. Such a file is not written over, moved or deleted. */
+static int foreign_sys(const struct work *w, enum x86_role role)
+{
+    char path[SETUP_ROOT];
+    return (role == X86_PAD2 || role == X86_PADX) && driver_path(w, x86_packages[role].sys, path) &&
+           GetFileAttributesA(path) != (DWORD)-1 && !placed(w, role) && !names_us(path);
+}
+
+#define ASIDE ".was"
+
+/* The installed driver file of a role, moved beside its name. A stop before
+ * the other package has brought its own would leave no file under the name:
+ * Windows is told first, on disk, to move ours back at the next start, which it
+ * does only where the name is free then. A copy of it stands there meanwhile. A
+ * file beside it that does not name us is somebody's and stays. With no file under the name an earlier run stopped
+ * after the move: what waits for the next start then is left as it is. */
+static int set_aside(struct work *w, enum x86_role role)
+{
+    char path[SETUP_ROOT], aside[SETUP_ROOT];
+    if (foreign_sys(w, role) || !driver_path(w, x86_packages[role].sys, path) ||
+        (unsigned)lstrlenA(path) + sizeof(ASIDE) > sizeof(aside))
+        return 0;
+    lstrcpyA(aside, path);
+    lstrcpyA(aside + lstrlenA(aside), ASIDE);
+    if (GetFileAttributesA(path) == (DWORD)-1 || (GetFileAttributesA(aside) != (DWORD)-1 && !names_us(aside)))
+        return 0;
+    SetFileAttributesA(aside, FILE_ATTRIBUTE_NORMAL);
+    SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
+    if (CopyFileA(path, aside, FALSE) && flush_file(aside) && w->a.move(aside, path, MOVE_DELAY) &&
+        flush_system(w) &&
+        w->a.move(path, aside, MOVE_REPLACE | MOVE_THROUGH))
+        return 1;
+    DeleteFileA(aside);
+    return 0;
+}
+
+/* The other driver brought its own file: ours goes at the restart. Where it
+ * did not, ours comes back, at the restart if not now. */
+static void settle_aside(struct work *w, enum x86_role role, int done)
+{
+    char path[SETUP_ROOT], aside[SETUP_ROOT];
+    (void)driver_path(w, x86_packages[role].sys, path);
+    lstrcpyA(aside, path);
+    lstrcpyA(aside + lstrlenA(aside), ASIDE);
+    if (done && GetFileAttributesA(path) != (DWORD)-1)
+        (void)w->a.move(aside, NULL, MOVE_DELAY);
+    else if (!w->a.move(aside, path, MOVE_REPLACE | MOVE_THROUGH)) {
+        note_error(w, "The driver file could not be put back", GetLastError());
+        w->out->restart = 1;
+    }
+}
+
+/* The run takes the installation out. */
+static int removal_run(const struct work *w)
+{
+    return !w->args->restore && (w->args->request.operation == SETUP_UNINSTALL ||
+           ((w->args->recover || w->args->resume || w->args->verify) && w->state == STATE_REMOVING));
+}
+
 static int give_back(struct work *w, struct target *t)
 {
     static struct x86_binding was;
     static char upper[FILTERS], lower[FILTERS];
     char inf[SETUP_ROOT], file[SETUP_ROOT];
     int kept = !t->ours || !t->recorded || !others_filter(w, t, 1) || record_filters(w, t);
-    int had = earlier(w, t->id.id, inf, &was), done = 0, back;
+    int had = earlier(w, t->id.id, inf, &was), done = 0, back, aside;
     int maker = had && !stock_inf(inf) && !find_owned(w, inf);
     int renew = touch_role(t->role) && (t->ours || !t->readable || w->state == STATE_REMOVING);
+    static char chosen[SETUP_ROOT];
+    char record[SETUP_ROOT];
+    /* The maker's INF is there to be tried; where it has gone, or offers no
+     * driver for the device any more, nothing a later run could do would
+     * bring the driver back. */
+    int there = maker && inf_path(w, inf, file) &&
+                (GetFileAttributesA(file) != (DWORD)-1 || GetLastError() != ERROR_FILE_NOT_FOUND);
+    /* What Windows chose in an earlier run that could not give it back, or
+     * was about to when that run stopped. */
+    int refused = there && device_key(w, t->id.id, 0, record) &&
+                  ((read_value(w, record, "Chosen", REG_SZ, chosen, sizeof(chosen), NULL) == 1 &&
+                    same(t->now.inf_path, chosen)) ||
+                   (read_value(w, record, "Choosing", REG_SZ, chosen, sizeof(chosen), NULL) == 1 &&
+                    same(t->now.inf_path, chosen)));
+    int tried = 0, noted;
+    /* One still owed from an earlier run, also in a completed record. */
+    int due = maker && w->state == STATE_INSTALLED && (t->now.unbound || stock_inf(t->now.inf_path)) &&
+              owed(w, t->id.id);
+    /* An untried panel that had no driver. Its node goes only with a removal,
+     * and only where its keys held nothing before and hold nothing now that
+     * is not Windows' or ours: they go with it. */
+    int panel = untried_role(t->role) && !had;
+    int leaves = panel && removal_run(w) && bare(w, t->id.id) &&
+                 holds_nothing(w, t->id.id, 1);
+    /* One that /restore left with the null driver goes then too. */
+    int nulled = leaves && !t->ours && t->readable && (t->now.unbound || !t->now.service[0]) &&
+                 owed(w, t->id.id);
     /* Counted for our filter alone. */
     if (!t->ours && t->role == X86_PS2 && t->readable && listed((char *)t->now.upper, "RDCPS2") &&
         gone(w, t->id.id))
         return remove_device(w, t->id.id);
     if (!kept)
         return 0;
-    if (t->ours || !t->readable ||
-        (w->state != STATE_INSTALLED && maker && stock_inf(t->now.inf_path))) {
+    if (t->ours || !t->readable || due || nulled || refused ||
+        (w->state != STATE_INSTALLED && maker && (t->now.unbound || stock_inf(t->now.inf_path)))) {
         if (gone(w, t->id.id)) {
             if (renew && !remove_parts(w, t->id.id))
                 return 0;
+            if (panel && !leaves)
+                return !t->ours || null_driver(w, t, NULL);
             /* Windows installs it again when it returns. */
-            return !t->ours || remove_device(w, t->id.id);
+            return (!t->ours && !nulled) || remove_device(w, t->id.id);
         }
         if (!plain_mouse(w, t))
             return 0;
+        tried = 1;
         if (had && !find_owned(w, inf) && inf_path(w, inf, file) &&
             GetFileAttributesA(file) != (DWORD)-1) {
             note(w, "Earlier driver", inf);
+            if (maker)
+                owe(w, t->id.id, 1);
+            w->no_node = 0;
+            /* rdc-usb-windows' pad driver shares our file's name, and ours carries the higher
+             * version: Windows would ask which one to keep. */
+            aside = (t->role == X86_PAD2 || t->role == X86_PADX) && same(was.provider, PAD_PROVIDER) &&
+                    set_aside(w, t->role);
             done = install_from(w, t, FROM_RECORD, inf, &was);
+            if (aside)
+                settle_aside(w, t->role, done);
+            if (maker && done)
+                owe(w, t->id.id, 0);
+            if (!done && w->no_node)
+                there = 0;
         }
         if (!done) {
             if (maker)
                 report(w, "The earlier driver could not be installed again. Install it from its maker", inf);
-            note(w, "Driver chosen by Windows", t->id.id);
+            note(w, "Driver chosen by Windows", target_shown(w, t));
+            w->intent = there && device_key(w, t->id.id, 0, record) ? record : NULL;
             done = install_from(w, t, FROM_OTHERS, NULL, NULL);
+            w->intent = NULL;
         }
-        /* Another installation's bus driver goes on showing its device. */
-        if (!done && !had && (parent_role(t->role) || t->nothing || (w->others && t->role == X86_HIDI)) &&
-            null_driver(w, t, NULL)) {
-            read_target(w, t);
-            done = t->readable && !t->ours && (t->now.unbound || !t->now.service[0]);
+        /* Another installation's bus driver goes on showing its device. A
+         * removal does not leave a bare untried panel with the null driver:
+         * that keeps our name, and Windows would not ask for a driver. */
+        if (!done && !had && ((parent_role(t->role) && !leaves) ||
+             t->nothing || (w->others && t->role == X86_HIDI))) {
+            /* Told to a later removal. */
+            if (panel)
+                owe(w, t->id.id, 1);
+            if (null_driver(w, t, NULL)) {
+                read_target(w, t);
+                done = t->readable && !t->ours && (t->now.unbound || !t->now.service[0]);
+            }
         }
+        /* One that stays is tried again, not removed: while our package is
+         * there, a panel found anew would get it, and its keys would go. */
+        if (!done && panel && !leaves)
+            return 0;
         if (!done && !had && w->others && t->role == X86_HIDI)
             return 0;                   /* it would be found anew */
         if (!done) {
@@ -2440,9 +2945,9 @@ static int give_back(struct work *w, struct target *t)
             if (!stock_name(t->role)) {
                 done = remove_device(w, t->id.id);
                 t->leaving = done && !parent_role(t->role);
-                return done;
+                return done && !there;
             }
-            report(w, "Windows has no driver of its own for", t->id.id);
+            report(w, "Windows has no driver of its own for", target_shown(w, t));
             return 0;
         }
         read_target(w, t);
@@ -2450,54 +2955,224 @@ static int give_back(struct work *w, struct target *t)
     if (!t->readable || t->ours)
         return 0;
     if (renew && !renew_parts(w, t->id.id)) {
-        note(w, "Not all parts of the device were found again", t->id.id);
+        note(w, "Not all parts of the device were found again", target_shown(w, t));
         return 0;
     }
     /* Its own filters belong to the earlier driver only. */
     back = had && same_driver(&t->now, inf, &was);
-    (void)recorded_filters(w, t->id.id, 0, upper);
-    (void)recorded_filters(w, t->id.id, 1, lower);
-    return settle_filter(w, t, SPDRP_UPPERFILTERS, back ? upper : "") &&
-           settle_filter(w, t, SPDRP_LOWERFILTERS, back ? lower : "");
+    /* The lists are needed only for the earlier driver. */
+    if ((!recorded_filters(w, t->id.id, 0, upper) || !recorded_filters(w, t->id.id, 1, lower)) && back)
+        return 0;
+    /* Another driver that a cut left without its noted filters gets them. */
+    noted = !back && !tried && noted_present(w, t->id.id, t->now.inf_path, upper, lower);
+    if (!settle_filter(w, t, SPDRP_UPPERFILTERS, back || noted ? upper : "") ||
+        !settle_filter(w, t, SPDRP_LOWERFILTERS, back || noted ? lower : ""))
+        return 0;
+    /* The maker's INF, also with another of its models, is the maker's; and
+     * one there now without this run having tried is a later choice. */
+    if (back || !there || !tried || same(t->now.inf_path, inf)) {
+        if (tried && device_key(w, t->id.id, 0, record)) {
+            (void)delete_value(w, record, "Chosen");
+            (void)delete_value(w, record, "Choosing");
+        }
+        return 1;
+    }
+    /* A maker's driver that did not come back, with another chosen in its
+     * place here, is not given back: the record stays. */
+    if (device_key(w, t->id.id, 0, record) && write_text(w, record, "Chosen", t->now.inf_path)) {
+        (void)delete_value(w, record, "Choosing");
+        (void)flush_record(w);
+    }
+    return 0;
 }
 
-/* Windows could not load or start the driver: problem 10, 31, 37 or 39. A
- * touch pad or screen would be left without a pointer, and a game pad comes
- * back to what Windows has for it. */
-static int start_failed(struct work *w, const struct target *t)
+/* Windows 8 and later. */
+static int only_windows_serves(const struct work *w)
+{
+    return w->r->os_major * 256 + w->r->os_minor >= 0x602;
+}
+
+/* The roles whose failed start gives the device back: the HID drivers, and from
+ * Windows 8 on the PS/2 mouse or pad too. */
+static int start_checked(const struct work *w, enum x86_role role)
+{
+    return hid_role(role) || (role == X86_PS2 && only_windows_serves(w));
+}
+
+/* 1 when the driver did not start; a touch pad or screen would be left
+ * without a pointer, and a game pad comes back to what Windows has for it.
+ * -1 when that cannot be told. After a bind (fresh) every problem code counts
+ * but those that ask for a restart: 14, 21 and 38. For /restore only those of
+ * a driver Windows could not load or start, which the status program shows:
+ * 10, 31, 37, 39, 48 (driver blocked) and 52 (no accepted signature). */
+static int start_failed(struct work *w, const struct target *t, int fresh)
 {
     static struct x86_instance now;
+    enum setup_status read;
     unsigned long p;
-    if (!hid_role(t->role) || x86_identity(&w->st, t->id.id, &now) != PORT_OK)
+    if (!start_checked(w, t->role))
         return 0;
+    read = x86_identity(&w->st, t->id.id, &now);
+    if (read == PORT_NO_CHANGE || (read == PORT_OK && now.presence == INF_NONPRESENT))
+        return 0;                       /* it is away: nothing to start */
+    if (read != PORT_OK || now.presence != INF_PRESENT)
+        return -1;
     p = now.cm_problem;
-    if (p != 10 && p != 31 && p != 37 && p != 39 && p != 52)
+    if (fresh ? !p || p == 14 || p == 21 || p == 38 :
+        p != 10 && p != 31 && p != 37 && p != 39 && p != 48 && p != 52)
         return 0;
-    note(w, "The driver did not start", t->id.id);
+    note(w, "The driver did not start", target_shown(w, t));
     return 1;
 }
 
+/* Which driver a game pad keeps: the one place for the rule, asked by the plan and again at the
+ * change. PAD_RDC_PACKAGE is our service under an INF that the record does not have, with our
+ * provider's name: rdc-usb-windows installs its pad driver so. It is one of ours, not a maker's:
+ * it is taken, and the removal gives it back while that INF is there. */
+enum pad_case { PAD_TAKEN, PAD_RDC_PACKAGE, PAD_KEPT };
+
+static enum pad_case pad_case_of(const struct work *w, const struct target *t, const struct x86_binding *now)
+{
+    if (now->unbound || !now->service[0])
+        return PAD_TAKEN;
+    if (same(now->service, services[t->role]))
+        /* What was found ours when the plan was made speaks for that binding only. */
+        return (t->ours && same_driver(now, t->now.inf_path, &t->now)) || find_owned(w, now->inf_path) ? PAD_TAKEN :
+               same(now->provider, PAD_PROVIDER) ? PAD_RDC_PACKAGE : PAD_KEPT;
+    /* On 2000 a maker's driver is replaced. On XP and later only Windows' own HID driver is:
+     * a maker's INF can run that service too. */
+    if (t->role == X86_PAD2 || (same(now->service, "HidUsb") && stock_inf(now->inf_path)))
+        return PAD_TAKEN;
+    return PAD_KEPT;
+}
+
+/* Windows can bind a driver while the window or a question stands: a game
+ * pad that has got one since the plan was made keeps it, and one that cannot
+ * be read is not known. Asked before the driver file is placed and again at
+ * the bind. Below zero when the record of rdc-usb-windows' driver could not
+ * be written. */
+static int came_since(struct work *w, struct target *t)
+{
+    static struct x86_binding now;
+    if (t->role != X86_PAD2 && t->role != X86_PADX)
+        return 0;
+    /* Not known. One of ours whose binding a stop cut short is written again. */
+    if (x86_binding_read(&w->st, t->id.id, &now) != PORT_OK)
+        return t->readable || (!t->ours && held_elsewhere(w, t));
+    if (now.unbound || !now.service[0]) {
+        if (!t->now.unbound)
+            read_target(w, t);
+        return 0;
+    }
+    if (same(now.service, services[t->role])) {
+        enum pad_case found = pad_case_of(w, t, &now);
+        /* The record is written from what is bound now, also over an entry of an earlier run or
+         * one made before this driver came, so that the removal gives this driver back. */
+        if (found == PAD_RDC_PACKAGE) {
+            read_target(w, t);
+            /* What is recorded is what was just judged, and it is on the disk before the bind. */
+            if (!t->readable || !same_driver(&t->now, now.inf_path, &now))
+                return 1;
+            if (!record_device(w, t) || !flush_record(w))
+                return -1;
+            t->maker = 1;
+            return 0;
+        }
+        return found == PAD_KEPT;
+    }
+    return t->now.unbound || !same_driver(&now, t->now.inf_path, &t->now) || !same(now.service, t->now.service);
+}
+
+/* A pad that is left alone: nothing of it was replaced, so the entry this run
+ * made for it is no entry. Its key stays, as a gap would hide the ones after
+ * it. */
+static int leave_pad(struct work *w, const struct target *t)
+{
+    report(w, "Another driver uses it", t->id.id);
+    return !t->added || write_text(w, t->entry, "Instance", "-");
+}
+
+/* A rebind that failed: the driver that was there directly before this run,
+ * with its filters. The record keeps the older one for the removal. */
+static int put_back(struct work *w, struct target *t, const struct x86_binding *before)
+{
+    note(w, "Earlier driver", before->inf_path);
+    /* Where it is still bound, only its filters went: they come back even if
+     * its files are gone and it could not be installed again. */
+    read_target(w, t);
+    if (!t->readable || t->ours || !same_driver(&t->now, before->inf_path, before) ||
+        !same(t->now.service, before->service)) {
+        if (!plain_mouse(w, t) || !install_from(w, t, FROM_RECORD, before->inf_path, before))
+            return 0;
+        read_target(w, t);
+    }
+    return t->readable && !t->ours && same_driver(&t->now, before->inf_path, before) &&
+           settle_filter(w, t, SPDRP_UPPERFILTERS,
+                         before->upper_present ? (const char *)before->upper : "") &&
+           settle_filter(w, t, SPDRP_LOWERFILTERS,
+                         before->lower_present ? (const char *)before->lower : "") &&
+           flush_system(w);             /* before their note goes */
+}
+
+static void keep_refusal(struct work *w, const char *id);
+
 static int take(struct work *w, struct target *t)
 {
-    int given = 0;
+    static struct x86_binding before;
+    static char upper[FILTERS], lower[FILTERS];
+    int given = 0, rebind = 0, started, held;
+    held = came_since(w, t);
+    if (held < 0)
+        return 0;
+    if (held)
+        return leave_pad(w, t);
     if (!bound_to_ours(w, t)) {
-        note(w, "Installing the driver for", t->id.id);
+        /* A mouse of an earlier run that runs another driver again, as after
+         * an upgrade of Windows. */
+        if (t->role == X86_PS2 && t->recorded && !t->added && t->readable && !t->ours && !t->now.unbound) {
+            before = t->now;
+            rebind = 1;
+            /* One that a cut left without its filters gets the noted ones. */
+            if (noted_present(w, t->id.id, before.inf_path, upper, lower)) {
+                if (!before.upper_present)
+                    take_filters(before.upper, &before.upper_present, &before.upper_len, upper);
+                if (!before.lower_present)
+                    take_filters(before.lower, &before.lower_present, &before.lower_len, lower);
+            }
+            if (!note_present(w, t->id.id, &before)) {
+                report(w, "The installation record could not be written", target_shown(w, t));
+                return 0;               /* nothing of the device has changed */
+            }
+        }
+        note(w, "Installing the driver for", target_shown(w, t));
         if (!plain_mouse(w, t))
-            note(w, "The present filters could not be taken out", t->id.id);
+            note(w, "The present filters could not be taken out", target_shown(w, t));
         else if (!install_from(w, t, FROM_OURS, w->pack[t->role].published, NULL))
-            note(w, "Windows did not install the driver", t->id.id);
+            note(w, "Windows did not install the driver", target_shown(w, t));
         else
             given = 1;
         read_target(w, t);
         t->had_ours = given || t->ours || !t->readable;
     }
-    if (bound_to_ours(w, t) && !start_failed(w, t)) {
+    if (bound_to_ours(w, t) && (started = start_failed(w, t, given)) != 1) {
+        if (started < 0) {
+            /* No success is claimed, and the driver is not taken back. */
+            trace(w, "Whether the driver started cannot be told: ", t->id.id, NULL);
+            w->unknown = 1;
+        }
+        if (rebind)
+            forget_present(w, t->id.id);
         w->bound |= given;
         return 1;
     }
-    /* Not as intended: the device goes back at once. */
-    if (!give_back(w, t))
+    /* Not as intended: the device goes back at once. A refusal is kept
+     * first: a cut while it goes back must not lose it. */
+    keep_refusal(w, t->id.id);
+    if (rebind ? !put_back(w, t, &before) : !give_back(w, t)) {
+        report(w, "The driver could not be given back for", target_shown(w, t));
         w->unsettled = 1;
+    } else if (rebind)
+        forget_present(w, t->id.id);
     return 0;
 }
 
@@ -2557,6 +3232,31 @@ static int driver_there(const struct work *w, enum x86_role role)
     return driver_path(w, x86_packages[role].sys, path) && GetFileAttributesA(path) != (DWORD)-1;
 }
 
+/* The settings kept for a later installation hold what was there before the
+ * ELAN row, not what Setup wrote for it. */
+static int elan_not_kept(const struct work *w, const char *kept)
+{
+    DWORD was = 0, none;
+    int had = read_value(w, RECORD_KEY, ELAN_WAS, REG_DWORD, &was, sizeof(was), NULL);
+    int added = read_value(w, RECORD_KEY, ELAN_NONE, REG_DWORD, &none, sizeof(none), NULL);
+    if (had < 0 || added < 0)
+        return 0;
+    if (had)
+        return write_value(w, kept, ELAN_VALUE, REG_DWORD, &was, sizeof(was));
+    return !added || delete_value(w, kept, ELAN_VALUE);
+}
+
+/* The bus driver is left out: it can be the platform's own, and ours comes
+ * with a driver on top of it. */
+static int any_driver_there(const struct work *w)
+{
+    unsigned i;
+    for (i = 0; i < X86_ROLE_COUNT; ++i)
+        if (i != X86_I2C && driver_there(w, (enum x86_role)i))
+            return 1;
+    return 0;
+}
+
 static int remove_driver(struct work *w, enum x86_role role)
 {
     char path[SETUP_ROOT], key[SETUP_ROOT], values[SETUP_ROOT], kept[SETUP_ROOT];
@@ -2567,7 +3267,13 @@ static int remove_driver(struct work *w, enum x86_role role)
         !join(kept, sizeof(kept), RETAINED_KEY, services[role]) ||
         !driver_path(w, x86_packages[role].sys, path))
         return 0;
-    if (w->args->request.purge ? !delete_tree(w, kept) : !copy_values(w, values, kept))
+    /* Another maker's file under this name stays, and the service that can be loading it. */
+    if (foreign_sys(w, role)) {
+        note(w, "Another driver uses it", path);
+        return 1;
+    }
+    if (w->args->request.purge ? !delete_tree(w, kept) :
+        !copy_values(w, values, kept) || (role == X86_I2C && !elan_not_kept(w, kept)))
         return 0;
     manager = w->a.manager(NULL, NULL, SC_MANAGER_CONNECT);
     if (!manager)
@@ -2667,7 +3373,7 @@ static void report_held_pads(struct work *w)
         return;
     }
     for (i = 0; i < count; ++i)
-        report(w, PAD_HELD, found[i].id);
+        report(w, PAD_HELD, device_shown(w, found[i].id, names[role]));
 }
 
 /* Digests of the INFs beside Setup. A removal needs none of them. */
@@ -2767,7 +3473,8 @@ static void select_buses(struct work *w)
         /* A bus driver that somebody else installed is never replaced. */
         if (w->others && (x86_binding_read(&w->st, found[i].id, &now) != PORT_OK ||
                           !same(now.service, services[X86_I2C]))) {
-            note(w, "Another I2C bus driver is installed. It does not run for", found[i].id);
+            note(w, "Another I2C bus driver is installed. It does not run for",
+                 device_shown(w, found[i].id, names[X86_I2C]));
             continue;
         }
         t = add_target(w, found[i].id, X86_I2C);
@@ -2842,7 +3549,7 @@ static void select_screens(struct work *w, enum x86_role role)
     static struct x86_binding now;
     struct target *t;
     unsigned i, k, count;
-    int maker;
+    int maker, native;
     w->lefts = w->windows = 0;
     if (!w->pack[role].digest[0] || w->args->usb < 0)
         return;
@@ -2858,12 +3565,14 @@ static void select_screens(struct work *w, enum x86_role role)
             continue;
         maker = x86_binding_read(&w->st, found[i].id, &now) != PORT_OK ||
                 (!now.unbound && !stock_inf(now.inf_path));
-        if (maker || (windows_serves(w) && !w->screens)) {
+        native = !maker && only_windows_serves(w);
+        if (maker || native || (windows_serves(w) && !w->screens)) {
             lstrcpyA(w->left[w->lefts].id, found[i].id);
+            w->left[w->lefts].native = native;
             w->left[w->lefts++].maker = maker;
         }
-        w->windows += !maker && windows_serves(w);
-        if (maker || (windows_serves(w) && !w->screens))
+        w->windows += !maker && !native && windows_serves(w);
+        if (maker || native || (windows_serves(w) && !w->screens))
             continue;
         t = add_target(w, found[i].id, role);
         if (t)
@@ -2893,7 +3602,6 @@ static void drop_returned(struct work *w)
 
 /* The instances left out, kept in the record so that a later run leaves them
  * out too. The value name is the instance. */
-#define LEFT_KEY RECORD_KEY "\\Left"
 
 static int picked_at(const struct work *w, const char *id)
 {
@@ -2941,6 +3649,7 @@ static void load_left(struct work *w)
     char name[SETUP_DEVICE_ID];
     DWORD index, type, length;
     HKEY key;
+    w->unsure = choice_lost(w);
     if (w->a.open(HKEY_LOCAL_MACHINE, LEFT_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS)
         return;
     for (index = 0; index < LEFT_ROWS; ++index) {
@@ -3004,25 +3713,182 @@ static void row_text(char *to, const char *from, unsigned size)
     to[n] = 0;
 }
 
+/* Windows' name of the device, as Device Manager shows it: FriendlyName, else
+ * DeviceDesc. 0 where it has neither. */
+static int windows_name(struct work *w, const char *id, char *out, unsigned size)
+{
+    static const DWORD property[] = { SPDRP_FRIENDLYNAME, SPDRP_DEVICEDESC };
+    static char name[512];
+    SP_DEVINFO_DATA d;
+    HDEVINFO h = open_device(w, id, &d);
+    DWORD type, length;
+    unsigned i, n = 0;
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    for (i = 0; i < 2 && !n; ++i) {
+        const char *from = name;
+        real_zero(name, sizeof(name));
+        if (!w->a.property(h, &d, property[i], &type, (PBYTE)name, sizeof(name) - 1, &length))
+            continue;
+        /* No leading blank: the window reads an indented line as the plan's. */
+        while (*from && (unsigned char)*from <= ' ')
+            ++from;
+        for (; n + 1 < size && from[n]; ++n)
+            out[n] = (unsigned char)from[n] < ' ' ? ' ' : from[n];
+    }
+    w->a.inf.destroy(h);
+    if (n)
+        out[n] = 0;
+    return n != 0;
+}
+
+static void cut_name(char *name);
+
 /* Windows' own name of the device, where it has one, and its first ID. */
 static void row_about(struct work *w, struct setup_device_row *row, const char *id)
 {
     static struct x86_instance seen;
-    static char name[512];
-    SP_DEVINFO_DATA d;
-    HDEVINFO h;
-    DWORD type, length;
+    static char name[PAGE_NAME];
     row_text(row->instance, id, sizeof(row->instance));
-    h = open_device(w, id, &d);
-    if (h != INVALID_HANDLE_VALUE) {
-        real_zero(name, sizeof(name));
-        if (w->a.property(h, &d, SPDRP_DEVICEDESC, &type, (PBYTE)name, sizeof(name) - 1, &length) &&
-            name[0])
-            row_text(row->name, name, sizeof(row->name));
-        w->a.inf.destroy(h);
+    if (windows_name(w, id, name, sizeof(name))) {
+        cut_name(name);
+        row_text(row->name, name, sizeof(row->name));
     }
     if (x86_identity(&w->st, id, &seen) == PORT_OK && seen.hardware_len)
         row_text(row->hardware_id, seen.hardware, sizeof(row->hardware_id));
+}
+
+/* A name as a page shows it: 60 characters at most, cut between two with
+ * "...". */
+static void cut_name(char *name)
+{
+    unsigned i = 0, cut = 0, wide;
+    while (name[i]) {
+        wide = name[i + 1] && IsDBCSLeadByte((BYTE)name[i]) ? 2 : 1;
+        if (i + wide <= SHOWN_NAME - 3)
+            cut = i + wide;
+        i += wide;
+    }
+    if (i > SHOWN_NAME)
+        lstrcpyA(name + cut, "...");
+}
+
+/* The next free label for id: name, with a number where one of that name is
+ * labelled already, or where the plan has two. */
+static const char *label(struct work *w, const char *id, const char *name, unsigned number)
+{
+    static char spare[PAGE_NAME + 16];
+    char *out = spare, digit[12];
+    unsigned end, digits = 0;
+    if (w->paged_count < SETUP_DEVICE_ROWS && (unsigned)lstrlenA(id) < sizeof(w->paged[0].id)) {
+        lstrcpyA(w->paged[w->paged_count].id, id);
+        lstrcpyA(w->paged[w->paged_count].name, name);
+        out = w->paged[w->paged_count++].label;
+    }
+    lstrcpyA(out, name);
+    if (!number)
+        return out;
+    end = (unsigned)lstrlenA(out);
+    do
+        digit[digits++] = (char)('0' + number % 10);
+    while ((number /= 10) != 0);
+    out[end++] = ' ';
+    out[end++] = '(';
+    while (digits)
+        out[end++] = digit[--digits];
+    out[end++] = ')';
+    out[end] = 0;
+    return out;
+}
+
+/* What Windows calls a device, else what it is, as a page shows it. */
+static void shown_name(struct work *w, const char *id, const char *what, char *out)
+{
+    if (!windows_name(w, id, out, PAGE_NAME))
+        row_text(out, what, PAGE_NAME);
+    cut_name(out);
+}
+
+/* The labels of the plan's devices, made once: two of one name are numbered
+ * in the plan's order. */
+static void set_labels(struct work *w)
+{
+    static char name[PAGE_NAME];
+    unsigned i, j, at, n;
+    for (i = 0; i < w->targets; ++i) {
+        shown_name(w, w->target[i].id.id, names[w->target[i].role], name);
+        label(w, w->target[i].id.id, name, 0);
+    }
+    for (i = 0; i < w->lefts; ++i) {
+        shown_name(w, w->left[i].id, "USB touch screen", name);
+        label(w, w->left[i].id, name, 0);
+    }
+    for (i = 0; i < w->rows.count; ++i) {
+        const struct setup_device_row *row = &w->rows.row[i];
+        if (row->found && !row->selected && row->can_leave && !row->windows_screen) {
+            shown_name(w, row->instance, row->name, name);
+            label(w, row->instance, name, 0);
+        }
+    }
+    n = w->paged_count;
+    for (i = 0; i < n; ++i) {
+        unsigned count = 0;
+        for (j = 0, at = 0; j < n; ++j)
+            if (!lstrcmpiA(w->paged[j].name, w->paged[i].name)) {
+                ++count;
+                if (j <= i)
+                    at = count;
+            }
+        if (count > 1) {
+            unsigned end = (unsigned)lstrlenA(w->paged[i].label);
+            char *out = w->paged[i].label;
+            out[end++] = ' ';
+            out[end++] = '(';
+            if (at > 9)
+                out[end++] = (char)('0' + at / 10);
+            out[end++] = (char)('0' + at % 10);
+            out[end++] = ')';
+            out[end] = 0;
+        }
+    }
+}
+
+/* A device on a page or in a message. Its label is made with the plan's and
+ * stays; a device that comes later takes the next number of its name. */
+static const char *page_name(struct work *w, const char *id, const char *what)
+{
+    static char name[PAGE_NAME];
+    unsigned i, count = 0;
+    if (!w->paged_count)
+        set_labels(w);
+    for (i = 0; i < w->paged_count; ++i)
+        if (same(w->paged[i].id, id))
+            return w->paged[i].label;
+    shown_name(w, id, what, name);
+    for (i = 0; i < w->paged_count; ++i)
+        count += !lstrcmpiA(w->paged[i].name, name);
+    return label(w, id, name, count ? count + 1 : 0);
+}
+
+/* The same in a message, whose log gets the ID. */
+static const char *device_shown(struct work *w, const char *id, const char *what)
+{
+    const char *name;
+    char line[TRACE_LINE];
+    /* A console run keeps the ID, which tells one device from another. */
+    if (!window_there(w))
+        return id;
+    name = page_name(w, id, what);
+    line[0] = 0;
+    trace_id(line, id);
+    trace(w, "Device: ", line, NULL);
+    trace(w, "  shown as: ", name, NULL);
+    return name;
+}
+
+static const char *target_shown(struct work *w, const struct target *t)
+{
+    return device_shown(w, t->id.id, names[t->role]);
 }
 
 /* A found device's row; "why" says why it cannot be changed. */
@@ -3104,7 +3970,6 @@ static void select_apple(struct work *w)
         select_listed(w, X86_UAPPLE);
 }
 
-static int window_there(const struct work *w);
 static const char *child_id(enum x86_role role);
 
 /* A screen /USB names; a touch pad is not one. */
@@ -3143,15 +4008,74 @@ static int bus_chosen(struct work *w, const struct target *t)
     return 0;
 }
 
+/* The record says that Setup meant to take the device, not that it did: a run
+ * that stopped or failed leaves the entry on a device that does not run our
+ * driver. Such a device is not installed: in a record that was not completed,
+ * and in a completed one where it is on Windows' own driver or back on the
+ * driver the entry names. */
+static int not_done(const struct work *w, const struct target *t)
+{
+    static struct x86_binding was;
+    char inf[SETUP_ROOT];
+    if (!t->recorded || t->ours || !t->readable)
+        return 0;
+    if (w->state != STATE_INSTALLED || t->now.unbound || stock_inf(t->now.inf_path))
+        return 1;
+    return earlier(w, t->id.id, inf, &was) && same_driver(&t->now, inf, &was);
+}
+
+/* Whether a recorded entry holds another maker's driver or a filter, or
+ * cannot be read: what Windows could not bring back by itself. */
+static int holds_original(const struct work *w, const char *id)
+{
+    static char list[FILTERS];
+    char path[SETUP_ROOT], inf[SETUP_ROOT];
+    DWORD unbound = 0;
+    unsigned lower;
+    if (!device_key(w, id, 0, path))
+        return 1;                       /* it is recorded: it cannot be read */
+    for (lower = 0; lower < 2; ++lower)
+        if (!recorded_filters(w, id, (int)lower, list) || list[0])
+            return 1;
+    if (read_value(w, path, "Unbound", REG_DWORD, &unbound, sizeof(unbound), NULL) != 1)
+        return 1;
+    return !unbound && (read_value(w, path, "Inf", REG_SZ, inf, sizeof(inf), NULL) != 1 || !stock_inf(inf));
+}
+
 /* The devices an install takes: what the selectors find, and those of an
  * interrupted run that the selectors no longer recognise. */
+/* What Setup leaves as it is from Windows 8 on (record 0019, section 5), ours
+ * from before an upgrade included: SMBus and I2C, on which the computer's own
+ * keyboard can rest, and touch screens, which only Windows' own driver serves
+ * there. The PS/2 mouse or pad is offered: only its node takes the driver. The
+ * driver still holds the keyboard off while it probes the mouse (issue 0009). */
+static int left_to_windows(enum x86_role role)
+{
+    return role == X86_SMB || role == X86_SMOU || role == X86_I2C ||
+           role == X86_HIDI || role == X86_HIDK || role == X86_HIDM || role == X86_UELAN ||
+           role == X86_TOUCH || role == X86_TOUCH7 || role == X86_UTOUCH || role == X86_UTOUCH7;
+}
+
+#define INPUT_KEPT "Windows runs this device with its own driver."
+#define OURS_KEPT "Installed already. Removing RDC WinHID gives it back."
+
+/* A game pad driver does not belong on a whole composite device; one that
+ * cannot be read is not known to be none. */
+static int composite_pad(struct work *w, const struct target *t)
+{
+    static struct x86_instance now;
+    return (t->role == X86_PAD2 || t->role == X86_PADX) &&
+           (x86_identity(&w->st, t->id.id, &now) != PORT_OK ||
+            listed((const char *)now.compatible, "USB\\COMPOSITE"));
+}
+
 static void select_devices(struct work *w)
 {
     struct x86_instance found;
     struct target *t;
     const char *inf;
     unsigned i;
-    int chosen;
+    int chosen, again;
     real_zero(&found, sizeof(found));
     add_recorded(w);
     /* A recorded device that is not there now waits for its return. */
@@ -3190,7 +4114,35 @@ static void select_devices(struct work *w)
         t->shared = t->role == X86_I2C && in_use(t) && same(t->now.service, services[X86_I2C]);
         /* A controller another driver works with stays with it. */
         if (!t->shared && (t->role == X86_SMB || t->role == X86_I2C) && in_use(t)) {
-            note(w, "Another driver uses the controller", w->target[i].id.id);
+            note(w, "Another driver uses the controller", target_shown(w, &w->target[i]));
+            device_row(w, t, 0, "Another driver uses it.");
+            w->target[i] = w->target[--w->targets];
+            continue;
+        }
+        /* One that an earlier Setup took stays as it is: it is not bound
+         * again, and the removal gives it back. */
+        if (t->recorded && composite_pad(w, t)) {
+            device_row(w, t, 0, t->ours ? OURS_KEPT : INPUT_KEPT);
+            w->target[i] = w->target[--w->targets];
+            continue;
+        }
+        if (left_to_windows(t->role) && only_windows_serves(w)) {
+            /* One that runs ours since before an upgrade is not Windows' own. */
+            if (!t->ours && !(w->withheld & WITHHELD_OTHERS))
+                report(w, INPUT_KEPT, NULL);
+            w->withheld |= t->ours ? WITHHELD_OURS : WITHHELD_OTHERS;
+            device_row(w, t, 0, t->ours ? OURS_KEPT : INPUT_KEPT);
+            w->target[i] = w->target[--w->targets];
+            continue;
+        }
+        /* A game pad that another driver serves stays with it, Microsoft's for the Xbox 360
+         * pads above all (record 0020, section 4). One that cannot be read is not taken on XP
+         * and later. */
+        if ((t->role == X86_PAD2 || t->role == X86_PADX) && in_use(t) &&
+            ((t->role == X86_PADX && !t->readable) || pad_case_of(w, t, &t->now) == PAD_KEPT)) {
+            if (t->readable && same(t->now.service, services[t->role]))
+                w->pad_service_taken = 1;
+            note(w, "Another driver uses it", t->id.id);
             device_row(w, t, 0, "Another driver uses it.");
             w->target[i] = w->target[--w->targets];
             continue;
@@ -3217,8 +4169,20 @@ static void select_devices(struct work *w)
         /* A run that did not see them has left it out by itself. */
         if (chosen)
             leave(w, t->id.id, 0);
-        if (!t->ours && (t->shared || !t->recorded) && (left_at(w, t->id.id) >= 0 ||
-            !(ticked(w, t) || chosen))) {
+        /* A child comes with its parent: it has no tick of its own. */
+        again = not_done(w, t);
+        /* Nobody is asked and the choice is not known: only what already runs
+         * ours is taken. An entry of an earlier run that did not come to bind
+         * can be of a row cleared since. */
+        if (w->unsure && w->unattended && !t->ours && !(t->shared && chosen)) {
+            trace(w, "Choice: not known after a stopped run, left for an attended one: ",
+                  target_shown(w, t), NULL);
+            device_row(w, t, 0, NULL);
+            w->target[i] = w->target[--w->targets];
+            continue;
+        }
+        if (!t->ours && (t->shared || !t->recorded || (again && parent_role(t->role))) &&
+            (left_at(w, t->id.id) >= 0 || !(ticked(w, t) || chosen || again))) {
             /* Kept with the record, so that an unattended run leaves it too. */
             leave(w, t->id.id, 1);
             device_row(w, t, 0, NULL);
@@ -3228,8 +4192,8 @@ static void select_devices(struct work *w)
         /* The bus another installation runs is ticked like a device: its
          * children get drivers. Once installed it cannot be changed. */
         device_row(w, t, 1, t->shared ? (chosen ? "" : NULL) :
-                   t->ours || t->recorded ?
-                   "Installed already. Removing RDC WinHID gives it back." : NULL);
+                   again ? (parent_role(t->role) ? NULL : "") :
+                   t->ours || t->recorded ? OURS_KEPT : NULL);
         w->wanted |= with_children(w, t->role) & ~(t->shared ? 1U << X86_I2C : 0U);
         ++i;
     }
@@ -3247,6 +4211,9 @@ static void select_devices(struct work *w)
         /* The screens box does not take a maker's screen. */
         if (w->left[i].maker)
             row_text(row->reason, "Another driver uses it.", sizeof(row->reason));
+        else if (w->left[i].native)
+            row_text(row->reason, "Windows itself serves this USB touch screen. It keeps its driver.",
+                     sizeof(row->reason));
         else {
             row->can_leave = row->windows_screen = 1;
             /* As the devices above, until the user ticks it. */
@@ -3315,6 +4282,40 @@ static int loads_ours(const struct work *w)
             return 1;
     }
     return 0;
+}
+
+/* 1 when the value is read and set. One that cannot be read refuses nothing,
+ * and the log says that it was not read. */
+static int switched_on(const struct work *w, const char *path, const char *name)
+{
+    DWORD value;
+    int found = read_value(w, path, name, REG_DWORD, &value, sizeof(value), NULL);
+    if (found < 0)
+        trace(w, "A Windows setting could not be read: ", name, NULL);
+    return found == 1 && value;
+}
+
+/* Why this Windows would not load these drivers at all, or NULL (record 0019,
+ * section 5). Under Secure Boot, Windows 8 and later load no driver that
+ * Microsoft did not sign, and no guest has yet shown these images to load under
+ * memory integrity, which 64-bit Windows alone has. A driver refused at a later
+ * start would leave its device dead. Earlier Windows has neither value. */
+static const char *refused_by_windows(const struct work *w)
+{
+    if (switched_on(w, "SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State",
+                    "UEFISecureBootEnabled"))
+        return "Windows does not load these drivers while Secure Boot is on. To use them, turn "
+               "Secure Boot off in the computer's BIOS or UEFI settings, then run Setup again. "
+               "Secure Boot protects Windows against changed startup files. If BitLocker protects "
+               "this PC, have its recovery key ready first. Turn it off only if you accept that.";
+    if (w->r->arch == ARCH_AMD64 &&
+        switched_on(w, "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\"
+                       "HypervisorEnforcedCodeIntegrity", "Enabled"))
+        return "Windows does not load these drivers while Memory integrity is on. To use them, "
+               "open Windows Security, Device security, Core isolation, and turn Memory integrity "
+               "off. Restart Windows, then run Setup again. Memory integrity protects Windows "
+               "against harmful drivers. Turn it off only if you accept that.";
+    return NULL;
 }
 
 /* The package is whole, but Windows does not trust its signer. */
@@ -3425,8 +4426,9 @@ static void finish(struct work *w, enum setup_exit code, enum setup_reason reaso
 
 static void plan_target(struct work *w, const struct target *t)
 {
+    /* The window hides the ID's line: what names the device stands above it. */
     put(w, "  ");
-    put(w, names[t->role]);
+    put(w, window_there(w) ? page_name(w, t->id.id, names[t->role]) : names[t->role]);
     put(w, "\r\n    ");
     put(w, t->id.id);
     put(w, "\r\n    Present driver: ");
@@ -3462,11 +4464,13 @@ static void plan_left(struct work *w)
     unsigned i;
     int hint = 0;
     for (i = 0; i < w->lefts; ++i) {
-        put(w, "  USB touch screen\r\n    ");
+        put(w, "  ");
+        put(w, window_there(w) ? page_name(w, w->left[i].id, "USB touch screen") : "USB touch screen");
+        put(w, "\r\n    ");
         put(w, w->left[i].id);
         put(w, w->left[i].maker ? "\r\n    Another driver serves this USB touch screen. It keeps its driver.\r\n" :
                                   "\r\n    Windows itself serves this USB touch screen. It keeps its driver.\r\n");
-        hint |= !w->left[i].maker;
+        hint |= !w->left[i].maker && !w->left[i].native;
     }
     if (hint)
         put(w, "    To install the RDC driver for it, run SETUP /USB.\r\n");
@@ -3475,7 +4479,7 @@ static void plan_left(struct work *w)
         if (!row->found || row->selected || !row->can_leave || row->windows_screen)
             continue;
         put(w, "  ");
-        put(w, row->name);
+        put(w, window_there(w) ? page_name(w, row->instance, row->name) : row->name);
         put(w, "\r\n    ");
         put(w, row->instance);
         put(w, "\r\n    Not selected: it keeps its driver.\r\n");
@@ -3500,6 +4504,10 @@ static int agreed(struct work *w, const char *question, int window)
     if (w->unattended)
         return w->ui->show(0) >= 0 ? 1 : (finish(w, EXIT_FAILED, REASON_ACCESS), 0);
     put(w, question);
+    /* Of the questions, only the installation's is asked in the window. */
+    if (w->ui->asks)
+        /* A run that only gives something back asks in the window too. */
+        w->ui->asks(window && !w->serial_off && (w->targets || w->serial_write));
     answer = window && w->ui->choose ? ask_window(w, 1) : w->ui->show(1);
     if (answer == 2)
         return -1;
@@ -3887,6 +4895,52 @@ static int own_bus(const struct work *w)
     return 0;
 }
 
+/* One table of the firmware's as Windows keeps it: maker, table and
+ * revision, then the bytes. */
+static int table_names(const struct work *w, const char *path, unsigned depth, const char *id)
+{
+    char name[SETUP_ROOT], child[SETUP_ROOT];
+    HKEY key;
+    DWORD index, type = 0, size = 0, i, n = (DWORD)lstrlenA(id);
+    BYTE *data;
+    LONG error;
+    int found = 0;
+    if (w->a.open(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return 0;
+    if (depth) {
+        for (index = 0; !found && index < 16; ++index) {
+            if (w->a.enum_key(key, index, name, sizeof(name)) != ERROR_SUCCESS)
+                break;
+            found = join(child, sizeof(child), path, name) && table_names(w, child, depth - 1, id);
+        }
+    } else {
+        error = w->a.query(key, "00000000", NULL, &type, NULL, &size);
+        data = (error == ERROR_SUCCESS || error == ERROR_MORE_DATA) && type == REG_BINARY &&
+               size >= n && size <= ACPI_TABLE ? HeapAlloc(GetProcessHeap(), 0, size) : NULL;
+        if (data) {
+            if (w->a.query(key, "00000000", NULL, &type, data, &size) == ERROR_SUCCESS)
+                for (i = 0; !found && i + n <= size; ++i) {
+                    DWORD k;
+                    for (k = 0; k < n && data[i + k] == (BYTE)id[k]; ++k)
+                        ;
+                    /* A whole AML string: its prefix before, its end after. */
+                    found = k == n && i && data[i - 1] == 0x0D && i + n < size && !data[i + n];
+                }
+            HeapFree(GetProcessHeap(), 0, data);
+        }
+    }
+    w->a.close(key);
+    return found;
+}
+
+/* Windows lists the ELAN panel's node only once its controller has had a
+ * driver. Before that the firmware's DSDT names it; a panel that only another
+ * table names is offered by the next run. */
+static int elan_there(const struct work *w)
+{
+    return key_exists(w, ELAN_NODE) || table_names(w, "HARDWARE\\ACPI\\DSDT", 3, "ELAN0001");
+}
+
 static int ask_window(struct work *w, int question)
 {
     struct inf_setup_choice c;
@@ -3896,8 +4950,9 @@ static int ask_window(struct work *w, int question)
     int panels = -1, apple = -1, elan = -1;            /* the rows of the untried groups */
     enum x86_role role = applies(w, X86_UTOUCH) ? X86_UTOUCH : X86_UTOUCH7;
     unsigned i;
+    /* No I2C controller can be chosen from Windows 8 on: no ELAN row there. */
     if (applies(w, X86_I2C) && applies(w, X86_UELAN) && w->pack[X86_I2C].digest[0] &&
-        w->pack[X86_UELAN].digest[0])
+        w->pack[X86_UELAN].digest[0] && !only_windows_serves(w))
         elan = 0;
     had = serial_recorded(w, recorded) == 1;
     real_zero(&c, sizeof(c));
@@ -3913,9 +4968,8 @@ static int ask_window(struct work *w, int question)
     c.devices = &w->rows;
     if (applies(w, role) && w->pack[role].digest[0]) {
         panels = c.untried_count++;
-        c.untried[panels].label = "Untried USB touch panels and Wacom tablets";
-        c.untried[panels].description = "Drivers for some older USB touch panels and Wacom pen tablets. "
-                                        "They have never been tried on a real one.";
+        c.untried[panels].label = "USB touch panels and Wacom tablets";
+        c.untried[panels].description = "Drivers for some older USB touch panels and Wacom pen tablets.";
         c.untried[panels].found = w->untried_found;
         /* One that is installed goes with the removal of the whole. */
         c.untried[panels].usable = w->untried_found && !w->untried_recorded;
@@ -3923,8 +4977,8 @@ static int ask_window(struct work *w, int question)
     }
     if (applies(w, X86_UAPPLE) && w->pack[X86_UAPPLE].digest[0]) {
         apple = c.untried_count++;
-        c.untried[apple].label = "Untried Apple USB trackpads";
-        c.untried[apple].description = "A driver for Apple USB trackpads. It has never been tried on a real one.";
+        c.untried[apple].label = "Apple USB trackpads";
+        c.untried[apple].description = "A driver for Apple USB trackpads.";
         c.untried[apple].found = w->apple_found;
         c.untried[apple].usable = w->apple_found && !w->apple_recorded;
         c.untried[apple].on = (w->apple && w->apple_found) || w->apple_recorded;
@@ -3932,15 +4986,11 @@ static int ask_window(struct work *w, int question)
     if (elan >= 0) {
         struct setup_untried *u = &c.untried[c.untried_count];
         elan = c.untried_count++;
-        u->label = "Untried ELAN I2C touch screens";
-        u->description = "A driver for ELAN I2C touch screens. It has never been tried on a real one. "
-                         "Windows must be restarted.";
-        u->found = key_exists(w, ELAN_NODE);
+        u->label = "ELAN I2C touch screens";
+        u->description = "A driver for ELAN I2C touch screens. Windows must be restarted.";
+        u->found = elan_there(w);
         /* The tick chooses no controller: which one has the screen is not
-         * known, so the user ticks the controller first. Windows writes the
-         * screen's node once the controller has had a driver, and the node
-         * stays when the controller is given back: where it is not there on a
-         * first installation, the next run offers the row. */
+         * known, so the user ticks the controller first. */
         u->usable = u->found && !w->elan_recorded && own_bus(w);
         u->on = w->elan && (w->elan_recorded || (u->found && own_bus(w)));
     }
@@ -4459,7 +5509,7 @@ static int install_programs(struct work *w)
         command[0] = '"';
         lstrcpyA(command + 1, to);
         lstrcpyA(command + lstrlenA(command), "\" /uninstall");
-        ok &= write_text(w, REMOVE_KEY, "DisplayName", "RDC WinHID") &&
+        ok &= write_text(w, REMOVE_KEY, "DisplayName", "RDC WinHID " RDCH_PRODUCT_VERSION) &&
               write_text(w, REMOVE_KEY, "DisplayVersion", RDCH_PRODUCT_VERSION) &&
               write_text(w, REMOVE_KEY, "Publisher", "Retro Driver Consortium") &&
               write_text(w, REMOVE_KEY, "UninstallString", command);
@@ -4473,7 +5523,7 @@ static int remove_programs(struct work *w)
 {
     char path[SETUP_ROOT];
     unsigned i;
-    int ok = 1;
+    int ok = 1, stopped;
     enum setup_status status;
     for (i = 0; i < sizeof(menus) / sizeof(menus[0]); ++i)
         if (join(path, sizeof(path), w->r->install_dir, menus[i].program)) {
@@ -4488,6 +5538,15 @@ static int remove_programs(struct work *w)
             }
         }
     ok &= delete_value(w, RUN_KEY, "RdcHidMon");
+    /* A running status program keeps its icon and holds its file. */
+    stopped = real_stop_status(w->r);
+    if (stopped > 0)
+        trace(w, "Program: stopped RDCHMON.EXE", NULL, NULL);
+    else if (stopped < 0) {
+        /* Its file goes at the next start, and so does the program. */
+        trace(w, "Program: RDCHMON.EXE still runs, until the restart", NULL, NULL);
+        w->out->restart = 1;
+    }
     for (i = 0; i < sizeof(programs) / sizeof(programs[0]); ++i)
         if (!join(path, sizeof(path), w->r->system_root, programs[i].to) || !remove_file(w, path)) {
             ok = 0;
@@ -4498,11 +5557,24 @@ static int remove_programs(struct work *w)
     return ok && delete_tree(w, REMOVE_KEY);
 }
 
+/* Saved at once and for itself: no unattended run installs what was refused,
+ * whatever becomes of the run or of the device's record. */
+static void keep_refusal(struct work *w, const char *id)
+{
+    if (w->declined == w->declined_before)
+        return;
+    leave(w, id, 1);
+    if (save_left(w))
+        (void)flush_record(w);
+}
+
 static void not_installed(struct work *w, struct target *t)
 {
     t->failed = 1;
-    report(w, w->declined ? "Windows did not get your permission to install the driver for" :
-              "The driver was not installed for", t->id.id);
+    t->refused = w->declined != w->declined_before;
+    report(w, t->refused ? "Windows did not get your permission to install the driver for" :
+              "The driver was not installed for", target_shown(w, t));
+    keep_refusal(w, t->id.id);
 }
 
 /* A device added in this run that did not get the driver, mostly because the
@@ -4528,13 +5600,46 @@ static void forget_failed(struct work *w)
             (t->had_ours && (t->role == X86_SMB || t->role == X86_I2C)))
             continue;
         read_target(w, t);
+        /* A maker's driver is known from before the change, so an entry that
+         * cannot be read is not taken for one without a driver. */
         if (!t->readable || t->ours ||
-            (earlier(w, t->id.id, inf, &was) && !same_driver(&t->now, inf, &was)))
+            (earlier(w, t->id.id, inf, &was) ? !same_driver(&t->now, inf, &was) : t->maker))
             continue;
-        leave(w, t->id.id, w->declined);
         if (save_left(w) && device_key(w, t->id.id, 0, path))
             write_text(w, path, "Instance", "-");
     }
+}
+
+/* Every maker's driver that this run took off a device is on it again. Where
+ * one is not, or that cannot be told, the record stays for a later removal
+ * to try again. */
+static int makers_back(struct work *w)
+{
+    static struct x86_binding was;
+    char inf[SETUP_ROOT];
+    struct target *t;
+    unsigned i;
+    for (i = 0; i < w->targets; ++i) {
+        t = &w->target[i];
+        /* Also one a failed install left without a driver. */
+        if (!t->maker)
+            continue;
+        read_target(w, t);
+        if (!t->readable || !earlier(w, t->id.id, inf, &was) || !same_driver(&t->now, inf, &was))
+            return 0;
+    }
+    return 1;
+}
+
+/* A first installation that changed nothing keeps only what the user left
+ * out, so that no later run installs that unasked. */
+static int drop_record(struct work *w)
+{
+    if (!save_left(w))
+        return 0;
+    if (!w->left_outs && !w->unsure)
+        return delete_tree(w, RECORD_KEY);
+    return delete_value(w, RECORD_KEY, "State") && drop_incomplete(w) && flush_record(w);
 }
 
 static const char *child_id(enum x86_role role)
@@ -4793,14 +5898,11 @@ static int late_controller(struct work *w, unsigned parent)
     return key_exists(w, BOOT_MARK) || will_be_late(w, parent);
 }
 
-/* The bus driver lists the ELAN node only with this setting. The value from before is in the
+/* The bus driver lists the ELAN node only with this setting, which it reads as it loads. The value from before is in the
  * record, flushed, before the setting changes; removal puts it back. 1 done, 0 failed, and
  * *changed says that the running bus driver has not read it yet. */
-#define ELAN_VALUE "I2cProtocolNodes"
-#define ELAN_WAS "I2cProtocolNodesWas"   /* the value there was */
-#define ELAN_NONE "I2cProtocolNodesNone" /* there was none */
 
-static int elan_setting(struct work *w, int *changed)
+static int elan_setting(struct work *w, int loaded, int *changed)
 {
     char path[SETUP_ROOT];
     DWORD now = 0, one = 1, stored;
@@ -4819,11 +5921,23 @@ static int elan_setting(struct work *w, int *changed)
                  write_value(w, RECORD_KEY, ELAN_NONE, REG_DWORD, &one, sizeof(one))) || !flush_record(w)))
         return 0;
     /* A rerun before the restart finds the value set and no node yet. */
-    if (!mark_unbooted(w) ||
+    if ((loaded && !mark_unbooted(w)) ||
         !write_value(w, path, ELAN_VALUE, REG_DWORD, &one, sizeof(one)) || !flush_system(w))
         return 0;
-    *changed = 1;
+    *changed = loaded;
     return 1;
+}
+
+/* A bus driver that runs has read its settings; another installation's counts
+ * as one that does. */
+static int bus_loaded(const struct work *w)
+{
+    unsigned i;
+    for (i = 0; i < w->targets; ++i)
+        if (w->target[i].role == X86_I2C &&
+            (w->target[i].shared || w->target[i].ours || w->target[i].started))
+            return 1;
+    return w->others;
 }
 
 static int elan_restore(struct work *w)
@@ -4858,19 +5972,24 @@ static int bind_children(struct work *w, unsigned parent, int waits)
         return 1;
     if (w->elan && role == X86_I2C && !w->target[parent].shared) {
         int changed;
-        if (!elan_setting(w, &changed)) {
-            report(w, "The I2C bus setting could not be written for", w->target[parent].id.id);
+        if (!elan_setting(w, 1, &changed)) {
+            report(w, "The I2C bus setting could not be written for", target_shown(w, &w->target[parent]));
             return 0;
         }
         /* The node is there after the next start, also where a rerun comes first. */
         if (changed || key_exists(w, BOOT_MARK))
             w->again = 1;
         if (!elan_nodes(w, parent)) {
-            report(w, "The I2C bus setting could not be written for", w->target[parent].id.id);
+            report(w, "The I2C bus setting could not be written for", target_shown(w, &w->target[parent]));
             return 0;
         }
     }
     if (waits) {
+        /* The panel's node is listed after that start, to a run after it. */
+        if (w->elan && role == X86_I2C && w->target[parent].fresh) {
+            (void)mark_unbooted(w);
+            w->again = 1;
+        }
         /* Windows asks for the restart itself; a late controller still has to
          * be looked at by the run after it. */
         if (late_controller(w, parent) && !found_empty(w, &w->target[parent]))
@@ -4905,11 +6024,11 @@ static int bind_children(struct work *w, unsigned parent, int waits)
         if (child_of(i, role) && held_back(w, (enum x86_role)i)) {
             if (x86_list(&w->st, child_id((enum x86_role)i), w->target[parent].id.id, found, FOUND,
                          &count) != PORT_OK) {
-                report(w, "The devices of this controller could not be read", w->target[parent].id.id);
+                report(w, "The devices of this controller could not be read", target_shown(w, &w->target[parent]));
                 blind = 1;
             } else
                 for (k = 0; k < count; ++k, held = 1)
-                    report(w, KEY_HELD, found[k].id);
+                    report(w, KEY_HELD, device_shown(w, found[k].id, names[i]));
         }
     for (i = 0; children && i < X86_ROLE_COUNT; ++i) {
         if (!child_of(i, role) || !applies(w, (enum x86_role)i) || elan_off(w, i))
@@ -4929,6 +6048,9 @@ static int bind_children(struct work *w, unsigned parent, int waits)
             }
             t->id = found[k];
             read_target(w, t);
+            /* One the user refused waits for a run that can ask again. */
+            if (w->unattended && !t->ours && left_at(w, t->id.id) >= 0)
+                continue;
             /* One that showed nothing before is left as it is, also with its
              * maker's driver: to try it again would end in another restart
              * every time. A node that a removal left with our service and no
@@ -4939,7 +6061,7 @@ static int bind_children(struct work *w, unsigned parent, int waits)
                 if (!stale || null_driver(w, t, NULL)) {
                     if (stale)
                         forget_reinstall(w, t);
-                    note(w, "No input device on", t->id.id);
+                    note(w, "No input device on", target_shown(w, t));
                     t->empty = 1;
                     continue;
                 }
@@ -4950,10 +6072,25 @@ static int bind_children(struct work *w, unsigned parent, int waits)
              * Setup does not run beside those (old_platform_input). */
             restart = w->out->restart;
             w->out->restart = 0;
-            if ((!t->recorded && !record_device(w, t)) || !flush_record(w) || !take(w, t) ||
-                !bind_children(w, (unsigned)(t - w->target), w->out->restart)) {
+            t->added |= !t->recorded;
+            w->declined_before = w->declined;
+            if ((!t->recorded && !record_device(w, t)) || !flush_record(w)) {
                 ok = 0;
-                report(w, "The driver was not installed for", t->id.id);
+                report(w, "The driver was not installed for", target_shown(w, t));
+            } else if (!take(w, t)) {
+                /* As one of the window's: a refused one is left out. */
+                ok = 0;
+                not_installed(w, t);
+                t->failed = !w->out->restart;
+            } else {
+                if (left_at(w, t->id.id) >= 0) {
+                    leave(w, t->id.id, 0);
+                    ok &= save_left(w);
+                }
+                if (!bind_children(w, (unsigned)(t - w->target), w->out->restart)) {
+                    ok = 0;
+                    report(w, "The driver was not installed for", target_shown(w, t));
+                }
             }
             w->out->restart |= restart;
         }
@@ -4964,7 +6101,7 @@ static int bind_children(struct work *w, unsigned parent, int waits)
     HeapFree(GetProcessHeap(), 0, found);
     if (!children && !read) {
         /* That says nothing about what is there. */
-        report(w, "The devices of this controller could not be read", w->target[parent].id.id);
+        report(w, "The devices of this controller could not be read", target_shown(w, &w->target[parent]));
         ok = 0;
     } else if (!children && role == X86_I2C && !w->target[parent].shared) {
         w->target[parent].bare = 1;
@@ -4974,7 +6111,7 @@ static int bind_children(struct work *w, unsigned parent, int waits)
     } else if (!children && !w->target[parent].shared) {
         if (!held)
             report(w, role == X86_SMB ? "No touch pad was found on the controller" :
-                      "The device is not a keyboard or pointing device", w->target[parent].id.id);
+                      "The device is not a keyboard or pointing device", target_shown(w, &w->target[parent]));
         /* A HID device keeps its node, without a driver: a removed one is
          * found anew at the next start. */
         w->target[parent].nothing = role == X86_HIDI;
@@ -5033,9 +6170,12 @@ static void install(struct work *w)
 {
     char com[8], now[SERIAL_TEXT * 4];
     unsigned i, first, failed = 0;
-    int warn, other, pads, screens, agree, later = 0, mouse = 0, restart, settled, same_mouse, wait, renew, done;
+    int warn, other, pads, screens, agree, later = 0, mouse = 0, restart, settled, same_mouse, wait, renew, done, back;
+    const char *refused;
     char inventory[SETUP_ROOT];
     unsigned count, reported = (unsigned)lstrlenA(w->out->report);
+    DWORD mark = 1;
+    int choosing;
     struct target *t;
     w->screens = w->args->usb > 0;
     w->untried = w->args->untried_touch > 0;
@@ -5048,7 +6188,9 @@ static void install(struct work *w)
         serial_full(w->args->request.serial, w->asked);
 plan:
     w->targets = w->wanted = 0;
+    w->paged_count = 0;
     w->missing = NULL;
+    w->withheld = 0;
     w->out->report[reported] = 0;
     warn = other = pads = screens = 0;
     if (old_platform_input(w)) {
@@ -5069,10 +6211,14 @@ plan:
                 put(w, "No touch screen can be used on this serial port.\r\n");
             else if (any_left(w))
                 put(w, "No device is selected.\r\n");
+            else if (w->withheld)
+                put(w, w->withheld & WITHHELD_OTHERS ? INPUT_KEPT "\r\n" : OURS_KEPT "\r\n");
             else if (!w->lefts)
                 put(w, "No supported touch pad, touch screen or mouse was found\r\n");
             /* A port that cannot be used is shown with the way back to it;
              * without the question the wizard would end the run. */
+            if (w->ui->asks)
+                w->ui->asks(0);
             i = w->ui->log() ? (unsigned)ask_window(w, w->serial_bad) : 1U;
             if (i == 2) {
                 trace(w, "Again: the choice changed, the plan is made again", NULL, NULL);
@@ -5095,7 +6241,12 @@ plan:
                 w->missing = x86_packages[i].inf;
                 report(w, "The driver package cannot be used", w->missing);
             }
-        if (!w->missing) {
+        if (!w->missing && w->withheld) {
+            if (!(w->withheld & WITHHELD_OTHERS))
+                report(w, OURS_KEPT, NULL);
+            w->out->explained = 1;
+        }
+        else if (!w->missing) {
             report(w, any_left(w) ? "No device is selected" :
                       "No supported touch pad, touch screen or mouse was found", NULL);
             /* The line above says it; no file or setting was left alone. */
@@ -5133,6 +6284,13 @@ plan:
             same_mouse &= done || ((i == X86_HIDI || i == X86_HIDK || i == X86_HIDM) &&
                                    !w->pack[i].published[0] && key_exists(w, EMPTY_KEY));
         }
+    refused = settled ? NULL : refused_by_windows(w);
+    if (refused) {
+        report(w, refused, NULL);
+        w->out->explained = 1;
+        finish(w, EXIT_REFUSED, REASON_SOURCE);
+        return;
+    }
     for (i = 0; i < X86_ROLE_COUNT; ++i) {
         if (!(w->wanted & (1U << i)))
             continue;
@@ -5163,7 +6321,11 @@ plan:
     }
     w->settled = settled;
     w->ui->clear();
-    put(w, w->state == STATE_INSTALLING ? "An earlier installation was interrupted. Setup continues it.\r\n" :
+    /* The labels are the finished plan's: a notice before it can have named
+     * a device from the lists as they then were. */
+    w->paged_count = 0;
+    put(w, w->serial_off && !w->targets ? "Setup removes the driver for serial touch screens.\r\n" :
+           w->state == STATE_INSTALLING ? "An earlier installation was interrupted. Setup continues it.\r\n" :
            w->state == STATE_REMOVING ? "An earlier removal was interrupted. Setup installs again.\r\n" :
            "Setup installs the drivers for these devices.\r\n");
     for (i = 0; i < w->targets; ++i) {
@@ -5184,6 +6346,8 @@ plan:
         put(w, w->serial);
         put(w, "\r\n");
     }
+    if (w->serial_off && w->targets)
+        put(w, "  Removed: driver for serial touch screens\r\n");
     if (w->serial_bad)
         put(w, "No touch screen can be used on this serial port.\r\n");
     plan_left(w);
@@ -5192,12 +6356,18 @@ plan:
         put(w, w->r->os_major == 5 && w->r->os_minor ?
             "Windows can warn that the driver has not passed Logo testing. Click Continue Anyway.\r\n" :
             "Windows can ask whether to install the driver. Continue the installation there.\r\n");
+    w->keep = w->targets && !settled && w->r->arch == ARCH_AMD64 && w->r->os_major >= 6;
+    if (w->keep)
+        put(w, SETUP_TEST_MODE_KEEP "\r\n");
     if (other && w->unattended) {
         report(w, "Another product drives a device. Run Setup interactively to allow the change", NULL);
         finish(w, EXIT_REFUSED, REASON_CONSENT);
         return;
     }
-    agree = agreed(w, "Install?\r\n", 1);
+    /* A run that takes the serial driver out is not asked about as one that
+     * only installs. */
+    agree = agreed(w, !w->serial_off ? "Install?\r\n" :
+                      w->targets ? "Continue?\r\n" : "Remove?\r\n", 1);
     if (agree < 0) {
         trace(w, "Again: the choice changed, the plan is made again", NULL, NULL);
         goto plan;
@@ -5205,6 +6375,7 @@ plan:
     trace_chosen(w);
     if (!agree)
         return;
+    w->acting = 1;
     if (w->serial_bad) {
         finish(w, EXIT_REFUSED, REASON_SERIAL);
         return;
@@ -5223,21 +6394,36 @@ plan:
     }
 
     /* The record first. A record that cannot be written stops the run
-     * before anything has changed. */
+     * before anything has changed. What is left out leads it: a cut must not
+     * let a later unattended run install that. */
+    choosing = window_there(w);
+    /* The mark is on the disk before the list is changed, and the list
+     * before the mark goes. */
+    if ((choosing && (!write_value(w, RECORD_KEY, CHOOSING, REG_DWORD, &mark, sizeof(mark)) ||
+                      !flush_record(w))) ||
+        !save_left(w) ||
+        (choosing && (!flush_record(w) || !delete_value(w, RECORD_KEY, CHOOSING))) ||
+        (key_exists(w, RECORD_KEY) && !flush_record(w))) {
+        finish(w, EXIT_FAILED, REASON_RECORD);
+        return;
+    }
     for (i = 0; i < w->targets; ++i) {
         t = &w->target[i];
         if (t->shared)
             continue;
         /* The driver that comes back is the one replaced now. */
-        if ((!t->recorded || foreign(w, t)) &&
+        /* One that holds a maker's driver or a filter is never written anew:
+         * that could not be got back. */
+        if ((!t->recorded || (foreign(w, t) && (t->ours || t->role != X86_PS2 || !holds_original(w, t->id.id)))) &&
             (!t->readable || !(t->recorded && t->ours ? record_filters(w, t) : record_device(w, t)))) {
             report(w, t->readable ? "The installation record could not be written" :
-                      "The present driver could not be read", t->id.id);
+                      "The present driver could not be read", target_shown(w, t));
             finish(w, EXIT_FAILED, t->readable ? REASON_RECORD : REASON_EVIDENCE);
             return;
         }
         t->added = !t->recorded;
         t->recorded = 1;
+        t->maker = t->readable && !t->ours && !t->now.unbound && !stock_inf(t->now.inf_path);
     }
     for (i = 0; i < X86_ROLE_COUNT; ++i)
         if ((w->wanted & (1U << i)) && !record_add_digest(w, (enum x86_role)i, w->pack[i].digest)) {
@@ -5251,7 +6437,7 @@ plan:
     }
     /* The /purge of a removal that is not gone on with is forgotten. */
     serial_save(w);
-    if (!delete_value(w, SERIAL_RECORD, "Purge") || !save_left(w) || !serial_remember(w) || !record_state(w, "installing")) {
+    if (!delete_value(w, SERIAL_RECORD, "Purge") || !serial_remember(w) || !record_state(w, "installing")) {
         finish(w, EXIT_FAILED, REASON_RECORD);
         return;
     }
@@ -5265,6 +6451,23 @@ plan:
     for (i = 0; i < first; ++i) {
         t = &w->target[i];
         wait = 0;
+        w->declined_before = w->declined;
+        /* A refused one waits, also where it is recorded already. */
+        if (w->unattended && !t->ours && left_at(w, t->id.id) >= 0)
+            continue;
+        /* A game pad is looked at again before its driver file is copied: one that is left
+         * alone does not get ours. A maker's pad on our service would load that file too. */
+        if (t->role == X86_PAD2 || t->role == X86_PADX) {
+            /* Nor where another maker's file stands under our driver's name. */
+            int held = w->pad_service_taken || foreign_sys(w, t->role) ? 1 : came_since(w, t);
+            if (held) {
+                if (held < 0 || !leave_pad(w, t)) {
+                    ++failed;
+                    report(w, "The installation record could not be written", t->id.id);
+                }
+                continue;
+            }
+        }
         /* A new image goes in before Windows knows its package. One that
          * replaces ours goes in after it: x64 loads it at any start from
          * then on and wants its catalog. */
@@ -5298,11 +6501,17 @@ plan:
          * bound: without the mark another run could judge it too early. */
         if (done && !t->shared && t->role == X86_I2C && will_be_late(w, i) && !found_empty(w, t))
             done = mark_unbooted(w);
+        /* Before the bus driver first loads, the ELAN panel needs no restart.
+         * A failure here is met again by bind_children. */
+        if (done && w->elan && t->role == X86_I2C && !t->shared && !bus_loaded(w)) {
+            int changed;
+            (void)elan_setting(w, 0, &changed);
+        }
         done = done && (t->shared || take(w, t));
         if (renew && !renew_parts(w, t->id.id)) {
             if (done)
                 ++failed;
-            report(w, "Windows did not find all parts of the device again. Run Setup again", t->id.id);
+            report(w, "Windows did not find all parts of the device again. Run Setup again", target_shown(w, t));
         }
         if (done) {
             /* The mouse's driver starts with Windows. */
@@ -5341,12 +6550,14 @@ plan:
             t->unseen = 1;
             continue;
         }
-        note(w, "No input device on", t->id.id);
+        note(w, "No input device on", target_shown(w, t));
         t->empty = give_back(w, t);
+        if (!t->empty)
+            report(w, "The driver could not be given back for", target_shown(w, t));
         if (!t->empty || !write_value(w, EMPTY_KEY, t->id.id, REG_DWORD, &seen, sizeof(seen)))
             ++failed;
     }
-    if (w->again)
+    if (w->again || w->unknown)
         later = 1;
     /* A package goes only when every device has been looked at: a later one,
      * also on another controller, may need it. */
@@ -5371,10 +6582,12 @@ plan:
     if (failed) {
         if (w->declined)
             serial_back(w);
+        /* Asked while the entries are all there. */
+        back = w->state != STATE_NONE || makers_back(w);
         forget_failed(w);
         /* A first installation that changed no device leaves nothing. */
-        if (w->state == STATE_NONE && !w->unsettled && scan_published(w) && take_out(w, ALL_ROLES) &&
-            elan_restore(w) && delete_tree(w, RECORD_KEY) && !w->bound)
+        if (w->state == STATE_NONE && !w->unsettled && back && scan_published(w) && take_out(w, ALL_ROLES) &&
+            elan_restore(w) && drop_record(w) && !w->bound)
             w->changed = 0;
         if (w->declined && (w->bound || w->changed)) {
             report(w, "Setup was cancelled. Some changes were already made. Run Setup again to finish, or remove RDC WinHID.", NULL);
@@ -5560,12 +6773,12 @@ static int leave_bus(struct work *w, int given)
     return scan_published(w);
 }
 
-/* A driver that did not start: the codes of start_failed, on a present
+/* A driver that did not start: the codes of start_failed for /restore, on a present
  * device that runs on ours. */
 static int not_started(struct work *w, struct target *t)
 {
     read_target(w, t);
-    return t->readable && t->ours && !gone(w, t->id.id) && start_failed(w, t);
+    return t->readable && t->ours && !gone(w, t->id.id) && start_failed(w, t, 0) == 1;
 }
 
 /* SETUP /restore, from the status program's message: those devices go back to
@@ -5587,17 +6800,19 @@ static void restore(struct work *w)
         return;
     }
     add_recorded(w);
-    w->ui->clear();
-    put(w, "Setup gives these devices back to Windows, as their driver did not start.\r\n");
     for (i = 0; i < w->targets; ++i) {
         failing[i] = (unsigned char)not_started(w, &w->target[i]);
+        found += failing[i];
+    }
+    /* Only now: each look writes its note on the page. */
+    w->ui->clear();
+    put(w, "Setup gives these devices back to Windows, as their driver did not start.\r\n");
+    for (i = 0; i < w->targets; ++i)
         if (failing[i]) {
-            ++found;
             put(w, "    ");
-            put(w, w->target[i].id.id);
+            put(w, target_shown(w, &w->target[i]));
             put(w, "\r\n");
         }
-    }
     if (!found) {
         w->ui->clear();
         finish(w, EXIT_DONE, REASON_NONE);
@@ -5609,7 +6824,7 @@ static void restore(struct work *w)
     for (i = 0; i < w->targets; ++i)
         if (failing[i] && not_started(w, &w->target[i]) && !give_back(w, &w->target[i])) {
             failed = 1;
-            report(w, "The driver could not be given back for", w->target[i].id.id);
+            report(w, "The driver could not be given back for", target_shown(w, &w->target[i]));
         }
     /* A device taken out of the tree is looked for again, as in a removal. */
     if (w->detect && !w->a.locate(&root, NULL, 0))
@@ -5630,6 +6845,12 @@ static void uninstall(struct work *w)
     DWORD root, purge;
     int failed = 0, given = 0;
     if (w->state == STATE_NONE) {
+        /* The mark of a choice cut before any of it was on the disk goes. */
+        if (w->args->request.mode != SETUP_PREVIEW && choice_lost(w) && !key_exists(w, LEFT_KEY) &&
+            !delete_tree(w, RECORD_KEY)) {
+            finish(w, EXIT_FAILED, REASON_RECORD);
+            return;
+        }
         report(w, "RDC WinHID is not installed", NULL);
         finish(w, EXIT_REFUSED, REASON_REQUEST);
         return;
@@ -5696,9 +6917,18 @@ static void uninstall(struct work *w)
                 if (w->targets != count)
                     break;              /* the controllers stay */
             }
+            /* A pad that Windows gave another driver at the question keeps it. */
+            if (w->target[i].role == X86_PAD2 || w->target[i].role == X86_PADX) {
+                read_target(w, &w->target[i]);
+                if (!w->target[i].ours && !w->target[i].readable && held_elsewhere(w, &w->target[i])) {
+                    report(w, "The present driver could not be read. The device stays as it is",
+                           w->target[i].id.id);
+                    continue;
+                }
+            }
             if (!give_back(w, &w->target[i])) {
                 failed = 1;
-                report(w, "The driver could not be given back for", w->target[i].id.id);
+                report(w, "The driver could not be given back for", target_shown(w, &w->target[i]));
             }
             /* One that failed can have changed the binding too. */
             if (!j)
@@ -5792,8 +7022,14 @@ void inf_setup_run(struct real_system *r, const struct setup_args *args,
         else if ((args->request.operation == SETUP_UPGRADE || args->recover || args->resume ||
                   args->verify) && w->state == STATE_NONE)
             finish(w, EXIT_REFUSED, REASON_REQUEST);
-        else
+        else {
             install(w);
+            /* For the last page: after a success where the plan installed a
+             * driver, and after a run that failed part way with one left. */
+            if (w->acting && w->r->arch == ARCH_AMD64 && w->r->os_major >= 6)
+                out->keep_test_mode = out->code == EXIT_DONE || out->code == EXIT_RESTART ?
+                                      w->keep : any_driver_there(w);
+        }
     }
     if (w->unattended && w->a.inf.mode)
         w->a.inf.mode(old);

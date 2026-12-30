@@ -97,7 +97,7 @@ This replaces the part list of record 0007, 10.3. Each part is on the disk befor
 8. **Settings.** As record 0007, 10.3, part 5.
 9. **Calibration store** (new; section 4.5).
 10. **Coexistence.** As record 0007, 10.3, part 6.
-11. **Setup log.** As record 0007, 10.3, part 7 (`Setup log unavailable.` until task 5.8).
+11. **Setup log.** As record 0007, 10.3, part 7.
 12. `End of the report.`, with `Incomplete:` and the missing parts where there are any.
 
 The volatile lines stay where they are: the time, minutes since start, uptime stamps in logs, transfer counters and activity bits. Everything else is a function of the devices and the installation, so two reports of the same machine differ only where something changed.

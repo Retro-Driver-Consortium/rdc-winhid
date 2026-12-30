@@ -142,6 +142,7 @@ settings with `Ps2Touchpad` at 0 as well.
 | `StickSkipBack` | ps2,smb | not set | 0 to 1 | Suppress movement after an IBM TrackPoint drag release. Power-on 0. |
 | `StickExtDevice` | ps2,smb | not set | 0 to 1 | Enable the IBM TrackPoint's external pointing device. Power-on 1. |
 | `StickMiddleScroll` | ps2,smb | 1 | 0 to 1 | Scroll while the stick's middle button is held; a press released without scrolling stays a middle click. 0 turns scrolling off. |
+| `StickResetCheck` | smb | 1 | 0 to 1 | When data from the TrackPoint was lost and it has been silent for a second, ask it whether it is still on, and set it up again if not. 0 never asks: a stick that reset itself unnoticed then stays off until Windows is restarted. |
 
 ## Stick settings with no effect yet
 

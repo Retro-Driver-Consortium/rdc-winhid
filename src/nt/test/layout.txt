@@ -26,8 +26,8 @@ src/host/nt/i2cif.c src/nt/src/i2cif.c 5c1cfbcf8feea4fd7717ce7a3943a3ad155ec2eb3
 src/host/nt/platpm.h src/nt/src/platpm.h 131e84b59f3bc395eb3d22fe80cc3cc61e48852d14fdcbb5ed97f24a96ee41d5 # new: the power management and PCI inventory entries
 
 # modules: the touch pad engine and its inputs
-src/core/engine/nt/ptp.c src/nt/src/ptp.c 3b87008f9e7b4564f0ff447bd190431c08b0b8a4790dedb70ef3f7ab0ea59f04 pinned-sha256=5b4acb5f74d4fb94dc23c8e418b70d6a112cb0978f84af8f3504b2cfe6d0680d # differs from WINUSB 1.4: traditional scroll default and edge scroll direction, guard pinch, clamp ranges and use Pad Type for button 1, time a touch by the clock of a USB pad, end a contact whose lift was lost
-src/core/engine/nt/ptp.h src/nt/src/ptp.h 893a7f60f5d55cfcbef2972e9c39e79dc3a2d85f95547f8e21ed0c2cfe60471e pinned-sha256=b0a2ce0566895de04407496fb4d6bde777325c58eae5b6a88dd6033fb48a06a4 # NT engine host query and HID button features
+src/core/engine/nt/ptp.c src/nt/src/ptp.c 3b87008f9e7b4564f0ff447bd190431c08b0b8a4790dedb70ef3f7ab0ea59f04 pinned-sha256=46ce240232c9a7847f5f5e729c11f3f812203f3011e811ce6e35fc7753c37164 # differs from WINUSB 1.4: traditional scroll default and edge scroll direction, guard pinch, clamp ranges and use Pad Type for button 1, time a touch by the clock of a USB pad, end a contact whose lift was lost
+src/core/engine/nt/ptp.h src/nt/src/ptp.h 893a7f60f5d55cfcbef2972e9c39e79dc3a2d85f95547f8e21ed0c2cfe60471e pinned-sha256=bd4ed7ebd1e0f7f53a5ec88400b5ea5d325525b44bb59ea7889385aa3d34843c # NT engine host query and HID button features
 src/common/winusbnt/acpi.h src/nt/src/acpi.h 3c5cbf927893ff139a1d0953d6fda0b727048f6c1878c6cbac7a33bc6eb9fb7f # adapted for I2C and HID WDM
 src/common/winusbnt/aml.h src/nt/src/aml.h 052a07f5c4055e3a9a7c2aa6671785f3b1ed9f1f1f45bd971bdc236dcd960189 # differs from WINUSB 1.4: bounded namespace paths, PCI namespace routing and initialized AML restriction scopes
 
@@ -41,9 +41,9 @@ src/i2c/i2chidnt/i2cbus.h src/nt/src/i2cbus.h 118b6a88a0a70050a5dc504b7e57ee2b97
 src/i2c/i2chidnt/gpio.h src/nt/src/gpio.h c6fa85c1118a6d0f1261443e9d3d4e0f045a9e3b914436800328961e17e7893b # differs from WINUSB 1.4: declare the default GPIO memory policy and NT claim callback
 
 # modules: SMBus touch pads
-src/core/smbus/nt/smbtp.c src/nt/src/smbtp.c bd3bf7f11d91e398ee1fdd6e812d88477cf99926da0c2dce8b99cb369a6d44c4 pinned-sha256=d237a3214954607ff87a0c1a786f163300f9241f779fbef55cffaef9adfa2cb9 # differs from WINUSB 1.4: suspend, resume, ownership, split pad failure return, WDM mouse PnP IDs and pinch
-src/core/smbus/nt/smbus.c src/nt/src/smbus.c 88f7d7df1cf4f4c091d33aa48c241965b3b8785b44ff6f83c20922ce1c59167b # differs from WINUSB 1.4: resume, transfer cleanup and split host resource claims
-src/core/smbus/nt/smbtp.h src/nt/src/smbtp.h 4da085940c8e1b694c76c1c440144ff09007b073e64f7c7818f749d507258a49 pinned-sha256=d16a07af0120e5e7b21f0d37342f74e6daf7e9c51950ecf89efe28de0122e760 # differs from WINUSB 1.4: power, resource claim and pad callbacks and WDM mouse PnP IDs
+src/core/smbus/nt/smbtp.c src/nt/src/smbtp.c bd3bf7f11d91e398ee1fdd6e812d88477cf99926da0c2dce8b99cb369a6d44c4 pinned-sha256=596121d899d888b8658cebdc53b815674fd142b72601aecc964a4284526a02ac # differs from WINUSB 1.4: suspend, resume, ownership, split pad failure return, WDM mouse PnP IDs and pinch
+src/core/smbus/nt/smbus.c src/nt/src/smbus.c 07e259ceea6813b1ccb73db2bd7efc33fa6a03a7a5dfe8c06f2caf3d6dc4fd27 # differs from WINUSB 1.4: resume, transfer cleanup and split host resource claims
+src/core/smbus/nt/smbtp.h src/nt/src/smbtp.h 4da085940c8e1b694c76c1c440144ff09007b073e64f7c7818f749d507258a49 pinned-sha256=97ccaa92d99893125d712c144caa36339fe87be8e504607bceeba4df7b269388 # differs from WINUSB 1.4: power, resource claim and pad callbacks and WDM mouse PnP IDs
 src/core/smbus/nt/smbtpdec.c src/nt/src/smbtpdec.c f4ad441a443b2273758f4a9fbf3018d76941ee04c0f5211ec47d7efeda33477a
 
 # modules: PS/2 touch pads
@@ -67,13 +67,13 @@ src/core/ps2/lifebook.c src/nt/src/lifebook.c 33bef36ac9a913cd74b46f121857f520c6
 src/core/ps2/byd.c src/nt/src/byd.c 120ec9126a67a9a575aa71a535a42d5880dddc01f43417bf3c0889105c69be3d # record 0027 family entry points
 src/core/ps2/vmmouse.c src/nt/src/vmmouse.c f05c183e9dcc72bb4b4d7c2ca249bc9be22ab82be9becb06f5b67c31bdf5fc13 # record 0027 family entry points
 src/core/ps2/ps2opt.c src/nt/src/ps2opt.c 6306956827acb746b85987ad37bba70762a495c8b01f20360f271bfd377d0870 # record 0027 family entry points
-src/core/ps2/ps2priv.h src/nt/src/ps2priv.h b25902c883e0053b1bedc1e051fafc515a5e04b47432d5e4460fbe5ad8e24bb2 # split from src/core/ps2/ps2.c
+src/core/ps2/ps2priv.h src/nt/src/ps2priv.h 992a3e853284294da61da8004f6f2ba28ec59eac249e004df3010b4ea0f5b471 # split from src/core/ps2/ps2.c
 src/core/ps2/ps2.h src/nt/src/ps2.h e71850562958a0d3a1c3cdab1a8ae291971c75959edda432735a7a3a81c14593 pinned-sha256=8641b73ad87760e92e98ba9f2f3211d3f01e73fa323f7432b42f2208435863e6 # PS/2 core path; the Status stick row (record 0013, section 14)
 src/nt/ps2/ntps2.c src/nt/src/ntps2.c 221d8d5efae36a821983e565f9dda8922df4a326d96e1dc4088a0cde841d1023 pinned-sha256=240a1bd2a77bfa6061a0c4f024040f9bc265ee78dc92d6ea991c9df4436f12cb # differs from WINUSB 1.4: passive AUX commands and live pad hand-off and PS/2 core paths; the Status stick row (record 0013, section 14)
 src/nt/ps2/test/ntdrv.h src/nt/test/host/ntdrv.h d6a08271de34c9abd30c87126cd9f5812a897fdd1eef795d7031cc93eae23930 # test stub for tps2give.c
 
 # host tests (staged under src/nt/test/host)
-src/core/engine/nt/test/tptp.c src/nt/test/host/tptp.c 87c3bc5a3e0dc34933105d0fe857524f28edffcb566fcb53fa2a594b964e7ecd pinned-sha256=89b1842e72513ebc5b4912cf37612f964d49b0df0345e39590d61c6bab40bb85 # NT engine host fixtures
+src/core/engine/nt/test/tptp.c src/nt/test/host/tptp.c 87c3bc5a3e0dc34933105d0fe857524f28edffcb566fcb53fa2a594b964e7ecd pinned-sha256=c181c8d63dac1b03cd26e4d4876f66bacac50f3ad914d549317577a589a94e4f # NT engine host fixtures
 src/core/ps2/nt/test/tps2pad.c src/nt/test/host/tps2pad.c 458b12896130c56d78a0bfaae98823ca93ab7a2ffc68cecd5fb1f19e0fc33f1a pinned-sha256=5354eaa0580aa4c94f8f0e5b8db354f4084785507a7046673a25be4b7666c40c # NT engine host fixtures and PS/2 core paths
 src/core/smbus/nt/test/tsmbtp.c src/nt/test/host/tsmbtp.c d76288829e7220bafe110a69ff6d89c1fac59bfb1dab1a673e30d0d3fcf9e3c6 pinned-sha256=d76288829e7220bafe110a69ff6d89c1fac59bfb1dab1a673e30d0d3fcf9e3c6
 src/core/smbus/nt/test/tsmbpm.c src/nt/test/host/tsmbpm.c a9990107e933a8565043dd4f1a8f88a539236a3b5f9342a8917dff484c4c88fa pinned-sha256=8ac0cb5caae647c7423cdf23da54ae9d1287991e97adb49c0fa07fa91c3455de # new: host tests for resume and split failure hand-back
@@ -84,7 +84,7 @@ src/common/winusbnt/pcibar.h src/nt/src/pcibar.h 26d267581c65e1e5602e01445bab639
 src/core/hid/nt/test/thidin.c src/nt/test/host/thidin.c 277cacfb2628fbcd756506b95bde3ce575ab5f5bd516c8b4ec10accef6c9b582 pinned-sha256=d7f4e0648a766a614be768e1461dc5258d87c7e5fbd105057a92fe25d8165c2a # NT I2C touch host
 src/nt/padif.h src/nt/src/padif.h 0bf44407d280075bbca96f7348b7bb2adace1ba352f39f8b87e99194f9fe97d6 pinned-sha256=0bf44407d280075bbca96f7348b7bb2adace1ba352f39f8b87e99194f9fe97d6 # new: versioned pad interface and state table contract
 src/host/nt/platsmb.h src/nt/src/platsmb.h ea5e9fc9912d73747ab2a2dd58d8bc9394a8731632e251bc27e383e02db4b81b # new: SMBus claim initialization
-src/nt/test/tpadif.c src/nt/src/test/tpadif.c 6891ced8690ab4baef4c772b6aa501642c25adc226310bfb88a0fac9c4d1dd3d pinned-sha256=4520b77a617425826cc133691af90b088152a996af9ace18753b95e05522ceea # new: split pad interface fixture
+src/nt/test/tpadif.c src/nt/src/test/tpadif.c 6891ced8690ab4baef4c772b6aa501642c25adc226310bfb88a0fac9c4d1dd3d pinned-sha256=8cd5864b3a2613e6d7e3b90cda456705e881962df47665d9be9319f8e356eba2 # new: split pad interface fixture
 
 # Additional input fixture files
 src/core/smbus/nt/smbpci.h src/nt/src/smbpci.h b4d317e5514fef10af7b0fc2c2eb75e7412040e3c29b2a334f8a5fb570d39ff9 # new for RDCSMB WDM
@@ -145,14 +145,14 @@ src/nt/padids.c src/nt/src/padids.c e134535052f28e1102428f8d277b202c3bfe200148a5
 src/nt/padids.h src/nt/src/padids.h 7e1ae30422bc31ca1e7574e8abeee58129de75393c170ca04df879a8119c4bc1 # PS/2 PnP ID conversion
 
 # Legacy SMBus package files
-src/nt/inf/RDCSMB.INI src/nt/inf/RDCSMB.INI e612278db04ef4133102ba5c61e5a2613d395e6bb4110a13099f0e0665894639 pinned-sha256=8e524849c33df26b1705b10a0111bd76ae1e8fc18dc1fc5217a9653669ef340d # legacy SMBus has no ClockCheck reader
-src/nt/inf/RDCSMB.REG src/nt/inf/RDCSMB.REG d36916ebde90905784150d63c239a0ef78c65b53348951242988ea8cd6cb77e5 pinned-sha256=c4039855817f762fab4e23a284859e67db22250054285d9b218bf1b9081b88f0 # legacy SMBus has no ClockCheck reader
+src/nt/inf/RDCSMB.INI src/nt/inf/RDCSMB.INI e612278db04ef4133102ba5c61e5a2613d395e6bb4110a13099f0e0665894639 pinned-sha256=91e2e441a1e51b678704a10697b531adf4bc6edbefc6cef1be528f7b6333c212 # legacy SMBus has no ClockCheck reader
+src/nt/inf/RDCSMB.REG src/nt/inf/RDCSMB.REG d36916ebde90905784150d63c239a0ef78c65b53348951242988ea8cd6cb77e5 pinned-sha256=95f2bf2ebd7a4768f75934f8d6f609890d4ade6971c8a7d0b0f05daa5cf780f3 # legacy SMBus has no ClockCheck reader
 src/core/ps2/mouse.c src/nt/src/mouse.c f8c1c218660453f4de4f3c5ef96e13d74b79d60de924b06739405d6227272e79 # local PS/2 source
 src/core/ps2/mouse.h src/nt/src/mouse.h 6f228b4db20bdc8cb518f0bc775c105a6b21b38fe5ee85c253b2ba9f2cddb46b # local PS/2 source
 src/core/ps2/tpoint.c src/nt/src/tpoint.c 6df2c1b7a70997c65ec1c8a1ae3bbd3f03be7613ccc1dc571ce42e0386e234d4 # local PS/2 source
 src/core/ps2/tpoint.h src/nt/src/tpoint.h 40dab8fb9a9cb53111a9ae40b9f3cd219ada7fb0744686242e52cadfa2b71ac3 # local PS/2 source
-src/core/smbus/rmif03.h src/nt/src/rmif03.h bcc794d84a03c4251c8771a0cd4effd7acf28c76f48e454be6b06c78398e31c1 # local SMBus source
-src/core/smbus/rmif03.c src/nt/src/rmif03.c f5ce744c9eeff352b5d81e19538523a270d57e6ec6191927a5d008682e4135bd # local SMBus source
+src/core/smbus/rmif03.h src/nt/src/rmif03.h fb0c59a55f40da5aa1a06341d5e5529737e5f5e10d2093f879d0e2d69f2f962d # local SMBus source
+src/core/smbus/rmif03.c src/nt/src/rmif03.c 6b6ee165a9429c0899aeccfedb0d4b37dbc3bf68ab0a6c51e3eaca69694e4906 # local SMBus source
 src/core/ps2/stickscroll.h src/nt/src/stickscroll.h ad5399289c4d72d4ec551aabb004aaecbc92041fd43c291fb54a036aad114af1 # local PS/2 source
 src/core/ps2/tpguest.h src/nt/src/tpguest.h a1a2618916e88f0e217d265a80e73efcd5d42a52ecc019545c3e9b1ae81d6c22 # local PS/2 source
 src/core/ps2/tpguest.c src/nt/src/tpguest.c 3d9826f733a07912c1949cab7e0913735bc56d98a0c8b005fea0cab3d975d55b # local PS/2 source

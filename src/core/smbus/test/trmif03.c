@@ -646,7 +646,7 @@ static void Stream(void)
     Put(&d, 0x01);
     Put(&d, 0x00);
     n = Attend(&f, &d, out, (int)sizeof(out));
-    Check(n == 3 && out[0] == 0xAA && !RmiF03ReplayPending(&f), "AA not followed by 00 is a packet");
+    Check(!n && !f.Pos && !RmiF03ReplayPending(&f), "AA not followed by 00 is a packet, of motion past the range");
     /* the stick was reset: AA 00, then its bytes before the replay */
     PowerOn(&d);
     d.Streaming = FALSE;
@@ -1094,8 +1094,498 @@ static void Listening(void)
     }
 }
 
+/* The question to a silent stick: its answer is never motion, and motion is never an answer. */
+static wh_u8 AskStream[24];
+static unsigned AskCount, AskNow;
+static wh_u32 AskClock(void *Ctx) { (void)Ctx; return AskNow; }
+
+/* The stream in blocks of 'block' bytes, then empty reads; what comes out in 'out'. */
+static int AskFeed(RMIF03 *F, unsigned Block, wh_u8 *Out)
+{
+    wh_u8 obs[14];
+    unsigned at = 0, i;
+    int n = 0;
+
+    while (at < AskCount) {
+        memset(obs, 0, sizeof(obs));
+        for (i = 0; i < Block && at < AskCount; ++i) { obs[2 * i] = 1; obs[2 * i + 1] = AskStream[at++]; }
+        n += RmiF03Attention(F, obs, sizeof(obs), Out + n, 64 - n);
+        AskNow += 8;
+    }
+    memset(obs, 0, sizeof(obs));
+    for (i = 0; i < 80; ++i) {
+        n += RmiF03Attention(F, obs, sizeof(obs), Out + n, 64 - n);
+        AskNow += 8;
+    }
+    return n;
+}
+
+static void AskOpen(RMIF03 *F)
+{
+    memset(F, 0, sizeof(*F));
+    F->Bus.Now = AskClock;
+    F->QueueLength = 7;
+    F->ObLength = 14;
+    F->State = RMIF03_STREAMING;
+    F->Word.Proven = 1;
+    RmiF03Lost(F);
+    AskNow += 5000;
+}
+
+static void AskTest(void)
+{
+    static const wh_u8 v[] = { 0x00, 0x01, 0x02, 0x03, 0x05, 0x0A, 0x14, 0x20, 0x28, 0x3C, 0x50, 0x64, 0x7F,
+                               0x80, 0xAA, 0xC8, 0xFA, 0xFC, 0xFE, 0xFF };
+    static const wh_u8 first[] = { 0x08, 0x09, 0x0C, 0x18, 0x28, 0x3A };
+    static const wh_u8 rate[] = { 10, 20, 40, 60, 80, 100, 200 };
+    RMIF03 f;
+    wh_u8 out[80], want[24];
+    unsigned a, b, c, d, h, block, r, s, cut, wrong = 0, taken = 0, missed = 0, runs = 0;
+    int n;
+
+    AskOpen(&f);
+    Check(RmiF03Doubt(&f) && RmiF03Ask(&f) && f.Asked && !RmiF03Ask(&f), "ask: a silent stick in doubt, once");
+    AskOpen(&f);
+    f.Word.Off = 1;
+    Check(!RmiF03Ask(&f), "ask: not when it is turned off");
+    AskOpen(&f);
+    f.Doubt = 0;
+    Check(!RmiF03Ask(&f), "ask: not without a doubt");
+    /* two packets of any awkward bytes and no answer, in blocks of any size */
+    for (h = 0; h < sizeof(first); ++h)
+        for (a = 0; a < sizeof(v); ++a) for (b = 0; b < sizeof(v); ++b)
+            for (c = 0; c < sizeof(v); ++c) for (d = 0; d < 4; ++d)
+                for (block = 1; block < 7; block += 5) {
+                    AskOpen(&f);
+                    (void)RmiF03Ask(&f);
+                    AskStream[0] = first[h]; AskStream[1] = v[a]; AskStream[2] = v[b];
+                    AskStream[3] = first[(h + d) % sizeof(first)]; AskStream[4] = v[c]; AskStream[5] = v[(a + d) % sizeof(v)];
+                    AskStream[6] = 0x08; AskStream[7] = AskStream[8] = 0;
+                    AskCount = 9;
+                    n = AskFeed(&f, block, out);
+                    ++runs;
+                    if (f.Told || f.ReplayPending) ++taken;
+                    if (n != 9 || memcmp(out, AskStream, 9)) ++wrong;
+                }
+    printf("ask: %u streams of motion, %u taken for an answer, %u changed\n", runs, taken, wrong);
+    Check(!taken, "ask: motion is never taken for the answer");
+    Check(!wrong, "ask: motion goes out whole while a question is out");
+    /* a packet, one cut short by the answer or none, every answer, a packet behind it */
+    wrong = taken = runs = 0;
+    for (a = 0; a < sizeof(v); ++a) for (b = 0; b < sizeof(v); ++b)
+        for (cut = 0; cut < 3; ++cut) for (s = b & 3; s < 0x80; s += 3) {
+            if (s & 8) continue;
+            for (r = 0; r < sizeof(rate); ++r) for (block = 1; block < 8; block += 3) {
+                unsigned k = 0;
+
+                AskOpen(&f);
+                (void)RmiF03Ask(&f);
+                AskCount = 0;
+                AskStream[AskCount++] = want[k++] = 0x08;
+                AskStream[AskCount++] = want[k++] = v[a];
+                AskStream[AskCount++] = want[k++] = v[b];
+                if (cut) AskStream[AskCount++] = 0x09;
+                if (cut > 1) AskStream[AskCount++] = v[b];
+                AskStream[AskCount++] = 0xFA;
+                AskStream[AskCount++] = (wh_u8)s;
+                AskStream[AskCount++] = (wh_u8)(s & 3);
+                AskStream[AskCount++] = rate[r];
+                if ((s & 0x60) == 0x20) {
+                    AskStream[AskCount++] = want[k++] = 0x18;
+                    AskStream[AskCount++] = want[k++] = v[b];
+                    AskStream[AskCount++] = want[k++] = v[a];
+                }
+                n = AskFeed(&f, block, out);
+                ++runs;
+                if (!f.Told) ++missed;
+                else if (f.Said != s || f.ReplayPending != ((s & 0x60) != 0x20)) ++taken;
+                if (n != (int)k || memcmp(out, want, k)) ++wrong;
+            }
+        }
+    printf("ask: %u answers, %u misread, %u unread, %u with changed motion\n", runs, taken, missed, wrong);
+    Check(!taken, "ask: every answer is read as it is");
+    Check(!missed, "ask: no answer is overlooked");
+    Check(!wrong, "ask: an answer is never motion");
+}
+
+/* A read lost while a question is out may leave the tail of the answer: 20 02 0A of FA 20 02
+ * 0A, whose last byte looks like the first of a packet with the right button down. */
+static void AskTail(void)
+{
+    static const wh_u8 tail[3][3] = { { 0x20, 0x02, 0x0A }, { 0x20, 0x01, 0x28 }, { 0x20, 0x00, 0x3C } };
+    static const wh_u8 last[4] = { 0x00, 0x09, 0x0A, 0xFA };
+    static const wh_u8 good[3] = { 0x18, 0x02, 0x03 };
+    static const wh_u8 press[7] = { 0xFA, 0x20, 0x02, 0x64, 0x09, 0x01, 0x00 };
+    RMIF03 f;
+    wh_u8 out[80];
+    unsigned t, lost, spurious = 0, cleared = 0, i;
+    int n;
+
+    for (t = 0; t < 12; ++t)
+        for (lost = 0; lost < 3; ++lost) {
+            AskOpen(&f);
+            (void)RmiF03Ask(&f);
+            RmiF03Lost(&f);
+            AskCount = 3 - lost;
+            memcpy(AskStream, tail[t / 4] + lost, AskCount);
+            AskStream[AskCount++] = 0x08;       /* no button; its last byte may look like one */
+            AskStream[AskCount++] = 0x01;
+            AskStream[AskCount++] = last[t % 4];
+            n = AskFeed(&f, 7, out);
+            if (!f.Doubt) ++cleared;
+            for (i = 0; i < 5; ++i) memcpy(AskStream + 3 * i, good, 3);
+            AskCount = 15;
+            n += AskFeed(&f, 7, out + n);
+            if (n < 3 || n % 3) ++spurious;
+            for (i = 0; i < (unsigned)n; i += 3)
+                if (memcmp(out + i, good, 3) &&
+                    (i || out[0] != 0x08 || out[1] != 0x01 || out[2] != last[t % 4])) ++spurious;
+        }
+    Check(!spurious, "ask: the tail of a cut answer is no packet");
+    Check(!cleared, "ask: the tail of a cut answer ends no doubt");
+    AskOpen(&f);
+    (void)RmiF03Ask(&f);
+    AskCount = 7;
+    memcpy(AskStream, press, 7);
+    n = AskFeed(&f, 7, out);
+    Check(n == 3 && f.Told && f.ToldAt == 0 && !memcmp(out, press + 4, 3),
+          "ask: an answer stands before the packet behind it");
+    AskOpen(&f);
+    (void)RmiF03Ask(&f);
+    memcpy(AskStream, press + 4, 3);
+    memcpy(AskStream + 3, press, 4);
+    n = AskFeed(&f, 7, out);
+    Check(n == 3 && f.Told && f.ToldAt == 3, "ask: and behind the packet before it");
+    /* 19 FA 20 and no more: a packet, or an answer that lost its end behind a cut packet */
+    AskOpen(&f);
+    (void)RmiF03Ask(&f);
+    AskCount = 3;
+    AskStream[0] = 0x19;
+    AskStream[1] = 0xFA;
+    AskStream[2] = 0x20;
+    n = AskFeed(&f, 7, out);
+    Check(!n && f.Doubt, "ask: an answer that lost its end is no packet");
+    /* buffers that ran over behind a gap, their first block short: two old packets in the
+       next one do not end the doubt */
+    AskOpen(&f);
+    f.Doubt = 0;
+    {
+        static const wh_u8 old[14] = { 1, 0x09, 1, 0x01, 1, 0x00, 1, 0x09, 1, 0x01, 1, 0x00, 1, 0x09 };
+
+        RmiF03Stalled(&f);
+        (void)RmiF03Attention(&f, old, 12, out, 64);
+        (void)RmiF03Attention(&f, old, 14, out, 64);
+    }
+    Check(f.Doubt, "ask: packets older than an overrun do not end its doubt");
+    /* one packet alone may be made of the rests of others */
+    AskOpen(&f);
+    AskCount = 3;
+    memcpy(AskStream, good, 3);
+    (void)AskFeed(&f, 7, out);
+    Check(f.Doubt, "ask: one packet does not end a doubt");
+    AskCount = 6;
+    memcpy(AskStream + 3, good, 3);
+    (void)AskFeed(&f, 7, out);
+    Check(!f.Doubt, "ask: two in a row do");
+    AskOpen(&f);
+    (void)RmiF03Ask(&f);
+    RmiF03Unasked(&f);
+    Check(!f.Asked && !f.Missed, "ask: a question that was not sent does not count");
+    /* 18 FA 00 and 08 02 64 with the second first byte flagged: no answer */
+    {
+        static const wh_u8 obs[14] = { 1, 0x18, 1, 0xFA, 1, 0x00, 0x41, 0x08, 1, 0x02, 1, 0x64 };
+
+        AskOpen(&f);
+        (void)RmiF03Ask(&f);
+        (void)RmiF03Attention(&f, obs, 14, out, 64);
+        Check(!f.Told && !f.ReplayPending && f.Doubt, "ask: a read with a flagged byte holds no answer");
+    }
+    /* a half packet: its rest at once, and what comes long after it */
+    AskOpen(&f);
+    f.Doubt = 0;
+    AskCount = 1;
+    AskStream[0] = 0x08;
+    (void)AskFeed(&f, 7, out);
+    AskNow += 400;
+    AskCount = 2;
+    AskStream[0] = 0xAA;
+    AskStream[1] = 0x00;
+    (void)AskFeed(&f, 7, out);
+    Check(f.ReplayPending && RmiF03Forget(&f), "ask: a reset reply long behind a half packet is a reset reply");
+    /* the same behind a gap between the polls */
+    AskOpen(&f);
+    f.Doubt = f.Tail = 0;
+    {
+        static const wh_u8 half[14] = { 1, 0x09 }, bat[14] = { 1, 0xAA, 1, 0x00 }, rest[14] = { 1, 0x02, 1, 0x00 };
+
+        n = RmiF03Attention(&f, half, 14, out, 64);
+        AskNow += 400;
+        RmiF03Stalled(&f);
+        n = RmiF03Attention(&f, bat, 14, out, 64);
+        Check(!n && f.ReplayPending && RmiF03Forget(&f), "ask: and behind a gap between the polls");
+        AskOpen(&f);
+        f.Doubt = f.Tail = 0;
+        n = RmiF03Attention(&f, half, 14, out, 64);
+        AskNow += 400;
+        RmiF03Stalled(&f);
+        n += RmiF03Attention(&f, rest, 14, out + n, 64);
+        Check(n == 3 && !RmiF03Forget(&f), "ask: the rest of a packet behind such a gap is its rest");
+    }
+}
+
+/* Bytes were lost in front of a stream of packets: what goes out is packets of it and no
+ * others, whatever its motion looks like. */
+static void Phase(void)
+{
+    static const wh_u8 first[] = { 0x08, 0x09, 0x1A, 0x2C, 0x48, 0x88 };
+    static const wh_u8 v[] = { 0x00, 0x01, 0x07, 0x08, 0x09, 0x0A, 0x0F, 0x20, 0x28, 0x3C, 0x48, 0x64, 0x7F, 0x88,
+                               0xAA, 0xC8, 0xF8, 0xFA, 0xFF };
+    RMIF03 f;
+    wh_u8 out[80], all[24], pass[24];
+    unsigned asked, cut, h, a, b, c, k, block, i, j, runs = 0, wrong = 0, ended = 0, kept = 0, answer = 0;
+    int n;
+
+    for (asked = 0; asked < 2; ++asked) for (cut = 0; cut < 3; ++cut) for (h = 0; h < sizeof(first); ++h)
+        for (a = 0; a < sizeof(v); ++a) for (b = 0; b < sizeof(v); ++b) for (c = 0; c < sizeof(v); c += 3)
+            for (k = 1; k < 5; ++k) for (block = 1; block < 8; block += 3) {
+                unsigned good = 0;
+
+                AskOpen(&f);
+                if (asked) {
+                    (void)RmiF03Ask(&f);
+                    RmiF03Lost(&f);
+                }
+                for (i = 0; i < k; ++i) {
+                    all[3 * i] = first[(h + i * (c & 1)) % sizeof(first)];
+                    all[3 * i + 1] = v[(a + i * c) % sizeof(v)];
+                    all[3 * i + 2] = v[b];
+                }
+                all[3 * k] = 0x08;                      /* the release at rest */
+                all[3 * k + 1] = all[3 * k + 2] = 0;
+                if (cut == 1 && all[1] == 0xAA && !all[2]) continue;    /* a reset reply by its place */
+                AskCount = 3 * k + 3 - cut;
+                memcpy(AskStream, all + cut, AskCount);
+                n = AskFeed(&f, block, out);
+                ++runs;
+                if (f.Told || f.ReplayPending) ++answer;
+                /* packets of the stream, none left out between them */
+                j = 0;
+                for (i = 0; i <= k; ++i)
+                    if (!(all[3 * i] & 0xC0)) {         /* motion past the range goes whole */
+                        memcpy(pass + j, all + 3 * i, 3);
+                        j += 3;
+                    }
+                for (i = 0; i + n <= j && !good; i += 3) if (!memcmp(out, pass + i, n)) good = 1;
+                if (n && !good) ++wrong;
+                if (!f.Doubt && n < 6) ++ended;
+                if (!f.Doubt && (n < 3 || memcmp(out + n - 3, all + 3 * k, 3))) ++ended;
+                if (n >= 3 && !memcmp(out + n - 3, all + 3 * k, 3)) ++kept;
+            }
+    printf("phase: %u streams behind a loss, %u with a packet that was none, %u with the doubt ended too soon, "
+           "%u with the last release\n", runs, wrong, ended, kept);
+    Check(!answer, "phase: motion is no answer and no reset");
+    Check(!wrong, "phase: no packet is made of the rests of others");
+    Check(!ended, "phase: only true packets end the doubt");
+    Check(kept > runs / 10 * 9, "phase: the last release goes out");
+    /* a lone release behind a loss goes out at once */
+    AskOpen(&f);
+    {
+        static const wh_u8 up[14] = { 1, 0x08, 1, 0x00, 1, 0x00 }, bat[14] = { 1, 0xAA, 1, 0x00 };
+
+        n = RmiF03Attention(&f, up, 14, out, 64);
+        Check(n == 3 && !memcmp(out, "\010\0\0", 3) && f.Doubt, "phase: a lone release behind a loss goes out at once");
+        AskOpen(&f);
+        n = RmiF03Attention(&f, bat, 14, out, 64);
+        Check(!n && f.ReplayPending, "phase: a reset reply behind a loss is one at once");
+    }
+}
+
+/* What a question without an answer leaves behind, and a half packet behind a gap. */
+static void Leftovers(void)
+{
+    static const wh_u8 late[14] = { 1, 0x18, 1, 0xFA, 1, 0x00 };
+    static const wh_u8 half[14] = { 1, 0x09, 1, 0x01 }, up[14] = { 1, 0x08, 1, 0x00, 1, 0x00 }, none[14] = { 0 };
+    RMIF03 f;
+    wh_u8 out[80];
+    unsigned i;
+    int n;
+
+    AskOpen(&f);
+    for (i = 0; i < RMIF03_ASK_TRIES; ++i) {
+        Check(RmiF03Ask(&f), "left: asked");
+        AskNow += 20000;
+    }
+    for (i = 0; i < 4 && RmiF03Doubt(&f); ++i) (void)RmiF03Attention(&f, none, 14, out, 64);
+    Check(!RmiF03Doubt(&f), "left: the buffers are not read for ever");
+    n = RmiF03Attention(&f, late, 14, out, 64);
+    Check(n == 3 && out[1] == 0xFA, "left: a packet long behind the last question is no answer");
+    /* a question is out: half a packet is held, and 100 ms later a reset reply is taken for
+       its rest */
+    {
+        static const wh_u8 cut[14] = { 1, 0x09, 1, 0x05, 1, 0x03, 1, 0x09, 1, 0x02 }, aa[14] = { 1, 0xAA, 1, 0x00 };
+
+        for (i = 0; i < 2; ++i) {
+            AskOpen(&f);
+            Check(RmiF03Ask(&f), "left: asked ahead of a cut packet");
+            (void)RmiF03Attention(&f, cut, 14, out, 64);
+            AskNow += i ? 400 : 100;
+            (void)RmiF03Attention(&f, aa, 14, out, 64);
+            Check(f.ReplayPending, "left: a late reset reply behind a held half packet is one");
+        }
+        for (i = 0; i < 2; ++i) {               /* and with no question out */
+            AskOpen(&f);
+            f.Doubt = f.Tail = 0;
+            n = RmiF03Attention(&f, cut, 14, out, 64);
+            AskNow += 100;
+            n += RmiF03Attention(&f, aa, 14, out + n, 64 - n);
+            Check(n == 5 && f.ReplayPending && RmiF03Forget(&f), "left: nor does it move the pointer");
+        }
+    }
+    {
+        static const wh_u8 lone[14] = { 1, 0x08 }, one[14] = { 1, 0xAA }, zero[14] = { 1, 0x00 };
+
+        AskOpen(&f);                            /* the same in two reads */
+        f.Doubt = f.Tail = 0;
+        f.Word.Off = 1;
+        n = RmiF03Attention(&f, lone, 14, out, 64);
+        AskNow += 100;
+        n += RmiF03Attention(&f, one, 14, out + n, 64 - n);
+        AskNow += 8;
+        n += RmiF03Attention(&f, zero, 14, out + n, 64 - n);
+        Check(n == 1 && f.ReplayPending, "left: nor does one in two reads");
+    }
+    {
+        static const wh_u8 full[14] = { 1, 0x18, 1, 0x08, 1, 0x01, 1, 0x00, 1, 0xFA, 1, 0x20, 1, 0x02 };
+        static const wh_u8 next[14] = { 1, 0x0A, 1, 0x09, 1, 0x00 }, up1[14] = { 1, 0x08, 1, 0x00, 1, 0x00 };
+
+        AskOpen(&f);                            /* full buffers: the answer's last byte is gone */
+        (void)RmiF03Ask(&f);
+        (void)RmiF03Attention(&f, full, 14, out, 64);
+        AskNow += 350;
+        RmiF03Stalled(&f);
+        n = RmiF03Attention(&f, next, 14, out, 64);
+        n += RmiF03Attention(&f, up1, 14, out + n, 64 - n);
+        Check(n == 6 && out[0] == 0x0A && !f.Told, "left: a packet is no end of a cut answer");
+    }
+    {
+        static const wh_u8 fa[14] = { 1, 0xFA }, off[14] = { 1, 0x00, 1, 0x02, 1, 0x64 };
+        static const wh_u8 head[14] = { 1, 0x08 }, tail[14] = { 1, 0x01, 1, 0x00 };
+
+        AskOpen(&f);
+        (void)RmiF03Ask(&f);
+        (void)RmiF03Attention(&f, fa, 14, out, 64);
+        AskNow += 350;
+        (void)RmiF03Attention(&f, off, 14, out, 64);
+        Check(f.Told == 1 && f.ReplayPending, "left: an answer in two halves is one");
+        AskOpen(&f);
+        (void)RmiF03Ask(&f);
+        (void)RmiF03Attention(&f, head, 14, out, 64);
+        AskNow += 350;
+        RmiF03Stalled(&f);
+        n = RmiF03Attention(&f, tail, 14, out, 64);
+        Check(n == 3 && out[0] == 0x08 && out[1] == 1, "left: a held packet keeps its rest over a gap");
+    }
+    AskOpen(&f);
+    (void)RmiF03Ask(&f);
+    AskNow += 1200;
+    (void)RmiF03Attention(&f, none, 14, out, 64);
+    Check(!f.Asked, "left: a question is over after a second");
+    AskCount = 7;
+    AskStream[0] = 0xFA; AskStream[1] = 0x20; AskStream[2] = 2; AskStream[3] = 0x0A;
+    AskStream[4] = 0x08; AskStream[5] = 1; AskStream[6] = 0;
+    n = AskFeed(&f, 7, out);
+    Check(n == 3 && out[0] == 0x08 && f.Told == 1, "left: an answer that comes late is one");
+    AskCount = 4;
+    AskStream[0] = 0xFE; AskStream[1] = 0x08; AskStream[2] = 1; AskStream[3] = 0;
+    n = AskFeed(&f, 7, out);
+    Check(n == 3 && out[0] == 0x08, "left: a late refusal takes no packet with it");
+    AskOpen(&f);
+    f.Missed = RMIF03_ASK_TRIES - 1;
+    AskNow += 20000;
+    Check(RmiF03Ask(&f), "left: asked for the last time");
+    AskCount = 3;
+    AskStream[0] = 0x18; AskStream[1] = 0xFA; AskStream[2] = 0;
+    n = AskFeed(&f, 7, out);
+    Check(n == 3 && out[0] == 0x18, "left: a whole packet goes out where no question follows");
+    /* 09 01, its last byte gone, and 400 ms without a poll before the release */
+    AskOpen(&f);
+    f.Doubt = f.Tail = 0;
+    n = RmiF03Attention(&f, half, 14, out, 64);
+    AskNow += 400;
+    RmiF03Stalled(&f);
+    n = RmiF03Attention(&f, up, 14, out, 64);
+    Check(n == 3 && !memcmp(out, "\010\0\0", 3) && RmiF03Forget(&f) && f.Doubt,
+          "left: a release behind a gap is no rest of an old packet");
+    {
+        static const wh_u8 aa[14] = { 1, 0xAA }, zero[14] = { 1, 0x00 };
+
+        for (i = 0; i < 2; ++i) {
+            AskOpen(&f);
+            f.Doubt = f.Tail = 0;
+            (void)RmiF03Attention(&f, aa, 14, out, 64);
+            AskNow += 400;
+            RmiF03Stalled(&f);
+            n = RmiF03Attention(&f, i ? zero : up, 14, out, 64);
+            Check(i ? !n && f.ReplayPending : n == 3 && !out[1] && f.Doubt && !f.ReplayPending,
+                  "left: an old AA takes no release with it, and is a reset reply with its 00");
+        }
+    }
+}
+
+/* A button was down at the loss: the first question comes soon, the next ones as ever. */
+static void Soon(void)
+{
+    static const wh_u8 none[14] = { 0 };
+    RMIF03 f;
+    wh_u8 out[80];
+
+    AskOpen(&f);
+    AskNow += 60000;
+    RmiF03Lost(&f);
+    Check(RmiF03Hold(&f, 0), "soon: a button is left down");
+    AskNow += RMIF03_ASK_HELD_MS - 1;
+    (void)RmiF03Attention(&f, none, 14, out, 64);
+    Check(!RmiF03Ask(&f), "soon: not while the stick may only pause");
+    AskNow += 1;
+    Check(RmiF03Ask(&f), "soon: asked at once");
+    AskNow += RMIF03_ASK_MS;
+    Check(!RmiF03Ask(&f), "soon: the second question waits as ever");
+    AskNow += RMIF03_ASK_MS;
+    Check(RmiF03Ask(&f) && RmiF03Keep(&f), "soon: and comes before the button is let go");
+    AskNow += RMIF03_KEEP_MS;
+    Check(!RmiF03Keep(&f), "soon: which has its limit");
+}
+
+/* A set-up that failed at a command boundary is worth another try, unless nothing is there. */
+static void Again(void)
+{
+    RMIF03 f;
+    DEV d;
+    TP_INFO info;
+    TP_SETTINGS s;
+
+    memset(&s, 0, sizeof(s));
+    Device(&d, TP_VARIANT_IBM);
+    d.EnableUnacked = 2;
+    Check(!Open(&f, &d) && RmiF03Configure(&f, &info, &s) == RMIF03_FAILED && RmiF03Again(&f),
+          "again: two lost acknowledgements of Enable");
+    Device(&d, TP_VARIANT_IBM);
+    d.DropAll = 1;
+    Check(!Open(&f, &d) && RmiF03Configure(&f, &info, &s) == RMIF03_FAILED && !RmiF03Again(&f),
+          "again: not where nothing answers");
+    Device(&d, TP_VARIANT_IBM);
+    Check(!Open(&f, &d) && RmiF03Configure(&f, &info, &s) == RMIF03_TRACKPOINT && !RmiF03Again(&f),
+          "again: not for a stick that streams");
+}
+
 int main(void)
 {
+    AskTest();
+    AskTail();
+    Phase();
+    Leftovers();
+    Soon();
+    Again();
     Listening();
     Query();
     Take();

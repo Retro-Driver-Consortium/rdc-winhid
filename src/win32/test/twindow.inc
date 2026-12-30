@@ -116,6 +116,10 @@ static BOOL WINAPI mock_enable(HWND w, BOOL enabled)
 
 static UINT test_select_message;
 static WPARAM test_select_index;
+/* The rows the window puts into its Devices list. */
+static char test_rows[16][32];
+static unsigned test_row_count;
+static unsigned test_select_state;
 
 static LRESULT WINAPI mock_send(HWND w, UINT message, WPARAM a, LPARAM b)
 {
@@ -123,6 +127,21 @@ static LRESULT WINAPI mock_send(HWND w, UINT message, WPARAM a, LPARAM b)
         test_select_message = message;
         test_select_index = a;
     }
+    if (w == test_devices && test_row_count < 16 &&
+        (message == LB_ADDSTRING || message == LVM_INSERTITEMA)) {
+        /* A list view takes the row at the place it names. */
+        unsigned place = message == LB_ADDSTRING ? test_row_count :
+                         (unsigned)((LVITEMA *)b)->iItem;
+        unsigned i;
+        if (place > test_row_count)
+            place = test_row_count;
+        for (i = test_row_count++; i > place; --i)
+            lstrcpyA(test_rows[i], test_rows[i - 1]);
+        lstrcpynA(test_rows[place],
+                  message == LB_ADDSTRING ? (const char *)b : ((LVITEMA *)b)->pszText, 32);
+    }
+    if (w == test_devices && message == LVM_SETITEMSTATE)
+        test_select_state = ((LVITEMA *)b)->state & ((LVITEMA *)b)->stateMask;
     if (capture_device_rows && (message == LB_ADDSTRING || message == LVM_INSERTITEMA)) {
         const char *row = message == LB_ADDSTRING ? (const char *)b : ((LVITEMA *)b)->pszText;
         collect(NULL, row, strlen(row));
@@ -325,6 +344,23 @@ static BOOL WINAPI mock_quick_destroy(HWND w)
 }
 #define DestroyWindow mock_quick_destroy
 #endif
+/* The type switch tests give the window a Devices list of their own. */
+static int test_view_given;
+static int mock_view_devices(struct cf_output *o)
+{
+    static const char list[] = "Mouse\r\n a\r\nPoint\r\n b\r\nPad one\r\n c\r\nPad two\r\n d\r\n";
+    int i;
+
+    if (!test_view_given)
+        return cf_view_devices(o);
+    for (i = 0; i <= RDCH_ST_KIND_LAST; ++i)
+        cf_devices_row[i] = -1;
+    cf_devices_row[RDCH_ST_KIND_STICK] = 2;
+    cf_devices_row[RDCH_ST_KIND_PAD] = 4;
+    cf_text(o, list);
+    return 1;
+}
+#define cf_view_devices mock_view_devices
 /* The command tests see which page a switch opens, not a real window. */
 #define cf_window_select real_cf_window_select
 #ifdef RDCH_WINDOW_CLOSE_MUTANT
@@ -336,6 +372,7 @@ static BOOL WINAPI mock_quick_destroy(HWND w)
 #endif
 #undef DestroyWindow
 #undef cf_window_select
+#undef cf_view_devices
 static unsigned test_window_kind, test_window_opened;
 
 int cf_window_select(unsigned kind)
@@ -535,30 +572,48 @@ static void test_quick_key(void)
 }
 
 /* Record 0013, section 14.4. */
-static int select_case(int view, unsigned kind, const char *rows, UINT message, int index)
+static int select_case(int view, unsigned kind, int line, UINT message, int index)
 {
-    struct row row = { 0 };
     devices = test_devices;
     list_view = view;
     select_kind = kind;
     test_select_message = 0;
     test_select_index = 99;
-    select_begin();
-    append_rows(&row, rows, strlen(rows));
-    list_row(&row);
+    /* As populate_devices takes it from the list. */
+    select_row = line;
     select_type();
     list_view = 0;
     devices = NULL;
     return test_select_message == message && (int)test_select_index == index && !select_kind;
 }
 
+/* The same from the reading of the list on: the line selected is in the list
+ * and is the one with this text. */
+static int populate_case(int view, unsigned kind, UINT message, int index, const char *text)
+{
+    int ok;
+
+    devices = test_devices;
+    list_view = view;
+    test_row_count = 0;
+    test_select_state = 0;
+    select_kind = kind;
+    test_select_message = 0;
+    test_select_index = 99;
+    test_view_given = 1;
+    populate_devices();
+    test_view_given = 0;
+    select_type();
+    ok = test_select_message == message && (int)test_select_index == index && !select_kind &&
+         (!text || (index < (int)test_row_count && strstr(test_rows[index], text))) &&
+         (message != LVM_SETITEMSTATE || (test_select_state & LVIS_SELECTED));
+    list_view = 0;
+    devices = NULL;
+    return ok;
+}
+
 static void test_type_switches(void)
 {
-    static const char page[] =
-        "RDCPS2\r\nType: TrackPoint\r\nStatus id: 1\r\nKind: stick\r\n"
-        "RDCSMB\r\nType: Touch pad\r\nStatus id: 1\r\nKind: pad\r\n"
-        "Type: Touch pad\r\nStatus id: 2\r\n";
-    static const char other[] = "RDCHIDI\r\nType: Touch screen\r\nStatus id: 1\r\n";
     int ok;
 
     ok = cf_type_switch("/touchpad") == RDCH_ST_KIND_PAD &&
@@ -570,22 +625,21 @@ static void test_type_switches(void)
          !cf_type_switch("/touch") && !cf_type_switch("/trackpoints") &&
          !cf_type_switch("touchpad") && !cf_type_switch("/calibrate");
     check(ok, "type switches match their fixed names in any case");
-    check(select_case(0, RDCH_ST_KIND_PAD, page, LB_SETCURSEL, 5),
+    check(select_case(0, RDCH_ST_KIND_PAD, 4, LB_SETCURSEL, 4),
           "/touchpad selects the first touch pad entry in the list box");
-    check(select_case(1, RDCH_ST_KIND_PAD, page, LVM_SETITEMSTATE, 5),
+    check(select_case(1, RDCH_ST_KIND_PAD, 4, LVM_SETITEMSTATE, 4),
           "/touchpad selects the first touch pad entry in the list view");
-    check(select_case(0, RDCH_ST_KIND_STICK, page, LB_SETCURSEL, 1),
-          "/trackpoint selects the TrackPoint entry");
-    check(select_case(0, RDCH_ST_KIND_STICK, other, 0, 99),
-          "a missing type selects nothing");
+    check(select_case(0, RDCH_ST_KIND_STICK, -1, 0, 99), "a missing type selects nothing");
+    check(populate_case(0, RDCH_ST_KIND_PAD, LB_SETCURSEL, 4, "Pad one") &&
+          populate_case(0, RDCH_ST_KIND_STICK, LB_SETCURSEL, 2, "Point") &&
+          populate_case(0, RDCH_ST_KIND_PEN, 0, 99, NULL) &&
+          populate_case(1, RDCH_ST_KIND_PAD, LVM_SETITEMSTATE, 4, "Pad one") &&
+          populate_case(1, RDCH_ST_KIND_STICK, LVM_SETITEMSTATE, 2, "Point"),
+          "a type's switch selects its own line of the list the window reads");
     check(!strcmp(type_note_text(RDCH_ST_KIND_PAD, 0), "No touch pad found.") &&
           !strcmp(type_note_text(RDCH_ST_KIND_STICK, 0), "No TrackPoint found.") &&
           !strcmp(type_note_text(RDCH_ST_KIND_PAD, 1), "Some sources unavailable"),
           "a missing type notes an incomplete census apart from an absent device");
-    check(select_case(0, RDCH_ST_KIND_SCREEN, other, LB_SETCURSEL, 1),
-          "/touchscreen selects the touch screen entry");
-    check(select_case(1, RDCH_ST_KIND_PEN, "Type: Touch screen\r\nType: Pen\r\n",
-                      LVM_SETITEMSTATE, 1), "/pen selects the pen entry and not the screen");
     check(!strcmp(type_note_text(RDCH_ST_KIND_SCREEN, 0), "No touch screen found.") &&
           !strcmp(type_note_text(RDCH_ST_KIND_PEN, 0), "No pen found."),
           "a missing screen or pen is named");
@@ -597,7 +651,7 @@ static void test_type_switches(void)
           !strcmp(no_page_text(RDCH_ST_KIND_PAD, 0, 1), "Some sources unavailable") &&
           !no_page_text(RDCH_ST_KIND_SCREEN, 0, 0) && !no_page_text(0, 0, 0),
           "a pad or stick switch with no settings page says why");
-    check(select_case(0, 0, page, 0, 99), "the plain Settings window selects nothing");
+    check(select_case(0, 0, -1, 0, 99), "the plain Settings window selects nothing");
 }
 
 /* The heading of the window that opens at a screen or pen, with and without
@@ -750,11 +804,14 @@ static void test_log_save(void)
 {
     test_log_reads = 0;
     reset();
+    quick_message[0] = 0;
     log_proc(NULL, WM_COMMAND, ID_SAVE_LOG, 0);
 #ifdef RDCH_WINDOW_EARLY
     check(test_log_reads == 0, "early log viewer has no file save command");
 #else
     check(test_log_reads == 1 && !strstr(output, test_packet),
           "log viewer Save withholds packets from a pre-existing level 2 session");
+    check(!strncmp(quick_message, "Saved to A:\\RDC\\log.txt.", 25),
+          "a save of one file names it as the file");
 #endif
 }

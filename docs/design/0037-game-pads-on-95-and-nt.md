@@ -158,3 +158,183 @@ missing ones at their defaults. One set serves all pads.
 
 The IDs are those of `rdcupad9.inf`: the driver serves every family on these
 systems, as on Windows 98 SE.
+
+## 8. HID game pads from the class stand-in
+
+An ordinary USB HID game pad has no driver of this repository: on Windows 95
+and NT 3.1 to 4.0 the HID minidriver of rdc-usb-windows takes it, under the
+HID class stand-in of rdc-usb-function-drivers, which reads its reports and
+gives their state up in a table. This section is the interface between that
+stand-in and the readers here (`rdcuphpt.h`, `rdcupmrg.c`). Its test vectors,
+`src/wdm/pad/test/host/hidpadv.h`, are carried unchanged by both
+repositories. It is final: both sides have run together on Windows 95 and on
+NT 4.0. What may change later and what may not is in section 8.10.
+
+### 8.1 What a pad is
+
+One top-level application collection of Generic Desktop usage 0x04 (joystick)
+or 0x05 (game pad), of a device the stand-in hosts; several such collections
+in one device are several pads, in descriptor order.
+
+### 8.2 The table
+
+A head and entries, every field 32 bits, little endian. Version 1 is 272
+bytes: the head `Size`, `Version` = 1, `HeadSize` = 16, `EntrySize` = 64,
+then 4 entries. An entry is `Present`, `Serial`, `Vid`, `Pid`, the `XP_JOY`
+of `rdcupbr.h` (`Axes`, `NumButtons`, `X`, `Y`, `Z`, `R`, `U`, `V`, `Pov`,
+`Buttons`) and two reserved words of zero. A reader takes only `Present` = 1
+for a pad; an entry without one is all zero. `Serial` is not 0, new at every
+admission, kept when a pad moves between entries, and unique until Windows
+restarts (past 0xFFFFFFFF no pad is admitted).
+
+- Axes run from 0 to 65535; an axis the pad has not reads 32768 with its bit
+  clear. X and Y are always given.
+- `Axes`: 1 Z, 2 R, 4 U, 8 V, 0x10 the pad has a hat or a direction pad (set
+  for its whole life).
+- `Pov` is WinMM's: hundredths of a degree clockwise from forward, 0 to
+  35999 (right 9000, back 18000, left 27000), 0xFFFF centred or no hat.
+- Button usage n is bit n-1, n from 1 to 32; `NumButtons` is the highest n
+  declared, at most 32.
+
+The stand-in's mapping: X, Y, Z; Rz as R; Slider as U; Dial as V; then Rx
+and Ry into a free U or V; the simulation page's rudder as R where free, its
+throttle as the first free of Z, U, V. Absolute fields alone; a value is held
+to the logical range, signed or not, and scaled as (v - min) * 65535 /
+(max - min), rounded down; a range with max not above min is passed over; of
+two fields for one axis the first counts. Buttons are bits or arrays. A hat
+switch of 4 or 8 positions (outside its range, centred) comes before the
+direction pad usages 0x90 to 0x93 (opposite ones cancel). A report keeps the
+controls of other report IDs; a field not wholly inside a short report keeps
+its value.
+
+Growth without a new version: fields appended to the entries or the head, and
+more entries. Added bytes and the reserved words are zero until a later
+definition (meant for buttons 33 to 64 and for capability flags, such as
+force feedback). Output to a pad would be a new request. `Size` never exceeds
+2048. Unknown bits are ignored.
+
+A reader reads nothing without 16 bytes returned or supplied. It takes a table
+only if `Version` = 1, 16 <= `HeadSize` <= `Size` <= 2048, `Size` is no more
+than those bytes, `HeadSize` and `EntrySize` are multiples of 4, `EntrySize`
+is at least 64 and, with payload = `Size` - `HeadSize`, payload %
+`EntrySize` = 0 and payload / `EntrySize` >= 4 (by division: a product could
+wrap). It reads its known prefix of the first 4 entries. Otherwise, as when
+the open or the request fails, the state is not known, which is not the same
+as empty. A change that breaks this is a new request and message, never a
+changed version 1.
+
+### 8.3 NT 3.1 to 4.0: the request
+
+The stand-in's control device `\\.\RdcuHidClass` (rdc-usb-function-drivers
+record 0023, section 13) answers IOCTL `0x00222304` (`FILE_DEVICE_UNKNOWN`,
+function 0x8C1, buffered, any access). Input is ignored. An output under 16
+bytes is refused (`STATUS_BUFFER_TOO_SMALL`); else the first min(output,
+`Size`) bytes of a copy taken under the writer's lock are given, and that
+count returned. With no pad the request succeeds with the entries zero. An
+older stand-in refuses it. A reader opens with access 0, sharing read and
+write, and passes 2048 bytes. Any program may ask, as any may call
+`joyGetPosEx`: the table holds pads' state and IDs, no pointer, handle, path
+or uninitialised byte, and a caller writes nothing.
+
+### 8.4 Windows 95: the message
+
+The system control message `0x70000838` to the VxD `RDCUPAD` (`Get_DDB`,
+`Directed_Sys_Control`), ESI the table and EDX the bytes at ESI. The receiver
+checks EDX before it reads, copies during the call, keeps no pointer and
+preserves the registers. It is sent only from a WDM driver's thread or DPC
+under `WINWDM.386` (a VMM thread or global event, never hardware interrupt
+time), as `0x70000837` is; IRQL at most DISPATCH_LEVEL; the lookup and the
+call are made under the writer's lock with no wait between, so the tables
+arrive in order. The receiver is locked code and data, and never waits or
+calls back. The message is sent at every change and once a second while a
+pad is there, and with an empty table when the last one goes. A VxD starts
+with no pads. No answer is expected, and an older VxD or none does nothing.
+Either side may load first or be alone. `HIDCLASS.SYS` is not unloaded before
+Windows exits.
+
+### 8.5 Never two joysticks for one pad
+
+The pad image with its own bridge marks its `HID_DEVICE_ATTRIBUTES`:
+`Reserved[0]` = 0x4452, `Reserved[1]` = 0x5042 (bytes 10 to 13). The stand-in
+makes no pad of any collection of a device whose answer has all four bytes,
+with both its byte count and its `Size` covering them. A release whose DLL or
+VxD reads the table has the marked image and places it with the reader; the
+unmarked image of the earlier release comes only with readers that do not
+ask. The bridge of sections 3 to 5 (its table, its request, message
+`0x70000837`) is not changed.
+
+### 8.6 Entries over a pad's life
+
+A pad takes the lowest free entry at its device's start and keeps it until
+stop, removal or unplug. With entries 0 to 3 taken it waits, and enters the
+one that frees, the longest waiting first; a later, larger table still fills 0
+to 3 first and moves a pad down with its `Serial`. Before its first report a
+pad is centred with no buttons. A pad that says nothing keeps its last state.
+After a failed read other than "device gone" it is centred with no buttons,
+still present. At "device gone", stop and removal the entry is cleared and
+the table sent, and no late report brings it back.
+
+### 8.7 The readers' joystick numbers
+
+This and section 8.8 are the readers' own and may change. One set of numbers
+covers the pad image's table and the stand-in's. A pad keeps its number while
+it lives; a new pad takes the lowest free number (a pad of the pad image its
+slot's number where that is free); of pads first seen at once the pad image's
+come first. So plugging a pad never moves another. A pad past the joysticks a
+program reaches (2 on NT; on 95 as many as VJOYD gave the VxD, up to 4) moves
+into a freed one, as in section 4.
+This comes before any new pad is numbered, and a pad of a table that did not
+come is not moved. Two pads of the pad image with the same IDs cannot be told
+apart in its table, so where it moves one between its slots the number that
+stays is that of the slot it moved to, as before.
+Until a HID pad has been seen the pad image's table is shown as it is, so with
+an older stand-in nothing changes. An entry of the stand-in's with the vendor
+and product ID of a pad the pad image shows is that pad, and is passed over.
+
+On NT each program has its own copy of the DLL, so a program started after an
+unplug may number the pads differently from one that was already running.
+
+### 8.8 What programs see
+
+NT 3.1 and 3.50 (`joyGetPos`): X, Y, Z and buttons 1 to 4. NT 3.51 and 4.0:
+all of it, the point of view only for a pad with one. 95: what VJOYD shows for
+the joystick's settings; an absent axis reads centred. The `RdcUsbPad*`
+settings are the pad image's and do not apply to these pads.
+
+### 8.9 Setup
+
+Setup on NT 3.1 to 4.0 asks the request of section 8.3, and on Windows 95 the
+same through `WINWDM.386`'s gateway on `\\.\WDMKIT` (rdc-winwdm record 0029).
+The pad part is found, and ticked, where a pad is shown; where the stand-in
+answers and shows none, the part can be ticked by hand and starts unticked,
+so that a pad plugged in later is served; where nothing answers, nothing
+changes. A joystick driver the user has is not displaced.
+
+### 8.10 What may change later and what may not
+
+A reader that has been released cannot be changed, and it may meet any later
+stand-in. These therefore stay as they are:
+
+- the head and the entry of section 8.2: every offset, size and meaning
+  given there, the ranges of the axes, the point of view and the numbering of
+  buttons, and what `Present` and `Serial` mean;
+- the rules by which a reader takes or refuses a table (section 8.2);
+- the device name, the request code and its answers (section 8.3);
+- the message number, its registers, the VxD's name and when a table is sent
+  (section 8.4);
+- the mark in the attributes of a minidriver that has a joystick path of its
+  own (section 8.5);
+- the test vectors' expected results, to which vectors may be added.
+
+These may change without a new version:
+
+- fields appended to the head or to the entries, and more entries;
+- a meaning for a reserved word or an unused bit of `Axes`, where zero means
+  what it means now;
+- the stand-in's choice of which controls of a pad become which axes and
+  buttons, the pads it takes and its limits;
+- the readers' numbering, what programs see and what Setup does (sections 8.7
+  to 8.9).
+
+What cannot be done so gets a new request code and a new message number, and
+the stand-in goes on serving version 1 to the readers that ask for it.

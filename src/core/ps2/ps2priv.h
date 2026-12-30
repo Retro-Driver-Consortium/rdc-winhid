@@ -70,10 +70,11 @@
    452 bytes; NT with the pinch state of the WDM images, their largest form,
    x86 1292 and x64 1328 bytes; each limit adds 64. The FocalTech finger state
    takes 40 of them. On NT the touch pad engine's state has 48 bytes more since
-   it can time a touch by the clock of a USB pad; a PS/2 pad does not use them. */
+   it can time a touch by the clock of a USB pad; a PS/2 pad does not use them.
+   Its flag for a pad without a Pad Type takes 4 bytes more, 8 on x64. */
 #define PS2PAD_SIZE_LIMIT_DOS9X 516
 #define PS2PAD_SIZE_LIMIT_NT32  1404
-#define PS2PAD_SIZE_LIMIT_NT64  1440
+#define PS2PAD_SIZE_LIMIT_NT64  1448
 #ifdef PS2_DOS9X
 #define PS2PAD_SIZE_LIMIT     PS2PAD_SIZE_LIMIT_DOS9X
 #else

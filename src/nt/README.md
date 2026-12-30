@@ -359,6 +359,10 @@ then builds the three input images for legacy NT, WDM x86 and WDM amd64
 and checks their link maps and imports. Each test executable has a
 120-second timeout.
 
+The runner also runs `src/wdm/test/timports.py --native`. The folder link
+checks of that file are not part of it: run them with `--junctions`, as
+[build and test](../../docs/build-and-test.md) says.
+
 The stand-alone AML, I2C bus and controller ownership tests (`taml`,
 `ti2cbus` and `ti2cown`) run in the platform suite. The winhid WDM lifecycle
 and relocation boot tests use pinned platform sources as fixtures. See the

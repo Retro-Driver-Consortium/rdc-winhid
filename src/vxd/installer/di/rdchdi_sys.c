@@ -18,7 +18,8 @@
  * or there is none (rdc-usb-windows design record 27 sections 5 and 9).
  * Never DI_FORCECOPY; DI_DONOTCALLCONFIGMG only for an install job whose
  * FLAGS line says nocm (rdc-usb-windows design record 0057; here for the USB
- * touch screens and touch pads of 98 and Me, record 0033 section 6.1), and
+ * touch screens and touch pads of 98 and Me and the PS/2 and SMBus devices,
+ * record 0033 sections 6.1 and 8), and
  * DI_NOFILECOPY only for a job whose FLAGS line says nocopy; never a
  * registry write of the helper's own: what is written is what the INF's
  * sections say, written by the engine.

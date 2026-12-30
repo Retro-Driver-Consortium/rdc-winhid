@@ -115,6 +115,7 @@ static int is_code(const char *line)
     const char *below = next_line(line);
 
     return starts(line, "    ") && (starts(below, "    Present driver: ") ||
+                                     starts(below, "    Not selected: ") ||
                                      starts(below, "    Another driver serves") ||
                                      starts(below, "    Windows itself serves"));
 }

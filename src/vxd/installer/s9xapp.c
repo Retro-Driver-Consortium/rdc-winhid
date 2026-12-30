@@ -129,12 +129,13 @@ static unsigned long le32(const unsigned char *p)
 
 /* Opening RDCHID.VXD by name loads it when it is not running; before a
    restart the installed one is not, so only /verify (run at the restart)
-   and a run over an install already verified ask the driver. */
+   and a run over an install already verified, or one whose restart has
+   come, ask the driver. */
 static int driver_running(struct s9x_eng *e)
 {
     if (!e->sys->driver_devices) return 0;
     if (e->opt->verify == 1) return 1;
-    return e->rec.exists && e->rec.phase && s9x_ieq(e->rec.phase, "done");
+    return e->rec.exists && e->rec.phase && (s9x_ieq(e->rec.phase, "done") || !e->earlier);
 }
 
 static void driver_facts(struct s9x_eng *e)
@@ -353,6 +354,18 @@ static void parent_of(const char *path, char *out, unsigned size)
     if (n >= size) n = 0;
     s9x_mcopy(out, path, n);
     out[n] = 0;
+}
+
+int s9x_app_item(const char *path)
+{
+    char group[S9X_PATH], link[S9X_PATH];
+    unsigned i;
+
+    parent_of(path, group, sizeof(group));
+    if (!s9x_ieq(s9x_base(group), APP_GROUP)) return 0;
+    for (i = 0; i < S9X_APP_TYPES; i++)
+        if (link_path(group, items[i].name, link, sizeof(link)) && s9x_ieq(link, path)) return 1;
+    return 0;
 }
 
 /* What a link is known by. Windows writes one anew when it starts a program whose size or
@@ -593,6 +606,9 @@ int s9x_app_remove(struct s9x_eng *e, const char *component)
     for (o = e->rec.objs; o; o = next) {
         next = o->next;
         if (o->kind != S9X_OBJ_FILE || !s9x_ieq(o->component, component)) continue;
+        /* A running status program keeps its icon and holds its file. */
+        if (s9x_ieq(component, MON_COMPONENT) && e->sys->stop_status && e->sys->stop_status(e->sys->ctx))
+            s9x_logf(e->sys, "Program: stop ", MON_NAME, 0);
         /* A changed program stays and is named; one still Setup's that
            could not be handled keeps its row and fails the step. */
         if (s9x_remove_owned_file(e, o) == S9X_REM_FAILED) return 0;

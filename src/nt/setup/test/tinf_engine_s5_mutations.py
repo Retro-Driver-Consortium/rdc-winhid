@@ -10,7 +10,7 @@ MUTATIONS = (
     # A node that Windows has settled is changed and later forgotten.
     (F, "            !never_installed(w, found[i].id))\n", "            0)\n", "setup_elan"),
     # A rerun before the restart judges the ELAN controller as empty.
-    (F, "    if (!mark_unbooted(w) ||\n", "    if (0 ||\n", "setup_elan"),
+    (F, "    if ((loaded && !mark_unbooted(w)) ||\n", "    if (0 ||\n", "setup_elan"),
     # The ELAN screen is listed as a PS/2 device.
     (F, "    DEVICE_I2C\n};", "    DEVICE_PS2\n};", "setup_elan"),
     # The ELAN tick is only in the run's switch.
@@ -26,7 +26,7 @@ MUTATIONS = (
     # The same for an I2C controller alone.
     (F, "t->role == X86_SMB || t->role == X86_I2C))", "t->role == X86_SMB))", "setup_i2c_moment"),
     # A device that did not get the driver stays recorded as installed.
-    (F, "        forget_failed(w);\n", "", "setup_refused"),
+    (F, "        forget_failed(w);\n", "", "setup_child_refused"),
     # Another installation's bus is taken as chosen without a device of its own.
     (F, "            if (device_key(w, found[k].id, 0, path))\n", "            if (device_key(w, found[k].id, 0, path) || 1)\n", "setup_devices"),
     # A screen left to Windows in the window is not kept as left out.
@@ -55,7 +55,7 @@ MUTATIONS = (
     # The older platform input packages do not hold.
     (F, "    if (old_platform_input(w)) {", "    if (0) {", "setup_holds"),
     # A refused first installation leaves its service and record.
-    (F, "!w->unsettled && scan_published(w) && take_out(w, ALL_ROLES) &&", "0 &&", "setup_declined"),
+    (F, "!w->unsettled && back && scan_published(w) && take_out(w, ALL_ROLES) &&", "0 &&", "setup_declined"),
     # An absent filter value cannot be deleted, so the way back stops.
     (F, "(!used && !w->a.property(", "(used && !w->a.property(", "setup_install_remove"),
     # The class installer calls on Vista and 7 too.
@@ -87,8 +87,8 @@ MUTATIONS = (
     # A refused package goes on.
     (F, "        if (w->pack[i].prompt == INF_REFUSE) {", "        if (0) {", "setup_holds"),
     # A device that is right already is installed again.
-    (F, "    if (!bound_to_ours(w, t)) {\n        note(w, \"Installing",
-     "    if (1) {\n        note(w, \"Installing", "setup_repeat"),
+    (F, "    if (!bound_to_ours(w, t)) {\n        /* A mouse",
+     "    if (1) {\n        /* A mouse", "setup_repeat"),
     # An INF whose bytes a power cut took is nobody's.
     (F, "blank_file(path) ? blank_role(", "0 ? blank_role(", "setup_blank"),
     # The record keeps the new name only.
@@ -106,7 +106,7 @@ MUTATIONS = (
     # A spoiled compiled INF stays.
     (F, "if (ok || try || !drop_compiled(w,", "if (1 || !drop_compiled(w,", "setup_compiled"),
     # A mouse without another driver is taken out of Windows.
-    (F, "            report(w, \"Windows has no driver of its own for\", t->id.id);\n            return 0;",
+    (F, "            report(w, \"Windows has no driver of its own for\", target_shown(w, t));\n            return 0;",
      "            return remove_device(w, t->id.id);", "setup_compiled"),
     # A copy that Windows refused counts as published.
     (F, "        note_error(w, \"SetupCopyOEMInf error\", error);\n        return 0;", "        note_error(w, \"SetupCopyOEMInf error\", error);",
@@ -142,9 +142,9 @@ MUTATIONS = (
     # A controller without a pad keeps our driver.
     (F, "        ok = give_back(w, &w->target[parent]);", "        ok = 1;", "setup_smbus_none"),
     # A function that had no driver is detected again.
-    (F, "            null_driver(w, t, NULL)) {", "            0) {", "setup_smbus"),
+    (F, "            if (null_driver(w, t, NULL)) {", "            if (0) {", "setup_smbus"),
     # A device's own children are left to Windows.
-    (F, " ||\n                !bind_children(w, (unsigned)(t - w->target), w->out->restart)) {", ") {", "setup_i2c"),
+    (F, "if (!bind_children(w, (unsigned)(t - w->target), w->out->restart)) {", "if (0) {", "setup_i2c"),
     # Another installation's bus driver is replaced where it runs.
     (F, "t->shared = t->role == X86_I2C && in_use(t) && same(t->now.service, services[X86_I2C]);",
      "t->shared = 0;", "setup_i2c"),
@@ -205,7 +205,7 @@ MUTATIONS = (
     # The touch pads' INF names no device, so no compatible driver is there.
     (F, "t->role == X86_TPAD && from == FROM_OURS ? SPDIT_CLASSDRIVER :", "0 ? SPDIT_CLASSDRIVER :", "setup_touchpad"),
     # A touch pad stays with a driver that did not start.
-    (F, "if (bound_to_ours(w, t) && !start_failed(w, t))", "if (bound_to_ours(w, t))", "setup_touchpad"),
+    (F, "if (bound_to_ours(w, t) && (started = start_failed(w, t, given)) != 1)", "started = 0; if (bound_to_ours(w, t))", "setup_touchpad"),
     # Every HID device of a USB device is taken for a touch pad.
     ("portinf_select.c", "        !is_kind(p->kind, p->candidate.hardware, p->candidate.hardware_len) ||\n",
      "", "setup_touchpad"),
@@ -214,9 +214,37 @@ MUTATIONS = (
     (F, "                w->a.inf.drop(h, &d, list);\n                list = SPDIT_CLASSDRIVER;\n",
      "                w->a.inf.drop(h, &d, list);\n", "setup_screens"),
     ("portinf_select.c", "!makers_part(p->st, id)))))", "1))))", "setup_screens"),
-    (F, "    if (!hid_role(t->role) || x86_identity(", "    if (t->role != X86_TPAD || x86_identity(", "setup_screens"),
-    (F, "    if (!hid_role(t->role) || x86_identity(", "    if (!touch_role(t->role) || x86_identity(", "setup_pads"),
-    (F, "        if (maker || (windows_serves(w) && !w->screens))\n            continue;", "        if (maker)\n            continue;", "setup_screens_windows"),
+    (F, "    if (!start_checked(w, t->role))\n", "    if (t->role != X86_TPAD)\n", "setup_screens"),
+    (F, "    if (!start_checked(w, t->role))\n", "    if (!touch_role(t->role))\n", "setup_pads"),
+    (F, "(role == X86_PS2 && only_windows_serves(w));", "0;", "setup_newer"),
+    (F, "p != 39 && p != 48", "p != 39", "setup_given_back"),
+    (F, "p == 14 || p == 21 || p == 38 :", "p == 21 || p == 38 :", "setup_given_back"),
+    (F, "!p || p == 14 || p == 21 || p == 38 :", "p != 10 && p != 31 && p != 39 && p != 48 && p != 52 :", "setup_given_back"),
+    (F, "w->unknown = 1;\n", ";\n", "setup_given_back"),
+    (F, "if (from == FROM_RECORD && set && !w->lost)", "if (from == FROM_RECORD && set)", "setup_kept"),
+    (F, "if (w->intent && write_text(w, w->intent, \"Choosing\", w->chosen))", "if (w->intent && write_text(w, w->intent, \"Chosen\", w->chosen))", "setup_kept"),
+    (F, "if (!note_present(w, t->id.id, &before)) {", "if (0) {", "setup_kept"),
+    (F, "if (!before.upper_present)\n                    take_filters", "if (!before.upper_present && !before.lower_present)\n                    take_filters", "setup_kept"),
+    (F, "same(from, now->inf_path)) || write_text", "0 && same(from, now->inf_path)) || write_text", "setup_kept"),
+    (F, "noted = !back && !tried && noted_present(w, t->id.id, t->now.inf_path, upper, lower);", "noted = 0;", "setup_kept"),
+    (F, "take_filters(before.upper, &before.upper_present, &before.upper_len, upper);", ";", "setup_kept"),
+    (F, "(t->ours || t->role != X86_PS2 || !holds_original(w, t->id.id))", "1", "setup_kept"),
+    (F, "if (!recorded_filters(w, id, (int)lower, list) || list[0])", "if (0)", "setup_kept"),
+    (F, "start_failed(w, t, given)) != 1)", "start_failed(w, t, 1)) != 1)", "setup_given_back"),
+    (F, "trace(w, \"A Windows setting could not be read: \", name, NULL);", ";", "setup_given_back"),
+    (F, "rebind = 1;\n", "rebind = 0;\n", "setup_given_back"),
+    (F, "if (back || !there || !tried || same(t->now.inf_path, inf))", "if (1)", "setup_given_back"),
+    (F, "same(t->now.inf_path, chosen)) ||", "0) ||", "setup_given_back"),
+    (F, "if (!done && w->no_node)\n                there = 0;", ";", "setup_maker_gone"),
+    (F, "if (t->recorded && composite_pad(w, t)) {", "if (0) {", "setup_given_back"),
+    (F, "w->pack[X86_UELAN].digest[0] && !only_windows_serves(w))", "w->pack[X86_UELAN].digest[0])", "setup_newer"),
+    (F, "        if (maker || native || (windows_serves(w) && !w->screens))\n            continue;", "        if (maker || native)\n            continue;", "setup_screens_windows"),
+    (F, "        native = !maker && only_windows_serves(w);", "        native = 0;", "setup_screens_windows"),
+    (F, "if (left_to_windows(t->role) && only_windows_serves(w)) {", "if (0) {", "setup_newer"),
+    (F, "    w->keep = w->targets && !settled && w->r->arch == ARCH_AMD64 &&", "    w->keep = w->targets && !settled &&", "setup_test_mode"),
+    (F, "    w->keep = w->targets && !settled &&", "    w->keep = w->targets &&", "setup_test_mode"),
+    (F, "w->keep : any_driver_there(w);", "w->keep : 0;", "setup_test_mode"),
+    (F, "    refused = settled ? NULL : refused_by_windows(w);", "    refused = NULL;", "setup_newer"),
     (F, "    w->targets = w->wanted = 0;\n", "    w->wanted = 0;\n", "setup_screens_windows"),
     # A touch pad's parts stay when its driver changes.
     (F, "role == X86_TPAD || role == X86_UTOUCH ||", "role == X86_UTOUCH ||", "setup_touchpad"),
@@ -230,7 +258,7 @@ MUTATIONS = (
     # A bind that was cut in the middle counts as Windows' own.
     (F, "        t->ours = 1;\n    /*", "        ;\n    /*", "setup_cut_touch"),
     # The device on another installation's controller is found anew.
-    (F, "(w->others && t->role == X86_HIDI)) &&", "0) &&", "setup_i2c"),
+    (F, "(w->others && t->role == X86_HIDI))) {", "0)) {", "setup_i2c"),
     # Its packages are not checked when nothing else is to do.
     (F, "            settled &= done;\n", "", "setup_i2c"),
     # A recorded controller that another driver runs by now is taken from it.
@@ -318,7 +346,7 @@ MUTATIONS = (
     (F, "(file_digest(to, have) ? !same(want, have) : GetFileAttributesA(to) != (DWORD)-1);",
      "file_digest(to, have) && !same(want, have);", "setup_worker_pair"),
     # The removal brings back the driver from before that one.
-    (F, "if ((!t->recorded || foreign(w, t)) &&", "if (!t->recorded &&", "setup_maker_later"),
+    (F, "if ((!t->recorded || (foreign(w, t) &&", "if ((!t->recorded || (0 && foreign(w, t) &&", "setup_maker_later"),
     (F, "        if (same(programs[i].to, NEXT_INVENTORY) && !inventory_changes(w, from))",
      "        if (same(programs[i].to, NEXT_INVENTORY))", "setup_worker_pair"),
     # Flags that cannot be read, or written, go unsaid.
@@ -340,7 +368,7 @@ MUTATIONS = (
      "    status = x86_identity(p->st, id, &p->candidate);\n    if (status == PORT_CONFLICT)\n        p->count = 0;\n    if (i >= p->count)\n        return PORT_OK;", "setup_touchpad"),
     # A driver installed since the record is replaced without a question, or lost.
     (F, "w->state == STATE_INSTALLING && !t->changed)", "w->state == STATE_INSTALLING)", "setup_touchpad"),
-    (F, "if ((!t->recorded || foreign(w, t)) &&", "if (!t->recorded &&", "setup_touchpad"),
+    (F, "if ((!t->recorded || (foreign(w, t) &&", "if ((!t->recorded || (0 && foreign(w, t) &&", "setup_touchpad"),
     # A maker's driver chosen by hand is not found again, or another model of its INF is taken.
     (F, "if (from == FROM_RECORD && ok != 2) {", "if (0) {", "setup_maker_gone"),
     (F, "if (from == FROM_RECORD && ok != 2) {", "if (from == FROM_RECORD && !ok) {", "setup_maker_gone"),
@@ -429,13 +457,104 @@ MUTATIONS = (
     # /restore gives back without asking.
     (F, "    if (!agreed(w, \"Give back?\\r\\n\", 0))\n        return;\n", "", "setup_pads"),
     # A device left out is bound all the same.
-    (F, "if (!t->ours && (t->shared || !t->recorded) && (left_at(w, t->id.id) >= 0 ||", "if (0 && (left_at(w, t->id.id) >= 0 ||", "setup_devices"),
+    (F, "if (!t->ours && (t->shared || !t->recorded || (again && parent_role(t->role))) &&", "if (0 &&", "setup_devices"),
     # A device nobody ticked is taken by a later unattended run.
     (F, "/* Kept with the record, so that an unattended run leaves it too. */\n            leave(w, t->id.id, 1);", "", "setup_devices"),
     # A later run forgets what was left out.
-    (F, "!save_left(w) || ", "", "setup_devices"),
+    (F, "!save_left(w) ||\n", "", "setup_devices"),
+    # A device that only the record names is shown as installed.
+    (F, "    if (!t->recorded || t->ours || !t->readable)\n", "    if (1)\n", "setup_tried"),
+    # A first installation forgets a maker's driver that did not come back.
+    (F, "back = w->state != STATE_NONE || makers_back(w);", "back = 1;", "setup_owed"),
+    # A later removal does not try the maker's driver again.
+    (F, "due || nulled || refused ||", "nulled || refused ||", "setup_owed"),
+    # A refusal is not saved where it is met.
+    (F, "    leave(w, id, 1);\n    if (save_left(w))\n        (void)flush_record(w);\n", "",
+     "setup_refusals"),
+    # The list is changed before its mark is on the disk.
+    (F, " ||\n                      !flush_record(w))) ||", ")) ||", "setup_cut_recorded"),
+    # A later unattended run installs a refused device that is recorded.
+    (F, "/* A refused one waits, also where it is recorded already. */\n        if (w->unattended", "/* */\n        if (0 && w->unattended", "setup_refusals"),
+    # A refusal is kept only after the driver from before is back.
+    (F, "first: a cut while it goes back must not lose it. */\n    keep_refusal(w, t->id.id);\n", "first. */\n", "setup_refusals"),
+    # After a refusal the maker's filter does not come back.
+    (F, "before->upper_present ? (const char *)before->upper : \"\") &&", "\"\") &&", "setup_refusals"),
+    # A panel disabled in a hardware profile loses its node.
+    (F, "none = none && no_profile_key(w, id, driver);", ";", "setup_untried_keys"),
+    # What was written into a panel's keys since the install goes with its node.
+    (F, " &&\n                 holds_nothing(w, t->id.id, 1);", ";", "setup_untried_keys"),
+    # The ELAN setting waits for the bus driver to run.
+    (F, "(void)elan_setting(w, 0, &changed);", "changed = 0;", "setup_elan_once"),
     # A maker's screen can be ticked.
     (F, "if (w->left[i].maker)", "if (0)", "setup_devices"),
+    # A driver bound while Setup asks is replaced.
+    (F, "if (held) {", "if (0 && held) {", "setup_pads"),
+    # A pad passed over stays in the record as installed.
+    (F, '|| write_text(w, t->entry, "Instance", "-");', "|| t->entry[0] != 0;", "setup_pads"),
+    # Its entry taken out of the numbering.
+    (F, '|| write_text(w, t->entry, "Instance", "-");', "|| delete_tree(w, t->entry);", "setup_pads"),
+    # One of ours that cannot be read at the change is installed over.
+    (F, "return t->readable || (!t->ours && held_elsewhere(w, t));", "return 0;", "setup_pads"),
+    # A maker's package on our service is taken.
+    (F, "? PAD_RDC_PACKAGE : PAD_KEPT;", "? PAD_RDC_PACKAGE : PAD_TAKEN;", "setup_pads"),
+    # rdc-usb-windows' own is left.
+    (F, "? PAD_RDC_PACKAGE : PAD_KEPT;", "? PAD_KEPT : PAD_KEPT;", "setup_pads"),
+    # Its binding is taken for one of ours that a stop cut short, and is never given back.
+    (F, "!(earlier(w, t->id.id, was, &before) && same(before.provider, PAD_PROVIDER))", "1", "setup_pads"),
+    # One that came since the plan is taken without its record.
+    (F, "read_target(w, t);\n            /* What is recorded", "return 0;\n            /* What is recorded", "setup_pads"),
+    # What was ours at the plan speaks for another maker's binding.
+    (F, "(t->ours && same_driver(now, t->now.inf_path, &t->now))", "t->ours", "setup_pads"),
+    # The driver file is copied before the pad is looked at again.
+    (F, "w->pad_service_taken || foreign_sys(w, t->role) ? 1 : came_since(w, t);", "w->pad_service_taken || foreign_sys(w, t->role) ? 1 : 0;", "setup_pads"),
+    # A maker's pad on our service gets our file.
+    (F, "w->pad_service_taken = 1;", ";", "setup_pads"),
+    # rdc-usb-windows' driver is installed with our file in its way.
+    (F, "set_aside(w, t->role);\n", "0;\n", "setup_pads"),
+    # Our file stays away when theirs did not come.
+    (F, "else if (!w->a.move(aside, path, MOVE_REPLACE | MOVE_THROUGH)) {", "else if (0) {", "setup_pads"),
+    # A driver that came after the plan is forgotten by a failed first installation.
+    (F, "t->maker = 1;", ";", "setup_pads"),
+    # A removal leaves an unreadable pad without a word.
+    (F, "report(w, \"The present driver could not be read. The device stays as it is\",", "note(w, \"\",", "setup_pads"),
+    # A maker's file under our driver's name is written over.
+    (F, "w->pad_service_taken || foreign_sys(w, t->role) ? 1", "w->pad_service_taken ? 1", "setup_pads"),
+    # An earlier file of ours is taken for a maker's.
+    (F, "return at == 2 * (sizeof(name) - 1);", "return 0;", "setup_pads"),
+    # The removal deletes a maker's file.
+    (F, "if (foreign_sys(w, role)) {\n        note(w, \"Another driver uses it\", path);", "if (0) {\n        note(w, \"Another driver uses it\", path);", "setup_pads"),
+    # A pad that was skipped is only in the log.
+    (F, "report(w, \"Another driver uses it\", t->id.id);", "note(w, \"Another driver uses it\", t->id.id);", "setup_pads"),
+    # A record from before rdc-usb-windows' driver came over ours stays.
+    (F, "if (found == PAD_RDC_PACKAGE) {", "if (found == PAD_RDC_PACKAGE && !t->recorded) {", "setup_pads"),
+    # One being bound at the removal, with no INF yet, is given back over.
+    (F, "service[0] && !same(service, services[t->role]);", "0;", "setup_pads"),
+    # A driver bound while the removal asks is given back over.
+    (F, "read_target(w, &w->target[i]);\n                if (!w->target[i].ours", "if (!w->target[i].ours", "setup_pads"),
+    # A game pad that another driver serves is taken from it.
+    (F, "        return PAD_TAKEN;\n    return PAD_KEPT;", "        return PAD_TAKEN;\n    return PAD_TAKEN;", "setup_pads"),
+    # A pad on Windows' plain HID driver is left there.
+    (F, '(same(now->service, "HidUsb") && stock_inf(now->inf_path)))', "0)", "setup_pads"),
+    # A maker's INF on that service is taken for Windows' own.
+    (F, ' && stock_inf(now->inf_path)))', "))", "setup_pads"),
+    # On 2000 a maker's driver stays.
+    (F, "if (t->role == X86_PAD2 || (same", "if (0 || (same", "setup_pads"),
+    # A stop while the other package installs leaves no pad driver.
+    (F, " && w->a.move(aside, path, MOVE_DELAY) &&\n", " &&\n", "setup_pads"),
+    # Our file comes back at the next start over the other package's.
+    (F, "w->a.move(aside, path, MOVE_DELAY)", "w->a.move(aside, path, MOVE_REPLACE | MOVE_DELAY)", "setup_pads"),
+    # What Windows is to move back is not on the disk before the move.
+    (F, "        flush_system(w) &&\n        w->a.move(path", "        w->a.move(path", "setup_pads"),
+    # A second run throws our file away that waits beside its name.
+    (F, "if (GetFileAttributesA(path) == (DWORD)-1 || (Get", "if ((Get", "setup_pads"),
+    # Somebody's file beside the driver is written over.
+    (F, " || (GetFileAttributesA(aside) != (DWORD)-1 && !names_us(aside)))\n", ")\n", "setup_pads"),
+    # A maker's driver that was never replaced is installed again before its filter returns.
+    (F, "    if (!t->readable || t->ours || !same_driver(&t->now, before->inf_path, before) ||\n", "    if (1 ||\n", "setup_maker_later"),
+    # The note of the filters goes before they are on the disk.
+    (F, " &&\n           flush_system(w);             /* before", ";             /* before", "setup_maker_later"),
+    # The filters go before it is looked whether the driver is still there.
+    (F, "    note(w, \"Earlier driver\", before->inf_path);\n    /* Where", "    if (!plain_mouse(w, t))\n        return 0;\n    note(w, \"Earlier driver\", before->inf_path);\n    /* Where", "setup_maker_later"),
     # A change of a device row sets the port again.
     (F, "if (c.serial == serial && !lstrcmpA(c.serial_choice, offered))", "if (0)", "setup_serial_window"),
     # A screen ticked again stays left out.

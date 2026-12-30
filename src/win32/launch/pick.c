@@ -16,13 +16,20 @@ const char *launch_folder(enum launch_platform platform, unsigned major, unsigne
         return NULL;
     if (major == 3 || major == 4)
         return arch == LAUNCH_X86 ? "nt3-4" : NULL;
-    /* Windows 2000 to 7. */
-    if (!(major == 5 || (major == 6 && minor <= 1)))
+    /* Windows 2000 and every later one. */
+    if (major < 5)
         return NULL;
     if (arch == LAUNCH_X86)
         return "nt-x86";
     /* 64-bit Windows starts with XP x64, 5.2. */
-    return arch == LAUNCH_AMD64 && (major == 6 || minor >= 2) ? "nt-x64" : NULL;
+    return arch == LAUNCH_AMD64 && (major > 5 || minor >= 2) ? "nt-x64" : NULL;
+}
+
+/* An x86 or x64 program also runs on an ARM64 processor, where no driver of
+   the package loads: only IsWow64Process2 names that processor. */
+enum launch_arch launch_machine(unsigned machine, enum launch_arch seen)
+{
+    return machine == 0x014c || machine == 0x8664 ? seen : LAUNCH_ARCH_OTHER;
 }
 
 static int blank(char c)
@@ -91,6 +98,23 @@ static const char *next_word(const char *p, char *out, unsigned size, int *open)
     if (quoted)
         *open = 1;
     return p;
+}
+
+int launch_unnamed(const char *line)
+{
+    const char *start;
+    char word[16];
+    int open = 0;
+
+    /* A quote left open in the name takes the whole line with it. */
+    next_word(line, word, sizeof(word), &open);
+    if (open)
+        return 1;
+    while (blank(*line))
+        ++line;
+    for (start = line; line[0] == '"' && line[1] == '"'; line += 2)
+        ;
+    return line != start && (!*line || blank(*line));
 }
 
 static int same(const char *a, const char *b)

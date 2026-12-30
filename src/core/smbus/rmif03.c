@@ -65,7 +65,10 @@ int RmiF03Init(RMIF03 *F, const RMIF03_BUS *Bus, wh_u16 Query, wh_u16 Data, wh_u
         F->State = RMIF03_OFF;
         return -1;
     }
-    if (F->Bus.Read(F->Bus.Ctx, Query, &query1, 1) < 0) return -1;
+    if (F->Bus.Read(F->Bus.Ctx, Query, &query1, 1) < 0) {
+        ++F->BusErrors;
+        return -1;
+    }
     F->Devices = (wh_u8)(query1 & RMIF03_DEVICE_COUNT);
     length = (wh_u8)(F->Devices * ((query1 >> RMIF03_BYTES_SHIFT) & RMIF03_BYTES_PER_DEVICE));
     /* The first image sensors have no second query: one device, seven buffers. */
@@ -73,7 +76,10 @@ int RmiF03Init(RMIF03 *F, const RMIF03_BUS *Bus, wh_u16 Query, wh_u16 Data, wh_u
         F->Devices = 1;
         F->QueueLength = 7;
     } else {
-        if (F->Bus.Read(F->Bus.Ctx, (wh_u16)(Query + 1), query2, length) < 0) return -1;
+        if (F->Bus.Read(F->Bus.Ctx, (wh_u16)(Query + 1), query2, length) < 0) {
+            ++F->BusErrors;
+            return -1;
+        }
         F->QueueLength = (wh_u8)(query2[0] & RMIF03_QUEUE_MAX);
     }
     if (!F->QueueLength) return -1;
@@ -536,6 +542,11 @@ static wh_u8 GiveBack(RMIF03 *F)
         if (bytes[0] != PS2_ACK) return 0;
         for (i = 1; i < n; ++i) QueueReply(F, bytes[i]);
         F->Pos = F->BatSeen = 0;
+        /* a set-up on the stick's word: it is asked whether that helped */
+        F->Asked = F->Answer = F->HeldN = F->Whole = F->Bat = F->Stall = F->Missed = 0;
+        F->Tail = F->Late = F->Forget = F->Ran = F->Ever = F->Holds = 0;
+        F->Doubt = (wh_u8)(F->Word.Repairs != 0);
+        F->Heard = Now(F);
         F->State = RMIF03_STREAMING;
         return 1;
     }
@@ -640,15 +651,357 @@ int RmiF03Quiet(const RMIF03 *F)
     return F->Quiet;
 }
 
+int RmiF03Again(const RMIF03 *F)
+{
+    return F->State != RMIF03_STREAMING && !F->Quiet && (F->BusErrors || F->WireErrors || F->Seen);
+}
+
 int RmiF03ReplayPending(const RMIF03 *F)
 {
     return F->ReplayPending;
 }
 
+void RmiF03Hush(RMIF03 *F)
+{
+    if (F->State == RMIF03_STREAMING && F->Bus.Now) F->Heard = Now(F);
+}
+
+void RmiF03Lost(RMIF03 *F)
+{
+    F->Doubt = F->Tail = 1;
+    F->Whole = F->Bat = F->Answer = F->HeldN = F->Slid = 0;
+    RmiF03Hush(F);
+}
+
+void RmiF03Stalled(RMIF03 *F)
+{
+    if (!F->Stall) F->Stall = 1;
+}
+
+static int Askable(const RMIF03 *F)
+{
+    return F->State == RMIF03_STREAMING && !F->ReplayPending && F->Doubt && !F->Word.Off &&
+           F->Missed < RMIF03_ASK_TRIES;
+}
+
+int RmiF03Keep(const RMIF03 *F)
+{
+    return Askable(F) && F->Bus.Now && F->Bus.Now(F->Bus.Ctx) + F->Stopped - F->HoldAt < RMIF03_KEEP_MS;
+}
+
+int RmiF03Hold(RMIF03 *F, int Held)
+{
+    if (!Held && F->Bus.Now) F->HoldAt = Now(F);
+    F->Holds = (wh_u8)RmiF03Keep(F);
+    return F->Holds;
+}
+
+int RmiF03Ran(RMIF03 *F)
+{
+    int ran = F->Ran;
+
+    F->Ran = 0;
+    return ran;
+}
+
+void RmiF03Empty(RMIF03 *F)
+{
+    if (F->Stall == 1) F->Stall = 0;
+}
+
+/* Half a packet, or the AA of a reset reply, that waits too long for its rest. */
+static int Overdue(const RMIF03 *F)
+{
+    return (F->Pos || F->BatSeen) && F->Bus.Now &&
+           F->Bus.Now(F->Bus.Ctx) + F->Stopped - F->ByteAt >= RMIF03_HALF_MS;
+}
+
+int RmiF03Doubt(const RMIF03 *F)
+{
+    if (F->State != RMIF03_STREAMING || F->ReplayPending) return 0;
+    if (Overdue(F)) return 1;
+    return F->HeldN || F->Tail || F->Asked || Askable(F);
+}
+
+int RmiF03Ask(RMIF03 *F)
+{
+    unsigned doublings = F->Missed < RMIF03_ASK_DOUBLINGS ? F->Missed : RMIF03_ASK_DOUBLINGS;
+    wh_u32 quiet = F->Holds && !F->Missed ? RMIF03_ASK_HELD_MS : (wh_u32)RMIF03_ASK_MS << doublings;
+
+    /* Valid: the last read of the buffers brought something */
+    if (!Askable(F) || F->HeldN || F->Valid ||
+        Now(F) - F->Heard < quiet) return 0;
+    /* a half packet this old has lost its rest */
+    F->Pos = F->BatSeen = F->Bat = F->Whole = F->Answer = F->Tail = 0;
+    F->Asked = F->Ever = 1;
+    F->Holds = 0;
+    ++F->Missed;
+    ++F->Sent;
+    F->Heard = Now(F);
+    return 1;
+}
+
+void RmiF03Unasked(RMIF03 *F)
+{
+    F->Asked = 0;
+    --F->Missed;
+    --F->Sent;
+}
+
+int RmiF03Forget(RMIF03 *F)
+{
+    int forget = F->Forget;
+
+    F->Forget = 0;
+    return forget;
+}
+
+wh_u8 RmiF03Level(const RMIF03 *F)
+{
+    /* status request: bit 0 right, 1 middle, 2 left */
+    return (wh_u8)((F->Said & 4 ? 1 : 0) | (F->Said & 1 ? 2 : 0) | (F->Said & 2 ? 4 : 0));
+}
+
+/* The answer to the question is FA, status, resolution, rate. Whether an FA inside a
+ * packet is motion or the answer that cut the packet short is told by the bytes behind it:
+ * in motion the next packet's first byte, whose bit 3 is set, stands in the place of the
+ * status or of the resolution, and fits neither. FA itself is no first byte of a packet. */
+static int Fits(unsigned At, wh_u8 Byte)
+{
+    if (At == 1) return !(Byte & 0x88);
+    if (At == 2) return Byte <= 3;
+    return Byte == 10 || Byte == 20 || Byte == 40 || Byte == 60 || Byte == 80 || Byte == 100 || Byte == 200;
+}
+
+static int First(wh_u8 Byte)
+{
+    return (Byte & 0x08) && !(Byte & 0xC0);
+}
+
+typedef struct _BYTES {
+    wh_u8 *Out;
+    int Max, N;
+} BYTES;
+
+static void Hear(RMIF03 *F, wh_u8 Status, const BYTES *B)
+{
+    F->ToldAt = (wh_u8)B->N;
+    F->Said = Status;
+    F->Answer = F->Asked = F->Missed = F->Doubt = F->HeldN = F->Holds = 0;
+    ++F->Told;
+    if ((Status & 0x60) == 0x20) {          /* stream mode, reporting on */
+        F->Word.Proven = 1;
+        F->Word.Repairs = 0;
+    } else if (!F->Word.Proven && F->Word.Repairs) {
+        F->Word.Off = 1;                    /* behind an acknowledged Enable: not its word */
+    } else if (F->Word.Repairs < RMIF03_REPAIRS) {
+        ++F->Word.Repairs;
+        F->ReplayPending = 1;
+        ++F->Replays;
+    }
+}
+
+/* What a byte handed on says of the doubt. A stick that reset itself sends no packet: two
+ * whole ones begun behind the loss end it, and one alone may be put together from the
+ * rests of others. */
+static void Watch(RMIF03 *F, wh_u8 Byte)
+{
+    /* AA 00 inside a packet is motion, unless bytes or polls are missing before it */
+    if (F->Bat && Byte == 0x00 && (F->Doubt || F->Stall || F->Late)) {
+        F->Doubt = 1;
+        F->Whole = 0;
+    } else if (F->Whole && (F->Pos || First(Byte))) {
+        if (++F->Whole == 6) F->Whole = F->Doubt = F->Missed = F->Word.Repairs = 0;
+    } else if (F->Whole) {
+        F->Whole = 0;
+    } else if (F->Doubt && F->Pos == 0 && First(Byte)) {
+        F->Whole = 1;
+    }
+    F->Bat = (wh_u8)(Byte == PS2_BAT);
+}
+
+static void Give(RMIF03 *F, BYTES *B, wh_u8 Byte)
+{
+    if (B->N < B->Max) B->Out[B->N++] = Byte;
+    else ++F->Overflows;
+}
+
+/* One byte of motion, or of the reset reply. */
+static void Motion(RMIF03 *F, wh_u8 b, BYTES *B)
+{
+    Watch(F, b);
+    if (F->BatSeen) {
+        F->BatSeen = 0;
+        if (b == 0x00) {
+            /* psmouse's reconnect test: AA 00 where a packet starts. The
+               rest is no motion; the worker replays the set-up. */
+            F->ReplayPending = 1;
+            ++F->Replays;
+            return;
+        }
+        /* AA was a packet's first byte after all, of motion past the range */
+        F->Pos = F->Drop = 1;
+    }
+    if (F->Pos == 0 && b == PS2_BAT) {
+        F->BatSeen = 1;
+        return;
+    }
+    if (F->Pos == 0 && !(b & 0x08)) {
+        /* not a first byte: the decoder resynchronises, the position stays */
+        F->Drop = 0;
+    } else {
+        /* Motion past the range is no motion. All three bytes go: the decoders would take
+           its second for a first one. */
+        if (F->Pos == 0) F->Drop = (wh_u8)((b & 0xC0) != 0);
+        F->Pos = (wh_u8)((F->Pos + 1) % 3);
+    }
+    if (!F->Drop) Give(F, B, b);
+}
+
+/* What starts here is a packet's first byte or silence. */
+static void Aligned(RMIF03 *F)
+{
+    F->Tail = F->HeldN = F->Answer = F->Pos = F->BatSeen = 0;
+    F->Forget = 1;
+}
+
+/* Every first byte has bit 3. Motion past the range on both axes at once (C8) is left out:
+ * small steps to the left and down are F8 to FF. */
+static int Could(wh_u8 Byte)
+{
+    return (Byte & 0x08) && (Byte & 0xC0) != 0xC0;
+}
+
+static void Take(RMIF03 *F, wh_u8 b, BYTES *B);
+
+/* Behind a loss the stream may begin inside a packet or an answer, and the rest of either
+ * can look like a first byte. In each of the three places a packet may start at, the last
+ * byte is looked at: the true place always holds a first byte, so when only one does, it is
+ * the one. Until then nothing goes out. */
+static void Align(RMIF03 *F, wh_u8 b, BYTES *B)
+{
+    wh_u8 held[6], n, i, k = 0, at = 0;
+
+    if (F->HeldN == 6) {                        /* still as open: the oldest three go */
+        for (i = 0; i < 3; ++i) F->Held[i] = F->Held[i + 3];
+        F->HeldN = 3;
+        F->Slid = 1;
+    }
+    F->Held[F->HeldN++] = b;
+    n = F->HeldN;
+    /* the answer itself may come yet: the read that failed need not have taken it */
+    if (F->Asked) {
+        if (F->Answer && Fits(F->Answer, b)) ++F->Answer;
+        else F->Answer = (wh_u8)(b == PS2_ACK);
+        if (F->Answer == 4) {
+            wh_u8 status = F->Held[n - 3];
+
+            Aligned(F);
+            Hear(F, status, B);
+        }
+        if (F->Answer || !F->Tail) return;
+    }
+    if (n == 2 && !F->Slid && F->Held[0] == PS2_BAT && b == 0x00) {
+        k = 1;                                  /* a reset reply */
+    } else {
+        if (n < 3) return;
+        for (i = (wh_u8)(n - 3); i < n; ++i) if (Could(F->Held[i])) { ++k; at = i; }
+        while (at >= 3 && Could(F->Held[at - 3])) at -= 3;
+        if (k != 1 || n - at < 3) return;
+    }
+    for (i = at; i < n; ++i) held[i] = F->Held[i];
+    Aligned(F);
+    for (i = at; i < n && !F->ReplayPending; ++i) Take(F, held[i], B);
+}
+
+/* One byte of the stream. While a question is out a packet waits until it is whole and no
+ * answer can hide in it. */
+static void Take(RMIF03 *F, wh_u8 b, BYTES *B)
+{
+    if (F->Tail) {
+        Align(F, b, B);
+        return;
+    }
+    /* An answer, or FE or FC, can come behind the time given to it: none of the three is a
+       packet's first byte. */
+    if ((!F->Asked && !F->HeldN && !(F->Ever && (b == PS2_ACK || b == PS2_RESEND || b == PS2_ERROR))) ||
+        F->Pos || F->BatSeen) {
+        Motion(F, b, B);
+        return;
+    }
+    if (!F->HeldN && !First(b)) {
+        if (b == PS2_RESEND || b == PS2_ERROR) F->Asked = 0;    /* refused: no answer comes */
+        else if (b != PS2_ACK) Motion(F, b, B);
+        else {
+            F->Held[F->HeldN++] = b;
+            F->Answer = 1;
+        }
+        return;
+    }
+    F->Held[F->HeldN++] = b;
+    if (!F->Answer) {
+        if (b == PS2_ACK) F->Answer = 1;
+    } else if (Fits(F->Answer, b)) {
+        if (++F->Answer == 4) Hear(F, F->Held[F->HeldN - 3], B);
+        return;
+    } else {
+        /* motion, or an FA of motion right before that of the answer */
+        F->Answer = (wh_u8)(b == PS2_ACK && F->HeldN == 3 && F->Held[0] != PS2_ACK);
+    }
+    if (!F->Answer && (F->HeldN >= 3 || F->Held[0] == PS2_ACK)) {
+        wh_u8 held[6], n = F->HeldN, i, k = (wh_u8)(F->Held[0] == PS2_ACK ? 1 : 3);
+
+        /* A whole packet goes out, a lone FA goes nowhere; what is behind them is
+           looked at again. */
+        for (i = 0; i < n; ++i) held[i] = F->Held[i];
+        F->HeldN = 0;
+        for (i = 0; k == 3 && i < 3; ++i) Motion(F, held[i], B);
+        for (i = k; i < n && !F->ReplayPending; ++i) Take(F, held[i], B);
+    }
+}
+
+/* The buffers were read and are empty. What was held lost its rest: a half packet, or bytes
+ * that may be an answer without its end as well as a packet. They go, and the doubt asks for
+ * the buttons again; where it has asked in vain, a whole packet is one. The next byte starts
+ * a packet, and an answer that did not come in a second does not come. */
+static void Rest(RMIF03 *F, BYTES *B)
+{
+    wh_u32 silent;
+
+    if (Overdue(F)) {
+        RmiF03Lost(F);                          /* its rest may have been a release */
+        Aligned(F);                             /* what comes now starts a packet */
+        F->Ran = 1;
+    }
+    if (!F->HeldN && !F->Tail && !F->Asked) return;
+    silent = Now(F) - F->Heard;
+    if (silent < RMIF03_HELD_MS) return;
+    if (F->HeldN) {
+        int packet = !F->Tail && F->HeldN == 3 && First(F->Held[0]) &&
+                     (F->Word.Off || F->Missed >= RMIF03_ASK_TRIES);
+
+        F->HeldN = F->Answer = F->Whole = 0;
+        F->Doubt = 1;
+        if (packet) {
+            unsigned i;
+
+            for (i = 0; i < 3; ++i) Motion(F, F->Held[i], B);
+        }
+    }
+    if (F->Tail) Aligned(F);
+    if (silent >= RMIF03_ASK_MS) F->Asked = 0;
+}
+
 int RmiF03Attention(RMIF03 *F, const wh_u8 *Obs, wh_u32 Length, wh_u8 *Out, int Max)
 {
     wh_u8 bytes[RMIF03_REPLY_MAX + RMIF03_QUEUE_MAX];
-    int n = 0, i, k = 0;
+    wh_u32 wire = F->WireErrors;
+    BYTES out;
+    int n = 0, i, full, cut = 0;
+
+    out.Out = Out;
+    out.Max = Max;
+    out.N = 0;
 
     /* motion that came with Enable's acknowledgement goes first */
     while (F->State == RMIF03_STREAMING && F->ReplyCount) {
@@ -660,40 +1013,68 @@ int RmiF03Attention(RMIF03 *F, const wh_u8 *Obs, wh_u32 Length, wh_u8 *Out, int 
         /* The buffers that are missing may have held bytes or an error flag. */
         ++F->BusErrors;
         F->Pos = F->BatSeen = 0;
+        RmiF03Lost(F);
     } else if (Obs) {
         n += Decode(F, Obs, F->ObLength, bytes + n, RMIF03_QUEUE_MAX);
+        if (F->WireErrors != wire && F->Asked) {
+            /* a byte is missing among these: no answer can be told from motion */
+            RmiF03Lost(F);
+            F->Stray += (wh_u32)n;
+            n = 0;
+        }
+        if (F->Valid) {
+            /* while a question is out half a packet is held; so is the start of an answer,
+               whose rest is known by its values, unless full buffers may have lost it */
+            int half = F->Pos ? F->Pos : F->HeldN && !F->Tail && (F->Held[0] != PS2_ACK || F->Full) ? F->HeldN : 0;
+            int bat = n && bytes[0] == PS2_BAT && (n == 1 || (n == 2 && bytes[1] == 0x00));
+
+            RmiF03Hush(F);
+            if (half && F->Heard - F->ByteAt >= RMIF03_LATE_MS) F->Late = 1;
+            else if (!half && !F->Bat) F->Late = 0;
+            if (F->BatSeen && F->Heard - F->ByteAt >= RMIF03_HALF_MS && (n != 1 || bytes[0] != 0x00) &&
+                (!F->Stall || n % 3 != 2)) {
+                RmiF03Lost(F);              /* the AA was no reset reply, or its 00 is gone */
+                F->Pos = F->BatSeen = 0;
+                F->Forget = 1;
+                cut = 1;
+            } else if (half && F->Heard - F->ByteAt >= (wh_u32)(bat ? RMIF03_LATE_MS : RMIF03_HALF_MS)) {
+                /* behind a gap between the polls the rest of a packet may come late too:
+                   then so many bytes stand before the whole ones. A reset reply alone is
+                   no rest. */
+                if (F->Stall && !bat && half < 3 && n % 3 == 3 - half) {
+                    F->Doubt = 1;
+                    F->Whole = 0;
+                } else {
+                    RmiF03Lost(F);          /* its rest may have been a release */
+                    F->Pos = 0;
+                    F->Forget = 1;
+                    cut = 1;
+                }
+            }
+            F->ByteAt = F->Heard;
+            F->Full = (wh_u8)(F->Valid == F->QueueLength);
+        }
     }
     if (F->State != RMIF03_STREAMING || F->ReplayPending) {
         F->Stray += (wh_u32)n;
         return 0;
     }
     for (i = 0; i < n; ++i) {
-        wh_u8 b = bytes[i];
-
-        if (F->BatSeen) {
-            F->BatSeen = 0;
-            if (b == 0x00) {
-                /* psmouse's reconnect test: AA 00 where a packet starts. The
-                   rest is no motion; the worker replays the set-up. */
-                F->ReplayPending = 1;
-                ++F->Replays;
-                F->Stray += (wh_u32)(n - i - 1);
-                break;
-            }
-            /* AA was a packet's first byte after all */
-            if (k < Max) Out[k++] = PS2_BAT; else ++F->Overflows;
-            F->Pos = 1;
+        Take(F, bytes[i], &out);
+        if (F->ReplayPending) {
+            F->Stray += (wh_u32)(n - i - 1);
+            break;
         }
-        if (F->Pos == 0 && b == PS2_BAT) {
-            F->BatSeen = 1;
-            continue;
-        }
-        if (F->Pos == 0 && !(b & 0x08)) {
-            /* not a first byte: the decoder resynchronises, the position stays */
-        } else {
-            F->Pos = (wh_u8)((F->Pos + 1) % 3);
-        }
-        if (k < Max) Out[k++] = b; else ++F->Overflows;
     }
-    return k;
+    if (Obs && !F->Valid && Length >= F->ObLength) Rest(F, &out);
+    if (cut && !out.N) F->Ran = 1;              /* no packet behind it tells of the buttons */
+    /* Buffers that ran over lose the last bytes, not the first: what they held is older
+       than the loss. */
+    full = Obs && (Length < F->ObLength || F->Valid == F->QueueLength);     /* a short one may have been */
+    if (F->WireErrors != wire || (F->Stall && (full || F->Stall == 2))) {
+        RmiF03Lost(F);
+        F->Ran = 1;
+    }
+    if (Obs) F->Stall = (wh_u8)(F->Stall && full ? 2 : 0);
+    return out.N;
 }

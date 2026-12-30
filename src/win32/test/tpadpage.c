@@ -1379,6 +1379,10 @@ int main(int argc, char **argv)
     test_list_keys();
     test_sliders(1);
     test_sliders(0);
+    /* GetVersion: NT 3.5, NT 3.51, Windows 95, NT 4.0. */
+    check(!trackbar_usable(0x04213203UL) && trackbar_usable(0x04213303UL) &&
+          trackbar_usable(0xC3B60004UL) && trackbar_usable(0x05650004UL),
+          "NT 3.5 gets the scroll bar, later systems the trackbar");
     test_show_row();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

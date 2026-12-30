@@ -27,6 +27,7 @@ static struct m_state {
     int offer_restart;  /* the engine asks for a restart: the Finish page offers it */
     int chose;          /* the Devices page was shown: the plan can go back to it */
     char last;          /* the last character written to standard output */
+    int installs; /* the plan asked about takes nothing back */
 } m;
 
 static unsigned m_len(const char *s)
@@ -203,6 +204,12 @@ static void m_tell(void *ctx, const char *text)
 
 /* /list shows the plan and applies nothing; /yes shows it and applies;
    otherwise the wizard's Summary page asks. */
+static void m_asks(void *ctx, int installs)
+{
+    (void)ctx;
+    m.installs = installs;
+}
+
 static int m_confirm(void *ctx, const char *plan)
 {
     (void)ctx;
@@ -219,9 +226,7 @@ static int m_confirm(void *ctx, const char *plan)
 
         shown[0] = '\0';
         m_request(&request, SETUPWIZ_ASK, m_cat(shown, sizeof shown, plan) ? shown : plan);
-        if (request.text == shown) {
-            request.install = wiz_install_question(shown);
-        }
+        request.install = m.installs;
         request.question = 1;
         request.can_back = m.chose;
         switch (setupwiz_show(&request)) {
@@ -730,6 +735,7 @@ void s9x_start(void)
     ui.out = m_out;
     ui.tell = m_tell;
     ui.confirm = m_confirm;
+    ui.asks = m_asks;
     ui.ask_restart = m_ask_restart;
     ui.choose = m_choose;
     ui.open = m_open;
@@ -748,8 +754,8 @@ void s9x_start(void)
         m_pause(opt.nopause);
     } else if (m.text != NULL && m.used != 0 &&
                !(opt.verify == 1 && opt.nopause == 1 && result == 0)) {
-        /* The check of the first start after an install (RunOnce, with
-           /nopause) holds up the desktop: no window when all is well. */
+        /* The check of the first start after an install (under Run, with
+           /nopause): no window when all is well. */
         UINT icon = result == 2 || result == 5 ? MB_ICONSTOP :
                     result == 1 || result == 4 ? MB_ICONEXCLAMATION :
                     MB_ICONINFORMATION;

@@ -265,6 +265,27 @@ static unsigned untried_rows(const struct setup_choice *choice, struct setupwiz_
     return n;
 }
 
+/* Another row reads the same as this one: two devices of one model. Windows
+ * 2000 to 7 alone tells the instance, which is what differs. */
+static int has_twin(const struct setup_devices *devices, unsigned n)
+{
+    const struct setup_device_row *row = &devices->row[n];
+    char shown[SETUP_DEVICE_ID], other[SETUP_DEVICE_ID];
+    unsigned i;
+    if (!row->found || !row->instance[0])
+        return 0;
+    /* As the page writes the IDs: without the revision. */
+    short_id(shown, sizeof(shown), row->hardware_id);
+    for (i = 0; i < devices->count; ++i)
+        if (i != n && devices->row[i].found && devices->row[i].kind == row->kind &&
+            !lstrcmpA(devices->row[i].name, row->name)) {
+            short_id(other, sizeof(other), devices->row[i].hardware_id);
+            if (!lstrcmpA(other, shown))
+                return 1;
+        }
+    return 0;
+}
+
 static unsigned devices_rows(void *context, struct setupwiz_row *rows, unsigned most)
 {
     const struct setup_choice *choice = ((const struct dialog *)context)->choice;
@@ -291,6 +312,8 @@ static unsigned devices_rows(void *context, struct setupwiz_row *rows, unsigned 
             device_name(row->name, sizeof(row->name), device->name);
             present_driver(device, row->detail, sizeof(row->detail));
         }
+        if (has_twin(choice->devices, n))
+            add_line(row->detail, sizeof(row->detail), device->instance);
         add_line(row->detail, sizeof(row->detail), device->reason);
         row->on = device->selected != 0;
         if (choice->screens) {
@@ -307,7 +330,8 @@ static unsigned devices_rows(void *context, struct setupwiz_row *rows, unsigned 
             setup_ui_copy(row->state, "Not found", sizeof(row->state));
         /* A part already chosen can be left out whether its device is there
          * or not. */
-        row->enabled = (choice->usable & bit) && (blind || device->found || row->on);
+        row->enabled = (choice->usable & bit) &&
+                       (blind || device->found || device->by_hand || row->on);
         if (blind)
             add_line(row->detail, sizeof(row->detail),
                      "Setup cannot detect these on this Windows. Select this if the computer has one.");
@@ -382,6 +406,8 @@ static int devices_changed(HWND dialog, void *context)
     return 1;
 }
 
+int setup_ui_asks;
+
 enum setup_display setup_ui(char *text, int question, struct setup_choice *choice)
 {
     static char summary[SETUP_TEXT];
@@ -404,7 +430,14 @@ enum setup_display setup_ui(char *text, int question, struct setup_choice *choic
     request.kind = choice ? SETUPWIZ_CHOOSE : question ? SETUPWIZ_ASK : SETUPWIZ_NOTE;
     request.title = SETUP_TITLE;
     request.text = summary;
-    request.install = question && wiz_install_question(summary);
+    if (!setup_ui_asks) {
+        request.install = question && wiz_install_question(summary);
+    } else {
+        request.install = question && setup_ui_asks == SETUP_ASKS_INSTALL;
+        /* The button asks it then, not the text. */
+        if (request.install)
+            (void)wiz_install_question(summary);
+    }
     request.question = question;
     request.can_back = 0;
     /* A question other than the installation's own (a removal, another

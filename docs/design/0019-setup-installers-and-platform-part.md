@@ -182,14 +182,43 @@ foreign additions to the retained service root while closing its journal.
 
 ## 5. Newer Windows is never blocked
 
-The NT Setup core has no upper Windows version. A system that reports a version above 6.1 uses the Windows 7 route of the INF port. Setup prints the notice "This system is newer than the supported range" once, on the plan page, and the log records it.
+The maintainers decided that Setup does not refuse to install because Windows is newer than 7. The `SETUP.EXE` of the top folder starts `nt-x86` or `nt-x64` on every later NT version. Windows 8 and later stay outside what the release supports.
 
-The manifest names no `supportedOS` entries, so Windows 8.1, 10 and 11 report version 6.2 to `GetVersion`. Setup treats any reported version above 6.1 as newer, and reads the real version through `RtlGetVersion` (run-time resolved, listed in `runtime-names.txt`) for the notice and the log only.
+On Windows 8, 8.1, 10 and 11 these rules are meant to keep a keyboard and a pointer. They do not guarantee it: a driver that fails only at a later start is not seen, and the PS/2 driver holds the keyboard off while it probes the mouse, when keys beyond the keyboard's own buffer can be lost (issue 0009).
+
+- The PS/2 mouse or touch pad is offered, unticked in the window. Only its own node takes the driver; the PS/2 keyboard's node keeps Windows'. A start that fails during the installation, a blocked driver (problem 48) included, gives the device back. Test Mode switched off later stops the mouse; in the one reading (Windows 10 x64) the keyboard worked and a removal repaired it: accepted.
+- Setup installs and updates no SMBus or I2C driver, on which the computer's own keyboard can rest: a driver Windows refuses at a later start has no way back yet. One already there from before an upgrade of Windows stays as it is, its row says that it is installed already, and removal gives it back. A compatibility mode does not lift this: Setup asks `RtlGetVersion`.
+- After an upgrade or a large update of Windows, a PS/2 driver that stayed is found as installed and the run changes nothing. A mouse that was set back to Windows' driver is shown as installed already, ticked, and the run installs the driver again.
+- Right after a bind, every problem code counts as "did not start" but those that ask for a restart (14, 21, 38). A device node that cannot be read is not said to have started and loses nothing for that alone: the run asks for a restart. `/restore` and the status program take only problems 10, 31, 37, 39, 48 and 52, and the status program does not see a failed `RDCPS2` filter: a failure first at a later start stays a limit.
+- A rebind of a recorded mouse that fails puts back the driver that was there directly before the run, not the older one of the record. Where the maker's driver is there to install but does not go in, and Windows chooses another, the record stays, names that choice and Setup says so; a later removal tries again, or finishes once another driver of the maker is on the device. Where the maker's INF is gone, or offers no driver for the device, the removal finishes with Windows' driver, as before.
+- A recorded entry that holds a maker's driver or a filter is never written anew by a later install: the removal gives back that first one. A lookup that fails leaves it unknown whether the maker's driver can still be installed, and the record stays.
+- A recorded game pad on a composite device is not bound again; the removal gives it back.
+- A policy value that cannot be read refuses nothing, and the log says that it was not read.
+- A driver is installed only where Windows would load it. Secure Boot (`Control\SecureBoot\State`, `UEFISecureBootEnabled`) refuses a driver Microsoft did not sign, on x86 and x64. On 64-bit Windows, Setup also refuses while memory integrity is switched on (`Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity`, `Enabled`): no guest has shown these images to load under it. Their `INIT` section is writable and executable, which by Microsoft's compatibility page Windows 10 tolerates by removing the write permission; the refusal goes if a guest shows the drivers loading. It is doubtful for that reason. A guest reading of Driver Verifier's code integrity check on `RDCPS2.SYS` (Windows 10 x64) stopped Windows at the next start with `DRIVER_VERIFIER_DETECTED_VIOLATION`; that shows the image does not meet Microsoft's compatibility rules, not that loading is refused. A value that cannot be read refuses nothing. 64-bit Windows also needs Test Mode, as Vista and 7 do. Removal asks none of this.
+- USB touch screens and pens stay with Windows: the `6.2` sections of `RDCTOUCH.INF` name no model, so there is no box for them and `/USB` takes none, and the untried touch panels are not offered.
+- The ELAN I2C tick row is not offered: no I2C controller can be chosen.
+- On an ARM64 processor no driver of the package loads. The top `SETUP.EXE` and the NT Setup ask `IsWow64Process2`, since the other calls show an x86 or x64 view, and refuse.
+
+A driver that loads and then does not start is handled only as on earlier Windows: a touch screen, touch pad or game pad goes back to Windows' driver.
+
+On 64-bit Vista and later, a plan that installs a driver says that Test Mode must stay on, on the plan page and again on the last page after a successful run, or after one that failed part way and left one of the drivers installed.
+
+The status program's check for a USB driver that did not start runs on Windows 8 and later too.
+
+A game pad driver is not put on a composite device, whose VID and PID name all its functions.
+
+The NT Setup core has no upper Windows version. A system that reports a version above 6.1 uses the Windows 7 route of the INF port. Setup prints the notice "RDC WinHID is not tested much on this version of Windows. If a device stops working, remove RDC WinHID." once, on the plan page, and the log records it.
+
+The manifest names no `supportedOS` entries, so Windows 8.1, 10 and 11 report version 6.2 to `GetVersion`. Setup treats any reported version above 6.1 as newer, and reads the real version through `RtlGetVersion` (run-time resolved, listed in `runtime-names.txt`) for the notice and the log, and for the rules of Windows 8 and later where the reported version is lower, as in a compatibility mode.
 
 The x86 and x64 version-match and INF route fixtures cover 6.2, 6.3,
 10.0 build 19045, 10.0 build 26100 and an invented 11.0; the routes for
 6.0 and 6.1 do not change. The x86 entry fixture checks the plan page and
 log, including reported 6.2 and 6.3 and native builds 19045 and 26100.
+The engine fixture installs and removes on 6.2, 6.3 and 10.0, x86 and
+x64: the PS/2 mouse and a USB touch pad are served, SMBus and I2C stay, and
+nothing is changed under Secure Boot, memory integrity or, on x64, without
+Test Mode. The launcher test covers the same versions and ARM64.
 The shipping x64 entries remain unqualified in `setupreal.c`. The simulated
 x64 launcher exercises preview forwarding only.
 

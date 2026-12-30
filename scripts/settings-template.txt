@@ -55,7 +55,8 @@ nine =
     same key: TouchpadTap, TouchpadTapTime (300 if absent), TouchpadTapDrag,
     TouchpadScroll, TouchpadScrollSpeed, TouchpadSpeed,
     TouchpadSwipe, TouchpadEdgeScroll (0 or 2), TouchpadTwoFingerRight,
-    TouchpadCornerRight, StickMiddleScroll, StickSensitivity, StickSpeed.
+    TouchpadCornerRight, StickMiddleScroll, StickResetCheck (0 or 1),
+    StickSensitivity, StickSpeed.
     Ranges as above for NT.
 Options = Space-separated switches. See Options switches below.
 Ps2Poll = Poll the PS/2 mouse port if its interrupt never arrives. 0 off, 1 on.

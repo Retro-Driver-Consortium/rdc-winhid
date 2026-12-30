@@ -19,11 +19,18 @@ void SmbF03Reset(SMBF03 *S, SMBF03_OUT Out)
     S->Out = Out;
 }
 
-static void Release(SMBF03 *S)
+int SmbF03Ask(SMBF03 *S)
+{
+    if (!S->Present || S->Due || !RmiF03Ask(&S->Port)) return 0;
+    S->N = 0;                           /* a half packet this old has lost its rest */
+    return 1;
+}
+
+static void LetGo(SMBF03 *S)
 {
     wh_u8 had = S->StickButtons;
 
-    S->N = 0;
+    S->Kept = 0;
     S->PacketButtons = 0;
     S->Held = S->Keys;          /* a lost release is no activity */
     S->Moved = 0;
@@ -36,7 +43,26 @@ static void Release(SMBF03 *S)
     if (had != S->StickButtons && S->Out) S->Out(0, 0, 0, 0, S->StickButtons | S->PadButtons);
 }
 
-void SmbF03Lost(SMBF03 *S) { Release(S); }
+static void Release(SMBF03 *S)
+{
+    S->N = 0;
+    LetGo(S);
+}
+
+/* A release may be gone: the stick is asked what is down. */
+static void Doubtful(SMBF03 *S)
+{
+    if (S->PacketButtons && RmiF03Hold(&S->Port, S->Kept)) S->Kept = 1;
+    else LetGo(S);
+}
+
+/* Bytes are gone. */
+void SmbF03Lost(SMBF03 *S)
+{
+    RmiF03Lost(&S->Port);
+    S->N = 0;
+    Doubtful(S);
+}
 
 void SmbF03Found(SMBF03 *S, wh_u16 Query, wh_u16 Data, wh_u32 Irq)
 {
@@ -53,11 +79,15 @@ int SmbF03Due(const SMBF03 *S) { return S->Due; }
 
 wh_u32 SmbF03Setup(SMBF03 *S, const RMIF03_BUS *Bus)
 {
+    RMIF03_WORD word = S->Port.Word;
+    int opened;
+
     S->Due = 0;
     Release(S);
     S->Stick.Variant = 0;
-    if (RmiF03Init(&S->Port, Bus, S->Query, S->Data, F03Quiet) != 0 ||
-        RmiF03Take(&S->Port, 0, 0) != 0) return 0;
+    opened = RmiF03Init(&S->Port, Bus, S->Query, S->Data, F03Quiet) == 0;
+    S->Port.Word = word;
+    if (!opened || RmiF03Take(&S->Port, 0, 0) != 0) return 0;
     (void)RmiF03Configure(&S->Port, &S->Stick, &ps2tp_stick_cfg);
     if (RmiF03Quiet(&S->Port)) F03Quiet = 1;
     if (!RmiF03Streaming(&S->Port)) return 0;
@@ -90,6 +120,18 @@ static void Stick(SMBF03 *S, long Dx, long Dy, wh_u8 Buttons)
     S->Out((int)Dx, (int)Dy, wheel, 0, S->PadButtons | Buttons);
 }
 
+/* The stick said how its buttons stand: one it calls up lost its release, which is no
+ * middle click. */
+static void Level(SMBF03 *S)
+{
+    wh_u8 level = RmiF03Level(&S->Port);
+
+    if (!(S->PacketButtons & ~level)) return;
+    S->PacketButtons &= level;
+    if (!((S->PacketButtons | S->Keys) & 4)) S->Scroll.Held = 0;
+    Stick(S, 0, 0, S->PacketButtons);
+}
+
 int SmbF03Activity(SMBF03 *S)
 {
     int active = S->Moved || S->Held;
@@ -102,34 +144,41 @@ void SmbF03Feed(SMBF03 *S, const wh_u8 *Obs, wh_u32 Length)
 {
     wh_u8 bytes[RMIF03_STREAM_MAX];
     wh_u32 wire = S->Port.WireErrors;
+    wh_u8 told = S->Port.Told;
     int n, i;
 
     if (!S->Present) return;
     n = RmiF03Attention(&S->Port, Obs, Length, bytes, (int)sizeof(bytes));
+    if (RmiF03Forget(&S->Port)) S->N = 0;
     if (S->Port.WireErrors != wire) {
         /* A flagged byte is gone, so what is left may splice two packets. A
            reset reply seen among it is still obeyed: one set-up too many
            costs a pause, one too few leaves the stick dead. */
-        Release(S);
-        S->Port.Pos = 0;
-        S->Skip = 1;            /* the next read may begin inside a packet */
+        SmbF03Lost(S);
         n = 0;
     }
+    if (S->Port.Told != told && RmiF03ReplayPending(&S->Port)) told = S->Port.Told;
     for (i = 0; i < n; i++) {
         wh_u8 b = bytes[i];
 
+        if (S->Port.Told != told && i == S->Port.ToldAt) {
+            told = S->Port.Told;
+            Level(S);
+        }
         if (!S->N && (!(b & 0x08) || (b & 0xC0))) continue;     /* not a first byte */
         S->Pkt[S->N++] = b;
         if (S->N < 3) continue;
         S->N = 0;
-        if (S->Skip) {
-            S->Skip = 0;
-            continue;
-        }
+        S->Kept = 0;
         Stick(S, (long)S->Pkt[1] - (S->Pkt[0] & 0x10 ? 256 : 0),
               -((long)S->Pkt[2] - (S->Pkt[0] & 0x20 ? 256 : 0)), (wh_u8)(S->Pkt[0] & 7));
     }
+    if (S->Port.Told != told) Level(S);
     if (Obs && Length < S->Port.ObLength) S->N = 0;     /* a short read lost bytes */
+    if (RmiF03Ran(&S->Port)) {
+        S->N = 0;
+        Doubtful(S);
+    }
     if (RmiF03ReplayPending(&S->Port)) {                /* the stick reset itself */
         Release(S);
         S->Due = 1;
@@ -148,10 +197,14 @@ void SmbF03Keys(SMBF03 *S, int Keys)
 
 void SmbF03Settle(SMBF03 *S)
 {
+    if (S->Kept) {
+        if (!S->Port.Doubt) S->Kept = 0;
+        else if (!RmiF03Keep(&S->Port)) LetGo(S);
+    }
     if (S->NextKeys == S->Keys) return;
     /* half a packet is in: its motion belongs under the held middle button. Not for
        ever: the rest may never come */
-    if (S->N && (S->Keys & ~S->NextKeys & 4) && ++S->Waits < 4) return;
+    if ((S->N || S->Port.HeldN) && (S->Keys & ~S->NextKeys & 4) && ++S->Waits < 4) return;
     S->Waits = 0;
     S->Keys = S->NextKeys;
     Stick(S, 0, 0, S->PacketButtons);

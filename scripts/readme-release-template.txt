@@ -28,10 +28,12 @@ controller driver it needs.
 
    Connect game pads and other USB devices before you run Setup, and let
    Windows finish finding them. If a USB touch screen is not listed, restart
-   Windows and run Setup again. Setup sets up what Windows lists. On
-   Windows XP, Server 2003, Vista and 7, Setup does not set up Xbox
-   360-protocol game pads or the wireless receiver; they need Microsoft's
-   own driver, which Windows may not have already. On
+   Windows and run Setup again. Setup sets up what Windows lists. Xbox
+   360 game pads: On Windows XP, Setup can set up a wired pad or the
+   wireless receiver that has no driver, as an ordinary game controller
+   without rumble or XInput. On Windows Vista and 7 it sets up Microsoft's
+   wireless receiver, while Microsoft's wired pad already works with the
+   driver in Windows. On
    Windows 95, 98 and Me, if Windows' New Hardware wizard appears, finish
    it (do not cancel it) before you run Setup. If a USB touch screen does
    not react after the first restart on Windows Me, unplug it and plug it in
@@ -55,7 +57,7 @@ controller driver it needs.
      /ADD:MOUSE, /ADD:TOUCH or /ADD:KEYBOARD.
 
    64-BIT WINDOWS. XP x64 and Server 2003 x64 load the drivers as supplied.
-   On 64-bit Windows Vista and 7, first install the bundled test
+   On 64-bit Windows Vista and later, first install the bundled test
    certificate and enable test-signing mode. If BitLocker protects the
    system drive, suspend it before changing the boot setting. Open a Command Prompt as administrator
    in the top folder of the package and run:
@@ -71,13 +73,28 @@ controller driver it needs.
    that. Setup cannot install a driver
    while Test Mode is off or the certificate is not trusted.
 
-2. Run SETUP.EXE as an administrator. You can also run the SETUP.EXE in
+   Keep Test Mode on as long as RDC WinHID is installed. To turn it off,
+   remove RDC WinHID first, restart Windows, then run:
+
+         bcdedit /set testsigning off
+
+2. To update from an earlier version, run the new Setup over it: you need
+   not remove the old version first. Restart when Setup asks.
+
+   Run SETUP.EXE as an administrator. You can also run the SETUP.EXE in
    the folder for your Windows. Nothing is ticked the first time: tick the
    devices you want. "Next >" stays grey until you tick something. On a later
    run, what is installed is ticked. Setup shows a plan and asks before
    making changes. If it offers to take over input from platform drivers,
    review the plan and confirm the takeover explicitly. Restart Windows when
    Setup asks.
+   On Windows NT 3.1 to 4.0: do not switch the PC off while Setup updates RDC
+   WinHID. If the power fails and the keyboard does not work afterwards, wait
+   a minute at the logon screen, then switch off and on once more. If it still
+   does not work, or Windows stops with a blue screen that names rdcps2.sys,
+   start from a DOS disk and copy RDCPS2.SYS from the package's nt3-4 folder
+   to System32\Drivers in the Windows folder (FAT disks only).
+
    On Windows NT 3.1 to 4.0 Setup finishes by itself after the restart. This
    can take several minutes. Wait until Setup shows that it has finished, or
    what is still to do, before you start it again.
@@ -86,9 +103,8 @@ controller driver it needs.
    Setup. Screens with their maker's own protocol, such as older eGalax,
    3M MicroTouch and Elo screens, do not work on Windows 95 and NT 3.1 to
    4.0. On Windows 98, Me and 2000 to 7, Setup offers a driver for some of
-   them under "Untried USB touch panels and Wacom tablets". Nobody has
-   tried it on a real screen yet. For a USB touch
-   screen on Windows 95, Setup also puts the RDC WinHID mouse driver in place
+   them under "USB touch panels and Wacom tablets", which you select
+   yourself. For a USB touch screen on Windows 95, Setup also puts the RDC WinHID mouse driver in place
    of Windows' own; with another maker's mouse driver the screen is left as
    it was. On Windows 7, and
    on Windows XP Tablet PC Edition and Vista with its Tablet PC features,

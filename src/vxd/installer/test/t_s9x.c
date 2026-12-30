@@ -211,7 +211,15 @@ static int ui_choose(void *ctx, struct s9x_eng *e)
     return !click_cancel;
 }
 
-static const struct s9x_ui ui = { 0, ui_out, ui_confirm, ui_restart, ui_choose, 0, 0, ui_tell };
+static int asked_installs; /* what the engine said the last plan asked about does */
+static void ui_asks(void *ctx, int installs)
+{
+    (void)ctx;
+    asked_installs = installs;
+}
+
+static const struct s9x_ui ui = { 0, ui_out, ui_confirm, ui_restart, ui_choose, 0, 0, ui_tell,
+                                  ui_asks };
 
 /* /ADD: and /DROP: as the entry's parser fills them. */
 static void add_kinds(unsigned kinds)
@@ -390,6 +398,7 @@ static void base(int client_free_i2c)
 
     fake_reg_str(&fk, "Software\\Microsoft\\Windows\\CurrentVersion", "VersionNumber", VERSION);
     fake_reg_str(&fk, S9X_RUNONCE_KEY, "Other", "other.exe");
+    fake_reg_str(&fk, S9X_RUN_KEY, "Other", "other.exe");
     fake_reg_str(&fk, "System\\CurrentControlSet\\Services\\VxD\\VMOUSE", "StaticVxD", "*vmouse");
     fake_reg_str(&fk, "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Other",
                  "DisplayName", "Other");
@@ -562,6 +571,7 @@ static void restart_windows(void)
     struct ffile *w = fake_find(&fk, WIN "\\WININIT.INI");
     char *t, *line;
     fake_settled(&fk);
+    fk.mark = 0;
     if (!w) return;
     t = malloc(w->len + 1);
     memcpy(t, w->data, w->len);
@@ -605,10 +615,11 @@ static void t_full_round_trip(void)
     CHECK(fake_key_exists(&fk, 0, ENUM_PS2 "\\LogConfig"), "full install: RDCMOU.INF LogConfig");
     CHECK(reg_is("System\\CurrentControlSet\\Services\\VxD\\RDCHID", "StaticVxD", "RDCHID.VXD"),
           "full install: static registration");
-    CHECK(reg_is(S9X_UNINSTALL_KEY, "DisplayName", "RDC WinHID"), "full install: Add/Remove entry");
+    CHECK(reg_is(S9X_UNINSTALL_KEY, "DisplayName", "RDC WinHID " RDCH_PRODUCT_VERSION),
+          "full install: Add/Remove entry");
     CHECK(reg_is(S9X_UNINSTALL_KEY, "UninstallString", INST "\\SETUP.EXE /uninstall"),
           "full install: remover");
-    CHECK(reg_is(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"), "full install: RunOnce /verify");
+    CHECK(reg_is(S9X_RUN_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"), "full install: the check at the next start");
     CHECK(fake_find(&fk, INST "\\RDCH9X.REC") != 0, "full install: install record");
     CHECK(file_has(INST "\\RDCH9X.REC", "Phase=restart"), "full install: record phase");
     CHECK(!fake_find(&fk, INST "\\RDCH9X.NEW") && !fake_find(&fk, INST "\\RDCH9X.OLD") &&
@@ -625,11 +636,12 @@ static void t_full_round_trip(void)
     CHECK(!fake_find(&fk, INST "\\RDCHSET.LCK"), "full install: lock released");
     CHECK(strstr(fk.last_job, "RDCHDI-JOB 1") != 0, "full install: helper job header");
 
+    fk.mark = 0;
     reset_opt();
     opt.verify = 1;
     rc = run();
     CHECK(rc == 0, "verify after restart: 0");
-    CHECK(reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "verify removes RunOnce");
+    CHECK(reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "verify: no further check");
 
     reset_opt();
     opt.uninstall = 1;
@@ -836,7 +848,9 @@ static void t_removal_names(void)
     confirm_plan[0] = 0;
     fk.logtext[0] = 0;
     fk.loglen = 0;
+    asked_installs = -1;
     CHECK(run() == 3, "removal names: removed");
+    CHECK(asked_installs == 0, "the wizard is told that a removal installs nothing");
     CHECK(strstr(confirm_plan, "\r\nSetup removes the RDC WinHID drivers from these devices.\r\n"
                                  "  PS/2 touch pad or mouse\r\n  I2C bus driver\r\n") != 0 &&
               !strstr(confirm_plan, "Restore: ") && !strstr(confirm_plan, "Remove: ") &&
@@ -857,8 +871,10 @@ static void t_removal_names(void)
     conn_name = "PS/2 touch pad or mouse";
     conn_tick = 0;
     confirm_plan[0] = 0;
+    asked_installs = -1;
     run();
     conn_name = 0;
+    CHECK(asked_installs == 0, "the wizard is told that an unticked device is given back");
     CHECK(strstr(confirm_plan, "  Restore: PS/2 touch pad or mouse\r\n") != 0 && !strstr(confirm_plan, "PNP0F13"),
           "removal names: an unticked device is named as on the Devices page");
     /* Nor is an INI line promised there once the line is gone. */
@@ -1101,6 +1117,11 @@ static void t_kit_checks(void)
     CHECK(rc == 1 && strstr(out, "RDCHID.VXD"), "damaged kit file refused and named");
     CHECK(strstr(fake_log(&fk), "Missing or changed file: " KITREL "RDCHID.VXD"), "the log names the damaged file");
     CHECK(!strcmp(before, after), "damaged kit: nothing written");
+    env.installed_copy = 1;
+    rc = run();
+    env.installed_copy = 0;
+    CHECK(rc == 1 && strstr(out, "This copy of Setup only removes RDC WinHID (/uninstall) and checks it (/verify).") &&
+          !strstr(out, "extract the whole package"), "the installed copy says what it is for");
     free(before);
     free(after);
 
@@ -1362,6 +1383,53 @@ static void t_first_console(void)
           "/yes with no console yet: both changes of SYSTEM.INI kept");
 }
 
+static int lead_81(void *ctx, unsigned char c)
+{
+    (void)ctx;
+    return c == 0x81;
+}
+
+/* What the pages call a device: capped, never blank, and fixed with the plan. */
+static void t_page_labels(void)
+{
+    static struct s9x_eng e;
+    char name[101], wide[101], out[S9X_LABEL], cut[61];
+    unsigned i;
+    base(0);
+    memset(&e, 0, sizeof(e));
+    e.sys = &sys;
+    for (i = 0; i < 100; i++) name[i] = (char)('a' + i % 26);
+    name[100] = 0;
+    fake_reg_str(&fk, "Enum\\T\\LONG", "DeviceDesc", name);
+    memcpy(cut, name, 57);
+    strcpy(cut + 57, "...");
+    CHECK(!strcmp(s9x_page_label(&e, "T\\LONG", "row", out, sizeof(out)), cut),
+          "labels: a long name is cut to 60 characters");
+    fake_reg_str(&fk, "Enum\\T\\BLANK", "DeviceDesc", " \t ");
+    CHECK(!strcmp(s9x_page_label(&e, "T\\BLANK", "row name", out, sizeof(out)), "row name") &&
+              !s9x_page_label(&e, "T\\BLANK2", 0, out, sizeof(out)),
+          "labels: blanks alone are no name");
+    /* 56 bytes, then two-byte characters: the cut keeps them whole. */
+    sys.lead_byte = lead_81;
+    for (i = 0; i < 100; i++) wide[i] = i < 56 ? 'x' : (char)0x81;
+    wide[100] = 0;
+    fake_reg_str(&fk, "Enum\\T\\WIDE", "DeviceDesc", wide);
+    memcpy(cut, wide, 56);
+    strcpy(cut + 56, "...");
+    CHECK(!strcmp(s9x_page_label(&e, "T\\WIDE", "row", out, sizeof(out)), cut),
+          "labels: a two byte character is not cut in half");
+    sys.lead_byte = 0;
+    /* A device that shows up after the plan takes the next number. */
+    fake_reg_str(&fk, "Enum\\T\\A", "DeviceDesc", "Pad");
+    fake_reg_str(&fk, "Enum\\T\\B", "DeviceDesc", "Pad");
+    CHECK(!strcmp(s9x_page_label(&e, "T\\A", "row", out, sizeof(out)), "Pad"), "labels: one pad");
+    s9x_set_labels(&e);
+    CHECK(!strcmp(s9x_page_label(&e, "T\\B", "row", out, sizeof(out)), "Pad (2)"),
+          "labels: a later one of the same name is numbered");
+    CHECK(!strcmp(s9x_page_label(&e, "T\\A", "row", out, sizeof(out)), "Pad"),
+          "labels: and the plan's one keeps its label");
+}
+
 static void t_list_writes_nothing(void)
 {
     char *before, *after;
@@ -1372,11 +1440,17 @@ static void t_list_writes_nothing(void)
     rc = run();
     after = fake_snapshot(&fk);
     CHECK(rc == 0 && strstr(out, "Drivers and programs to install:") && strstr(out, "Plan:"), "/list prints the rows and the plan");
-    CHECK(strstr(out, "Bind the PS/2 device") != 0, "/list shows the binding");
+    CHECK(strstr(out, "Bind the PS/2 device with RDCMOU.INF: " PS2) != 0, "/list shows the binding");
     CHECK(!strcmp(before, after), "/list writes nothing");
     CHECK(fk.jobs == 0, "/list runs no helper job");
     free(before);
     free(after);
+    base(0);
+    opt.yes = 0;
+    confirm_plan[0] = 0;
+    run();
+    CHECK(strstr(confirm_plan, "\r\n  Install for: Standard PS/2 Port Mouse\r\n") != 0 && !strstr(confirm_plan, "BIOS\\*PNP0F13"),
+          "the Summary page names the device as Windows does, not by its ID");
 }
 
 #ifdef S9X_FAMILY_95
@@ -1623,7 +1697,8 @@ static void t_apple_98me(void)
     untried_at = 1;
     run();
     CHECK(untried_seen.found == 1 && untried_seen.usable == 1 && !untried_seen.on && APPLE_UNTAKEN &&
-              !strcmp(untried_seen.label, "Untried Apple USB trackpads"),
+              !strcmp(untried_seen.label, "Apple USB trackpads") &&
+              !strcmp(untried_seen.description, "A driver for Apple USB trackpads."),
           "apple: the row is offered unticked");
 
     base(0);
@@ -1677,6 +1752,49 @@ static void t_apple_98me(void)
     conn_name = 0;
     CHECK(APPLE_UNTAKEN, "apple: the unticked connection takes its untried row with it");
     untried_at = 0;
+}
+
+/* A switch asks like the tick: it takes back a connection left clear. */
+static void t_untried_left_clear(void)
+{
+    base(0);
+    untried_panel(UNTRIED, "HIDClass\\0007");
+    opt.yes = 0;
+    conn_name = "USB touch screen";
+    conn_tick = 0;
+    run();
+    conn_name = 0;
+    CHECK(UNTAKEN, "untried: the connection left clear");
+    reset_opt();
+    opt.yes = 0;
+    opt.untried_touch = 1;
+    click_cancel = 1;
+    run();
+    click_cancel = 0;
+    CHECK(untried_seen.on && strstr(seen_on, "USB touch screen;"),
+          "untried: /untried-touch ticks the connection the user had left clear");
+    reset_opt();
+    opt.upgrade = 1;
+    opt.untried_touch = 1;
+    run();
+    CHECK(TAKEN, "untried: /upgrade /untried-touch asks for the kind and installs");
+
+    base(0);
+    untried_panel(UNTRIED, "HIDClass\\0007");
+    reset_opt();
+    opt.untried_touch = 1;
+    opt.sw.seen_drop = 1;
+    opt.sw.drop = RK_BIT(RK_K_TOUCH);
+    run();
+    CHECK(UNTAKEN, "untried: a kind named with /DROP stays dropped");
+
+    base(0);
+    untried_panel(UNTRIED, "HIDClass\\0007");
+    reset_opt();
+    opt.untried_touch = 1;
+    opt.sw.seen_drop = opt.sw.drop_all = 1;
+    run();
+    CHECK(UNTAKEN, "untried: /DROP:ALL drops it too");
 }
 
 /* The untried ids are taken only when the user asks (record 0030). */
@@ -1855,6 +1973,107 @@ static void touch_pad(int touch)
     fake_reg_str(&fk, PART0, "DeviceDesc", "HID-compliant device");
     fake_reg_str(&fk, PART2, "Driver", "Mouse\\0001");
     fake_reg_str(&fk, PART2, "Class", "Mouse");
+}
+
+#define GOOD_LINE "mouse=*vmouse, msmouse.vxd"
+#define PUT_BACK "Put Windows' own mouse line back in SYSTEM.INI"
+
+static char mouse_text[300];
+static void mouse_ini(const char *drv, const char *line)
+{
+    char *t = mouse_text;
+    sprintf(t, "[boot]\r\nshell=Explorer.exe\r\nmouse.drv=%s\r\n[boot.description]\r\nmouse.drv=Standard mouse\r\n"
+               "[386Enh]\r\nmouse=%s\r\ndevice=*vpd\r\n", drv, line);
+    fake_text(&fk, WIN "\\SYSTEM.INI", t);
+}
+
+/* mouse=*vmd, left by another product: a USB screen or touch pad alone needs
+   Windows' own line, and keeps it when it goes. */
+static void t_mouse_line(void)
+{
+    static const char *const versions[] = { "4.10.1998", "4.10.2222", "4.90.3000" };
+    static const struct { const char *drv, *line; int hid, put; } cases[] = {
+        { "mouse.drv", "*vmd", 1, 1 },
+        { "MOUSE.DRV", " *VMD ", 1, 1 },
+        { "mouse.drv", "*vmd, vendor.vxd", 1, 0 },
+        { "mouse.drv", "*vmouse", 1, 0 },
+        { "winmouse.drv", "*vmd", 1, 0 },
+        { "mouse.drv", "*vmd", 0, 0 }
+    };
+    unsigned i, v;
+    int rc, pad;
+    for (v = 0; v < 3; v++)
+        for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+            for (pad = 0; pad < 2; pad++) {
+                int foreign = !_stricmp(cases[i].drv, "winmouse.drv");
+                base(0);
+                strcpy(env.version_number, versions[v]);
+                fake_reg_str(&fk, "Software\\Microsoft\\Windows\\CurrentVersion", "VersionNumber", versions[v]);
+                if (!cases[i].hid) fake_device(&fk, PAD, "USB\\VID_045E&PID_028E", 1);
+                else if (pad) touch_pad(1);
+                else fake_device(&fk, TOUCH, "USB\\VID_0430&PID_056A", 1);
+                mouse_ini(cases[i].drv, cases[i].line);
+                drop_kinds(RK_BIT(RK_K_MOUSE) | (pad ? 0 : RK_BIT(RK_K_TOUCHPAD)));
+                /* The PS/2 pad's row goes, the USB one stays. */
+                if (pad) fake_reg_delete_tree(&fk, 0, ENUM_PS2);
+                rc = run();
+                CHECK(foreign || rc == 3, "mouse line: installed");
+                CHECK(file_has(WIN "\\SYSTEM.INI", GOOD_LINE "\r\ndevice=*vpd") == cases[i].put,
+                      "mouse line: *vmd alone is put right, for a HID pointer beside Windows' own mouse driver");
+                CHECK(file_has(WIN "\\SYSTEM.INI", "[RDCHID]\r\nOld386Mouse=") == cases[i].put &&
+                          !file_has(WIN "\\SYSTEM.INI", "OldMouse="), "mouse line: it is saved, and nothing else");
+                CHECK((strstr(out, PUT_BACK) != 0) == cases[i].put && !strstr(out, "Select the RDC mouse driver"),
+                      "mouse line: the plan says so");
+                CHECK(!there(SYS "\\RDCMOU.DRV"), "mouse line: no mouse driver of ours");
+                if (foreign)
+                    CHECK(strstr(out, OTHER_MOUSE) != 0 && !there(WIN "\\SYSTEM32\\DRIVERS\\RDCTOUCH.SYS") &&
+                              !there(WIN "\\SYSTEM32\\DRIVERS\\RDCUTPAD.SYS"),
+                          "mouse line: beside another mouse driver no USB part is installed");
+                restart_windows();
+                reset_opt();
+                opt.uninstall = 1;
+                opt.purge = 1;
+                rc = run();
+                CHECK(foreign || rc == 0 || rc == 3, "mouse line: removed");
+                rc = file_has(WIN "\\SYSTEM.INI", GOOD_LINE);
+                CHECK(rc == cases[i].put, "mouse line: Windows' own line stays after the removal");
+                if (!rc) CHECK(file_is(WIN "\\SYSTEM.INI", mouse_text), "mouse line: any other file is as it was");
+                CHECK(!file_has(WIN "\\SYSTEM.INI", "[RDCHID]"), "mouse line: nothing of Setup's stays in it");
+            }
+    /* The PS/2 part comes first and goes first: no *vmd comes back under the
+       screen, nor when that goes. */
+    base(0);
+    mouse_ini("mouse.drv", "*vmd");
+    fake_device(&fk, TOUCH, "USB\\VID_0430&PID_056A", 1);
+    run();
+    CHECK(file_has(WIN "\\SYSTEM.INI", "mouse.drv=rdcmou.drv") && file_has(WIN "\\SYSTEM.INI", "Old386Mouse=*vmd"),
+          "mouse line: both parts");
+    restart_windows();
+    reset_opt();
+    drop_kinds(RK_BIT(RK_K_MOUSE) | RK_BIT(RK_K_TOUCHPAD));
+    run();
+    CHECK(file_has(WIN "\\SYSTEM.INI", "mouse.drv=mouse.drv") && file_has(WIN "\\SYSTEM.INI", GOOD_LINE "\r\ndevice") &&
+              there(WIN "\\SYSTEM32\\DRIVERS\\RDCTOUCH.SYS"), "mouse line: the screen alone stays");
+    restart_windows();
+    /* A line written since, with the screen installed. */
+    reset_opt();
+    rc = run();
+    CHECK(rc == 0, "mouse line: a run over the screen alone changes nothing");
+    mouse_ini("mouse.drv", "*vmd");
+    reset_opt();
+    rc = run();
+    CHECK(rc == 3 && file_has(WIN "\\SYSTEM.INI", GOOD_LINE), "mouse line: a later run puts it right and asks for a restart");
+    restart_windows();
+    /* Another mouse driver chosen since: Windows would write *vmd again. */
+    mouse_ini("winmouse.drv", "*vmd");
+    reset_opt();
+    run();
+    CHECK(file_is(WIN "\\SYSTEM.INI", mouse_text), "mouse line: left alone under the installed screen, beside another mouse driver");
+    mouse_ini("mouse.drv", "*vmouse, msmouse.vxd");
+    reset_opt();
+    opt.uninstall = 1;
+    run();
+    CHECK(file_has(WIN "\\SYSTEM.INI", GOOD_LINE) && !file_has(WIN "\\SYSTEM.INI", "[RDCHID]"), "mouse line: right after all");
 }
 
 static void t_touchpads(void)
@@ -2363,7 +2582,7 @@ static void t_screens(void)
         opt.verify = 1;
         run();
         if (!i)
-            CHECK(reg_is(other, "NTMPDriver", "hidusb.sys") && !reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE),
+            CHECK(reg_is(other, "NTMPDriver", "hidusb.sys") && !reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE),
                   "one is given back, the other tried again at the next start");
     }
 
@@ -2387,7 +2606,7 @@ static void t_screens(void)
     opt.verify = 1;
     run();
     CHECK(reg_is(CLASS "HIDClass\\0000", "NTMPDriver", "RDCTOUCH.SYS") &&
-              !reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "the check comes again after the restart");
+              !reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "the check comes again after the restart");
     fake_problem(&fk, SCREEN, 10);
     run();
     CHECK(reg_is(CLASS "HIDClass\\0000", "NTMPDriver", "hidusb.sys"), "then the screen is given back");
@@ -2872,14 +3091,33 @@ static void evidence(unsigned i, unsigned long protocol, unsigned long state, un
     "to Windows. Without a mouse:"
 #define NO_POINTER_RUN "choose Run, type " INST "\\SETUP.EXE /uninstall and restart Windows when Setup is done.\r\n"
 
-static int first_start(void)
+static int check_run(void)
 {
-    /* Windows takes a RunOnce value away before it runs it. */
-    fake_reg_delete_value(&fk, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE);
     reset_opt();
     opt.verify = 1;
     opt.nopause = 1;
     return run();
+}
+
+/* The user logs on. Windows 95 to Me work through RunOnce until no value is
+   left, taking each away before they run it, and only then show the desktop;
+   then once through Run (read on 95 OSR2, 98 SE and Me). */
+static int logon(void)
+{
+    int n, rc = 0;
+    out[outlen = 0] = 0;
+    for (n = 0; !reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE); n++) {
+        CHECK(n < 3, "logon: a RunOnce value that is there again each time: no desktop");
+        fake_reg_delete_value(&fk, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE);
+        if (n < 3) rc = check_run();
+    }
+    return reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE) ? rc : check_run();
+}
+
+static int first_start(void)
+{
+    fk.mark = 0;
+    return logon();
 }
 
 /* Another present mouse of Windows, with a Problem or none. */
@@ -2907,7 +3145,7 @@ static void t_no_pointer(void)
     rc = first_start();
     CHECK(rc == 4 && strstr(out, NO_POINTER) && strstr(out, NO_POINTER_RUN), "no pointer: said, with the way out");
     CHECK(strstr(out, NO_POINTER_BACK) != 0, "no pointer, the PS/2 device alone: it goes back by itself");
-    CHECK(!reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE) && file_has(INST "\\RDCH9X.REC", "Phase=done"),
+    CHECK(!reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE) && file_has(INST "\\RDCH9X.REC", "Phase=done"),
           "no pointer: the install is done and the check comes once more");
     reset_opt();
     opt.uninstall = 1;
@@ -2917,7 +3155,7 @@ static void t_no_pointer(void)
     base(0);
     kit_app();
     run();
-    CHECK(first_start() == 0 && !fk.waited_ms, "a driver that serves the mouse: no wait");
+    CHECK(first_start() == 0 && fk.waited_ms == S9X_CHECK_WAIT_MS, "a driver that serves the mouse: no wait");
 
     base(0);
     kit_app();
@@ -2930,7 +3168,7 @@ static void t_no_pointer(void)
     run();
     evidence(0, 7 /* TrackPoint */, 1 /* served */, 0);
     fk.driver_late = 9;
-    CHECK(first_start() == 0 && !strstr(out, NO_POINTER) && fk.waited_ms == 9000, "a driver that starts late is waited for");
+    CHECK(first_start() == 0 && !strstr(out, NO_POINTER) && fk.waited_ms == 9000 + S9X_CHECK_WAIT_MS, "a driver that starts late is waited for");
     CHECK(fake_find(&fk, LINK_STICK) != 0, "... and its device gets the Start menu item");
 
     base(0);
@@ -3064,6 +3302,8 @@ static void t_status_program(void)
     after = fake_snapshot(&fk);
     CHECK(rc == 3 && !there(INST "\\RDCHMON.EXE") && !there(LINK_MON) && there(STARTUP "\\Other.lnk"),
           "removal takes the status program and its link only");
+    CHECK(fk.stops == 1 && strstr(fk.logtext, "Program: stop RDCHMON.EXE"),
+          "removal ends the running status program");
     CHECK(!strcmp(before, after), "removal with the status program restores the original");
     if (strcmp(before, after)) show_diff(before, after);
     free(before);
@@ -4129,6 +4369,7 @@ static void t_helper_outstanding(void)
 #define UDEV PAD
 #define UIDS "USB\\VID_045E&PID_028E"
 #define USYS "RDCUPAD.SYS"
+#define UDEV_B "USB\\VID_045E&PID_028E\\6&33&0&3"
 #define UINF WIN "\\INF\\OTHER\\RDCUPAD9.INF"
 #define UCOMPS "Components=pointing,pads"
 #endif
@@ -4160,6 +4401,48 @@ static void t_own_usb_foreign(void)
           "USB: another vendor's driver keeps its device");
     CHECK(strstr(out, "Left alone (another driver serves it): " UDEV) != 0, "USB: the device left alone is named");
     CHECK(!file_has(REC, "Path=" UDEV), "USB: no device row for it");
+#ifndef S9X_FAMILY_95
+    /* With the window, the Finish page's line names it as Windows does. */
+    usb_base();
+    fake_reg_str(&fk, "Enum\\" UDEV, "Driver", "HIDClass\\0009");
+    fake_reg_str(&fk, CLASS "HIDClass\\0009", "DevLoader", "*ntkern");
+    fake_reg_str(&fk, CLASS "HIDClass\\0009", "NTMPDriver", "vendorhid.sys");
+    fake_reg_str(&fk, CLASS "HIDClass\\0009", "InfPath", "OEM3.INF");
+    fake_reg_str(&fk, "Enum\\" UDEV, "DeviceDesc", "Vendor touch screen");
+    add_kinds(UKIND);
+    opt.yes = 0;
+    confirm_plan[0] = 0;
+    run();
+    CHECK(strstr(confirm_plan, "\r\n  Left alone (another driver serves it): Vendor touch screen\r\n") != 0,
+          "USB: the Summary page names the device left alone as Windows does");
+    CHECK(strstr(out, "Left alone (another driver serves it): Vendor touch screen\r\n") != 0 &&
+              !strstr(out, "(another driver serves it): " UDEV),
+          "USB: a device with a name of Windows is named by it");
+    /* Two units of one model: numbered, and alike on both pages. */
+    usb_base();
+    fake_device(&fk, UDEV_B, UIDS, 1);
+    {
+        static const char *const unit[] = { "Enum\\" UDEV, "Enum\\" UDEV_B };
+        unsigned u;
+        for (u = 0; u < 2; u++) {
+            fake_reg_str(&fk, unit[u], "Driver", "HIDClass\\0009");
+            fake_reg_str(&fk, unit[u], "DeviceDesc", "Vendor touch screen");
+        }
+    }
+    fake_reg_str(&fk, CLASS "HIDClass\\0009", "DevLoader", "*ntkern");
+    fake_reg_str(&fk, CLASS "HIDClass\\0009", "NTMPDriver", "vendorhid.sys");
+    fake_reg_str(&fk, CLASS "HIDClass\\0009", "InfPath", "OEM3.INF");
+    add_kinds(UKIND);
+    opt.yes = 0;
+    confirm_plan[0] = 0;
+    run();
+    CHECK(strstr(confirm_plan, "serves it): Vendor touch screen (1)\r\n") != 0 &&
+              strstr(confirm_plan, "serves it): Vendor touch screen (2)\r\n") != 0,
+          "USB: two units of one model are told apart on the Summary page");
+    CHECK(strstr(out, "serves it): Vendor touch screen (1)\r\n") != 0 &&
+              strstr(out, "serves it): Vendor touch screen (2)\r\n") != 0,
+          "USB: and the Finish page calls them the same");
+#endif
 }
 
 /* A failed device install that wrote a class key and an INF copy first:
@@ -4267,6 +4550,235 @@ static void t_own_class_in_use_live(void)
     CHECK(rc == 4 && reg_is(CLASS "Mouse\\0000", "DevLoader", "*vmouse"), "removal: the shared original kept");
     CHECK(fake_find(&fk, SYS "\\RDCHID.VXD") && strstr(out, "Still used by a device"),
           "removal: the driver stays for the device that uses it now");
+}
+
+/* A PS/2 or SMBus device that runs is not stopped and started under Setup:
+   Windows' mouse driver would stop, and the pad is dead until the restart
+   (issue 0016). The job asks for the new driver, and at the removal for the
+   saved one, to take over at the restart. */
+static void t_input_takes_over_at_restart(void)
+{
+    char saved[600];
+    int rc;
+
+    base(0);
+    fake_text(&fk, WIN "\\INF\\SMBVEND.INF", smbvend);
+    fake_device(&fk, SMB, "PCI\\VEN_8086&DEV_A123&SUBSYS_00000000&REV_31,PCI\\CC_0C0500,PCI\\CC_0C05", 1);
+    rc = run();
+    CHECK(rc == 3 && reg_is(CLASS "Mouse\\0000", "DevLoader", "RDCHID.VXD") &&
+              reg_is(CLASS "System\\0001", "DevLoader", "RDCHID.VXD"),
+          "take over at the restart: both bound");
+    CHECK(!strstr(fk.live_installs, PS2 "\n"), "install: the PS/2 mouse is not restarted under Setup");
+    CHECK(!strstr(fk.live_installs, SMB "\n"), "install: the SMBus controller is not restarted under Setup");
+    sprintf(saved, "[SMBus1]\r\nInstance=%s\r\nState=bound\r\nInf=SMBVEND.INF\r\nDriver=SMBVEND.VXD\r\n"
+                   "Section=SMBUS_DRV\r\n\r\n", SMB);
+    s9x_write_safe(&sys, INST "\\RDCHSMB.INI", saved, strlen(saved));
+    fk.live_installs[0] = 0;
+    reset_opt();
+    opt.uninstall = 1;
+    opt.purge = 1;
+    rc = run();
+    CHECK(rc == 3 && strstr(fk.last_job, "SECTION SMBUS_DRV\r\n") != 0,
+          "removal: the saved SMBus driver is bound again");
+    CHECK(!strstr(fk.live_installs, SMB "\n"), "removal: the SMBus controller is not restarted under Setup");
+}
+
+/* Another device's RDCHID.VXD binding, which keeps the driver at a removal. */
+static void other_user(void)
+{
+    fake_device(&fk, "PCI\\OTHERSMB\\00", "PCI\\OTHERSMB", 1);
+    fake_reg_str(&fk, "Enum\\PCI\\OTHERSMB\\00", "Driver", "System\\0009");
+    fake_reg_str(&fk, CLASS "System\\0009", "DevLoader", "RDCHID.VXD");
+}
+
+/* The saved SMBus driver, bound again while another device keeps
+   RDCHID.VXD: the removal is not finished, and what it did do still takes
+   the restart, whatever the helper answered. */
+static void partial_removal(int says_restart)
+{
+    int rc;
+
+    base(0);
+    fake_text(&fk, WIN "\\INF\\SMBVEND.INF", smbvend);
+    fake_device(&fk, SMB, "PCI\\VEN_8086&DEV_A123&SUBSYS_00000000&REV_31,PCI\\CC_0C0500,PCI\\CC_0C05", 1);
+    run();
+    {
+        char saved[600];
+        sprintf(saved, "[SMBus1]\r\nInstance=%s\r\nState=bound\r\nInf=SMBVEND.INF\r\nDriver=SMBVEND.VXD\r\n"
+                       "Section=SMBUS_DRV\r\n\r\n", SMB);
+        s9x_write_safe(&sys, INST "\\RDCHSMB.INI", saved, strlen(saved));
+    }
+    restart_windows();
+    other_user();
+    fk.nocm_restarts = says_restart;
+    remove_all();
+    rc = run();
+    CHECK(rc == 4 && strstr(out, "Still used by a device") != 0, "partial removal: the driver stays, result 4");
+    CHECK(strstr(out, S9X_TEXT_RESTART) != 0, "partial removal: the bound original asks for the restart");
+    CHECK(last_end("End: result 4, restart needed"), "partial removal: the log says so too");
+}
+
+static void t_partial_removal_asks_restart(void)
+{
+    partial_removal(1);
+    partial_removal(0);
+}
+
+/* The PS/2 mouse gets Windows' values back without a helper job, and they
+   are read at the next start. */
+static void t_partial_ps2_removal_asks_restart(void)
+{
+    int rc;
+    base(0);
+    run();
+    restart_windows();
+    other_user();
+    remove_all();
+    rc = run();
+    CHECK(rc == 4 && reg_is(CLASS "Mouse\\0000", "DevLoader", "*vmouse"), "PS/2 put back, the driver stays");
+    CHECK(strstr(out, S9X_TEXT_RESTART) != 0, "partial removal: the PS/2 restore asks for the restart");
+}
+
+/* A refused bind whose own undo cannot write a value back: the run's undo of
+   the rest does not take the debt with it. */
+static void t_stuck_undo_keeps_the_restart(void)
+{
+    int rc;
+    base(0);
+    /* A second mouse on the class key: the bind takes Driver off first. */
+    fake_device(&fk, "Root\\*PNP0F0C\\0000", "*PNP0F0C", 1);
+    fake_reg_str(&fk, "Enum\\Root\\*PNP0F0C\\0000", "Driver", "Mouse\\0000");
+    fake_reg_str(&fk, "Enum\\Root\\*PNP0F0C\\0000", "Class", "Mouse");
+    fk.helper = H_REFUSE;
+    strcpy(fk.fail_after_job, "Driver");
+    rc = run();
+    CHECK(rc == 2 && !fk.fail_once[0] && !fk.fail_after_job[0], "stuck undo: the value did not go back");
+    CHECK(strstr(out, S9X_TEXT_RESTART) != 0, "stuck undo: the restart is asked for");
+    CHECK(last_end("End: result 2, restart needed"), "stuck undo: the log says so");
+}
+
+/* A refused bind after which the guard cannot tell what the job wrote: the
+   run's undo does not take the debt with it. */
+static void t_guard_rollback_keeps_the_restart(void)
+{
+    int rc;
+    base(0);
+    fk.helper = H_REFUSE;
+    fk.dir_after_job = 1;
+    rc = run();
+    CHECK(rc == 2 && !fk.dir_after_job && !fk.dir_fails, "guard rollback: the folder was not listed");
+    CHECK(strstr(out, S9X_TEXT_RESTART) != 0, "guard rollback: the restart is asked for");
+    CHECK(last_end("End: result 2, restart needed"), "guard rollback: the log says so");
+}
+
+/* A helper job that does not end: Setup says to restart, and the log agrees. */
+static void t_pending_job_log(void)
+{
+    int rc;
+    base(0);
+    fk.pend_job = 3;            /* probe, static install, the PS/2 bind */
+    rc = run();
+    CHECK(rc == 2 && strstr(fk.last_job, "nocm") != 0, "pending: the PS/2 bind did not end");
+    CHECK(last_end("End: result 2, restart needed"), "pending: the log says restart");
+}
+
+#ifndef S9X_FAMILY_95
+/* A USB device's bind asked for the new driver at the restart: a restart is
+   owed also when the helper does not say so. At a hand-back that did not come
+   through, that job is the only reason for it. */
+static void t_nocm_owes_a_restart(void)
+{
+    int rc;
+    base(0);
+    fake_device(&fk, TOUCH, "USB\\VID_0430&PID_056A", 1);
+    usb_plugged = 1;
+    rc = run();
+    CHECK(rc == 3 && strstr(fk.last_job, "nocm") != 0, "install: bound for the restart, result 3");
+    CHECK(last_end("End: result 3, restart needed"), "install: the log says so");
+
+    base(0);
+    fake_device(&fk, TOUCH, "USB\\VID_0430&PID_056A", 1);
+    usb_plugged = 1;
+    /* Windows' own HID driver had it: a removal binds that again. */
+    fake_reg_str(&fk, "Enum\\" TOUCH, "Driver", "HIDClass\\0000");
+    fake_reg_str(&fk, CLASS "HIDClass\\0000", "DevLoader", "*ntkern");
+    fake_reg_str(&fk, CLASS "HIDClass\\0000", "NTMPDriver", "hidusb.sys");
+    fake_reg_str(&fk, CLASS "HIDClass\\0000", "InfPath", "HIDDEV.INF");
+    run();
+    restart_windows();
+    reset_opt();
+    opt.verify = 1;
+    run();
+    fk.helper = H_FAIL_DEVICE;
+    strcpy(fk.fail_device, TOUCH);
+    remove_all();
+    rc = run();
+    CHECK(rc == 2 && strstr(out, S9X_TEXT_RESTART) != 0, "removal: a hand-back asked with nocm asks for the restart");
+    CHECK(last_end("End: result 2, restart needed"), "removal: the log says so");
+}
+#endif
+
+/* A later step of the removal fails and the run is undone, the SMBus bind
+   with it: nothing is left for a restart to do. */
+static void start_again(void);
+
+static void failed_removal(int unlisted, int owed, int live)
+{
+    char saved[600];
+    int rc;
+
+    base(0);
+    /* One Setup replaces, so the removal has an original to put back. */
+    ne_file(SYS "\\RDCMOU.DRV", "RDC WinHID mouse driver 0.9.0.0", "old");
+    fake_text(&fk, WIN "\\INF\\SMBVEND.INF", smbvend);
+    fake_device(&fk, SMB, "PCI\\VEN_8086&DEV_A123&SUBSYS_00000000&REV_31,PCI\\CC_0C0500,PCI\\CC_0C05", 1);
+    if (live) {
+#ifdef S9X_FAMILY_95
+        wdmkit();
+#endif
+        fake_device(&fk, UDEV, UIDS, 1);
+        usb_plugged = 1;
+    }
+    run();
+    sprintf(saved, "[SMBus1]\r\nInstance=%s\r\nState=bound\r\nInf=SMBVEND.INF\r\nDriver=SMBVEND.VXD\r\n"
+                   "Section=SMBUS_DRV\r\n\r\n", SMB);
+    s9x_write_safe(&sys, INST "\\RDCHSMB.INI", saved, strlen(saved));
+    if (live) {
+        start_again();
+        first_start();
+        CHECK(file_has(REC, "Restart=none"), "failed removal: nothing owed before it");
+    }
+    restart_windows();
+    fk.mark = owed;                 /* the install's restart has not come */
+    fk.nocm_restarts = 1;
+    if (unlisted) fk.dir_after_job = 1;
+    else strcpy(fk.fail_copy, SYS "\\RDCMOU.DRV");
+    remove_all();
+    rc = run();
+    if (unlisted) {
+        CHECK(rc == 2 && !fk.dir_after_job && strstr(out, S9X_TEXT_RESTART) != 0,
+              "failed removal: what the job wrote is not known, so the restart is asked for");
+        return;
+    }
+    CHECK(rc == 2 && strstr(fk.last_job, "SECTION SMBUS_DRV\r\n") != 0 &&
+              reg_is(CLASS "System\\0001", "DevLoader", "RDCHID.VXD"),
+          "failed removal: bound again, then undone");
+    if (owed || live) {
+        CHECK(strstr(out, S9X_TEXT_RESTART) && file_has(REC, "Restart=owed"),
+              owed ? "failed removal: the restart owed before it is asked for" :
+                     "failed removal: a device's driver was changed and back, the restart is asked for");
+        return;
+    }
+    CHECK(!strstr(out, S9X_TEXT_RESTART), "failed removal: no restart asked for");
+    CHECK(last_end("End: result 2, no restart needed"), "failed removal: nor in the log");
+}
+
+static void t_failed_removal_asks_no_restart(void)
+{
+    failed_removal(0, 0, 0);
+    failed_removal(1, 0, 0);
+    failed_removal(0, 1, 0);
+    failed_removal(0, 0, 1);
 }
 
 /* A bound SMBus original with no helper: the live binding, the originals,
@@ -4490,7 +5002,7 @@ static void t_own_verify_pending(void)
     rc = run();
     CHECK(rc == 4 && file_has(REC, "Pending=") && !file_has(REC, "Phase=done"),
           "verify before the rename ran: still pending");
-    CHECK(reg_is(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"), "verify: checked again at the next start");
+    CHECK(reg_is(S9X_RUN_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"), "verify: checked again at the next start");
 }
 
 /* ---- write-ahead, the helper freeze and published sets (record 0033
@@ -4627,6 +5139,51 @@ static void usb_installed(void)
     reset_opt();
     opt.verify = 1;
     run();
+}
+
+/* The driver's cleared refusal value in the screen's class key goes with
+   the hand-back (record 0006 section "Uninstall"). */
+static void t_usb_refusal_value(void)
+{
+    char drv[64], cls[200], got[64];
+    int rc, i;
+
+    for (i = 0; i < 2; i++) {
+        base(0);
+#ifdef S9X_FAMILY_95
+        wdmkit();
+#endif
+        fake_device(&fk, TOUCH, "USB\\VID_0430&PID_056A", 1);
+        if (i) {
+            fake_reg_str(&fk, "Enum\\" TOUCH, "Driver", "HIDClass\\0009");
+            fake_reg_str(&fk, CLASS "HIDClass\\0009", "DevLoader", "*ntkern");
+            fake_reg_str(&fk, CLASS "HIDClass\\0009", "NTMPDriver", "hidusb.sys");
+            fake_reg_str(&fk, CLASS "HIDClass\\0009", "InfPath", "HIDDEV.INF");
+            fake_text(&fk, WIN "\\INF\\HIDDEV.INF", hiddev);
+        }
+        add_kinds(RK_BIT(RK_K_TOUCH));
+        run();
+        restart_windows();
+        drv[0] = 0;
+        fake_reg_get_str(&fk, "Enum\\" TOUCH, "Driver", drv, sizeof(drv));
+        sprintf(cls, CLASS "%s", drv);
+        CHECK(reg_is(cls, "NTMPDriver", "RDCTOUCH.SYS"), "refusal value: the screen on our driver");
+        fake_reg_str(&fk, cls, "RdcHidRefusal", "cleared");
+        if (i) {
+            /* One that cannot be deleted fails the hand-back, which a later
+               removal does again. */
+            strcpy(fk.fail_del, "RdcHidRefusal");
+            remove_all();
+            rc = run();
+            CHECK(rc != 3 && reg_is(cls, "NTMPDriver", "RDCTOUCH.SYS"),
+                  "refusal value: a failed delete keeps the hand-back to do");
+            fk.fail_del[0] = 0;
+        }
+        remove_all();
+        rc = run();
+        CHECK(rc == 3 && !fake_reg_get_str(&fk, cls, "RdcHidRefusal", got, sizeof(got)),
+              "refusal value: the removal takes it from the screen's key");
+    }
 }
 
 /* One stop: Windows starts, then Setup again (variant 0, which must leave
@@ -4887,6 +5444,129 @@ static void t_first_original_removal_interrupted(void)
         }
     }
     CHECK(tried > 20 && !bad, "a stopped removal's rerun settles a restored first original quietly");
+}
+
+/* The bound SMBus original of the tests below: an INF and no DevLoader saved. */
+static void smbus_bound_base(void)
+{
+    base(0);
+    fake_text(&fk, WIN "\\INF\\SMBVEND.INF", smbvend);
+    fake_device(&fk, SMB, "PCI\\VEN_8086&DEV_A123&SUBSYS_00000000&REV_31,PCI\\CC_0C0500,PCI\\CC_0C05", 1);
+    fake_reg_str(&fk, "Enum\\" SMB, "Driver", "System\\0004");
+    fake_reg_str(&fk, CLASS "System\\0004", "InfPath", "SMBVEND.INF");
+    fake_reg_str(&fk, CLASS "System\\0004", "InfSection", "SMBUS_DRV");
+}
+
+static int smbus_bound_back(void)
+{
+    char drv[64], cls[200];
+    if (!fake_reg_get_str(&fk, "Enum\\" SMB, "Driver", drv, sizeof(drv))) return 0;
+    sprintf(cls, CLASS "%s", drv);
+    return reg_is(cls, "DevLoader", "SMBVEND.VXD") && reg_is(cls, "InfPath", "SMBVEND.INF") &&
+           reg_is(cls, "InfSection", "SMBUS_DRV");
+}
+
+/* A removal stopped between clearing the SMBus binding and the job that
+   binds the saved original again: the next run must still put it back and
+   not retire the saved copy with the controller left without its driver. */
+static void t_smbus_removal_stopped(void)
+{
+    char drv[64], mark[8];
+    unsigned long k;
+    int rc, bad = 0, tried = 0, part, partial = 0, unmarked = 0, restored = 0, again = 0, other = 0, section = 0;
+    static const char saved[] = "[SMBus1]\r\nInstance=" SMB "\r\nState=bound\r\nInf=SMBVEND.INF\r\n"
+                                "Driver=SMBVEND.VXD\r\nSection=SMBUS_DRV\r\n\r\n";
+
+    /* part 0: as the cut left it. Then what the job may have written and no
+       more: 1 the INF's name, 2 the loader, 3 both without the section. */
+    for (part = 0; part < 4; part++) {
+        for (k = 1; k < 4000; k++) {
+            int crashed, marked;
+            smbus_bound_base();
+#ifdef S9X_FAMILY_95
+            /* The first 95 copies an INF as OEMn.INF: ours all the same. */
+            fk.numbered_copies = !part;
+#endif
+            run();
+            restart_windows();
+            /* The original had its loader: the set as it would be saved. */
+            s9x_write_safe(&sys, INST "\\RDCHSMB.INI", saved, strlen(saved));
+            remove_all();
+            fk.crash_after = k;
+            run();
+            crashed = fk.crashed;
+            fake_power_on(&fk);
+            restart_windows();
+            if (!crashed) break;
+            tried++;
+            if (!rec_readable()) continue;
+            marked = fake_reg_get_str(&fk, "Enum\\" SMB, RDCHUP_HANDBACK, mark, sizeof(mark));
+            if (part) {
+                if (!marked || fake_reg_get_str(&fk, "Enum\\" SMB, "Driver", drv, sizeof(drv))) continue;
+                fake_reg_str(&fk, "Enum\\" SMB, "Driver", "System\\0007");
+                if (part != 2) fake_reg_str(&fk, CLASS "System\\0007", "InfPath", "SMBVEND.INF");
+                if (part != 1) fake_reg_str(&fk, CLASS "System\\0007", "DevLoader", "SMBVEND.VXD");
+                partial++;
+            } else if (!marked && !unmarked &&
+                       fake_reg_get_str(&fk, "Enum\\" SMB, "Driver", drv, sizeof(drv))) {
+                /* Stopped before the controller was touched, and unbound by
+                   the user since: it stays so. */
+                unmarked = 1;
+                fake_reg_delete_value(&fk, "Enum\\" SMB, "Driver");
+                remove_all();
+                rc = run();
+                CHECK(rc == 3 && !fake_reg_get_str(&fk, "Enum\\" SMB, "Driver", drv, sizeof(drv)),
+                      "a controller unbound after an early stop is left unbound");
+                continue;
+            }
+            again = 0;
+            if (part == 3 && marked && !section) {
+                /* Another section of the same INF, put on since: it stays. */
+                section = 1;
+                fake_reg_str(&fk, CLASS "System\\0007", "InfSection", "OTHER_SECTION");
+                remove_all();
+                rc = run();
+                CHECK(rc == 3 && reg_is(CLASS "System\\0007", "InfSection", "OTHER_SECTION"),
+                      "another section put on after a stopped removal stays");
+                continue;
+            }
+            if (!part && marked && smbus_bound_back()) {
+                /* Bound back already: no second job. */
+                again = 1;
+                restored++;
+            } else if (part == 1 && marked && !other) {
+                /* Another driver put on since the stop stays. */
+                other = 1;
+                fake_reg_str(&fk, CLASS "System\\0007", "InfPath", "OTHER.INF");
+                fake_reg_str(&fk, CLASS "System\\0007", "DevLoader", "OTHER.VXD");
+                remove_all();
+                rc = run();
+                CHECK(rc == 3 && reg_is(CLASS "System\\0007", "DevLoader", "OTHER.VXD"),
+                      "a replacement driver put on after a stopped removal stays");
+                continue;
+            }
+            remove_all();
+            fk.last_job[0] = 0;
+            rc = run();
+            if (rc != 3 || !smbus_bound_back() || (again && strstr(fk.last_job, "SMBVEND.INF")) ||
+                fake_reg_get_str(&fk, "Enum\\" SMB, RDCHUP_HANDBACK, mark, sizeof(mark))) {
+                if (bad++ < 3) fprintf(stderr, "  part %d, stopped at change %lu: rc %d\n%s", part, k, rc, out);
+            }
+        }
+    }
+    /* (A lazy registry loses the job's binding with the cut.) */
+    CHECK(tried > 20 && partial && unmarked && other && section && (restored || fake_lazy) && !bad,
+          "a stopped removal's rerun binds the saved SMBus original");
+
+    /* No removal stopped: a controller the user unbound stays unbound. */
+    smbus_bound_base();
+    run();
+    restart_windows();
+    fake_reg_delete_value(&fk, "Enum\\" SMB, "Driver");
+    remove_all();
+    rc = run();
+    CHECK(rc == 3 && !fake_reg_get_str(&fk, "Enum\\" SMB, "Driver", drv, sizeof(drv)),
+          "a controller the user unbound is left unbound by the removal");
 }
 
 static void rename_file(const char *from, const char *to)
@@ -6008,6 +6688,48 @@ static void t_removal_interrupted(void)
     CHECK(tried > 30 && !bad, "removal stopped anywhere: Windows starts whole and a rerun finishes");
 }
 
+#ifndef S9X_FAMILY_95
+/* An earlier release's: the PS/2 part put in while mouse=*vmd was there, which
+   it saved. The removal ends with Windows' own line, wherever it is cut. */
+static void t_mouse_line_cut(void)
+{
+    static const char good[] = "[boot]\r\nshell=Explorer.exe\r\nmouse.drv=mouse.drv\r\n"
+                               "[boot.description]\r\nmouse.drv=Standard mouse\r\n"
+                               "[386Enh]\r\n" GOOD_LINE "\r\ndevice=*vpd\r\n";
+    unsigned long k;
+    int tried = 0, bad = 0;
+    for (k = 1; k < 4000; k++) {
+        const char *why;
+        int crashed, i;
+        base(0);
+        mouse_ini("mouse.drv", "*vmd");
+        run();
+        restart_windows();
+        remove_all();
+        fk.crash_after = k;
+        fk.changes = 0;
+        run();
+        crashed = fk.crashed;
+        fake_power_on(&fk);
+        start_again();
+        why = start_broken();
+        if (!why && !file_has(WIN "\\SYSTEM.INI", GOOD_LINE "\r\n")) why = "the line at the start after the cut";
+        for (i = 0; !why && i < 3 && (removal_left() || there(REC)); i++) {
+            remove_all();
+            if (!there(REC)) reset_opt();
+            run();
+            start_again();
+        }
+        if (!why) why = removal_left();
+        if (!why && !file_is(WIN "\\SYSTEM.INI", good)) why = "SYSTEM.INI at the end";
+        if (why && !bad++) fprintf(stderr, "  removal stopped at %lu: %s\n%s\n", k, why, out);
+        if (!crashed) break;
+        tried++;
+    }
+    CHECK(tried > 30 && !bad, "mouse line: a removal stopped anywhere ends with Windows' own line");
+}
+#endif
+
 /* The power goes as Setup says it is done, before Windows wrote the
    registry by itself: Windows starts whole and nothing is left to do. */
 static void t_cut_when_done(void)
@@ -6023,7 +6745,7 @@ static void t_cut_when_done(void)
     if (why) fprintf(stderr, "  %s\n", why);
     start_again();
     CHECK(reg_is(VXD_REG, "StaticVxD", "RDCHID.VXD") && usb_ours() &&
-          reg_is(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"),
+          reg_is(S9X_RUN_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"),
           "a cut after the install: every key is there");
     remove_all();
     rc = run();
@@ -6117,11 +6839,12 @@ static void t_originals_lost(void)
 static void t_originals_lost_name(void)
 {
     static const char msmouse[] =
+        "[Version]\r\nProvider=%V_MS%\r\n"
         "[Manufacturer]\r\n%StdMfg%=StdMfg\r\n"
         "[StdMfg]\r\n"
         "%*pnp0f03.DeviceDesc% = PS2,*PNP0F03\r\n"
         "%*pnp0f13.DeviceDesc% = StdPS2,*PNP0F13 ; a comment\r\n"
-        "[Strings]\r\nStdMfg=\"(Standard mouse types)\"\r\n"
+        "[Strings]\r\nStdMfg=\"(Standard mouse types)\"\r\nV_MS=\"Microsoft\"\r\n"
         "*pnp0f03.DeviceDesc=\"Microsoft PS/2 Port Mouse\"\r\n"
         "*PNP0F13.DeviceDesc = \"PS/2 Compatible Mouse Port\"\r\n";
     int rc;
@@ -6138,6 +6861,10 @@ static void t_originals_lost_name(void)
     CHECK(ended(rc) && reg_is(ENUM_PS2, "DeviceDesc", "PS/2 Compatible Mouse Port") &&
           reg_is(CLASS "Mouse\\0000", "DriverDesc", "PS/2 Compatible Mouse Port"),
           "originals lost: the name Windows' own INF gives the device");
+    CHECK(reg_is(CLASS "Mouse\\0000", "InfSection", "StdPS2") &&
+          reg_is(CLASS "Mouse\\0000", "MatchingDeviceId", "*PNP0F13") &&
+          reg_is(CLASS "Mouse\\0000", "ProviderName", "Microsoft"),
+          "originals lost: the INF section, matched id and provider a driver update goes by");
 }
 
 /* WININIT.INI takes the running SETUP.EXE but no folder: a last command takes
@@ -6155,7 +6882,7 @@ static void t_folder_goes(void)
     rc = run();
     CHECK(rc == 3 && reg_is(S9X_RUNONCE_KEY, S9X_RMDIR_VALUE, WIN "\\COMMAND.COM /c rd " INST),
           "folder: removed after the restart");
-    CHECK(reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "folder: and no check");
+    CHECK(reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "folder: and no check");
 
     base(0);
     run();
@@ -6200,11 +6927,306 @@ static void t_smbus_absent_at_removal(void)
     restart_windows();
     CHECK(reg_is(CLASS "System\\0004", "DevLoader", "RDCHID.VXD") && file_has(INST "\\RDCHSMB.INI", "State=bound"),
           "SMBus absent at removal: bound first, over an original with an INF");
-    fake_reg_delete_tree(&fk, 1, "Config Manager\\Enum");
+    fake_unplug(&fk, SMB);
     remove_all();
     rc = run();
     start_again();
     CHECK(ended(rc) && !there(REC) && !there(SYS "\\RDCHID.VXD"), "SMBus absent at removal: the removal completes");
+}
+
+/* The power goes in the job that first binds the controller, and of what it
+   wrote the loader is on the disk and the INF's name is not, the other way
+   round (4 and up), or neither (8 and up). Setup again, or the removal, goes
+   on from there. */
+static void t_smbus_bind_cut(void)
+{
+    static const char ids[] = "PCI\\VEN_8086&DEV_A123&SUBSYS_00000000&REV_31,PCI\\CC_0C0500,PCI\\CC_0C05";
+    static const char key[] = "Enum\\" SMB;
+    char drv[64], cls[300], v[64];
+    unsigned long k, at[2] = { 1, 1 };  /* the change the job is, found once */
+    int rc, i;
+
+    for (i = 0; i < 12; i++) {
+        for (k = at[i & 1]; k < 4000; k++) {
+            base(0);
+            fake_device(&fk, SMB, ids, 1);
+            if (i & 1) {
+                fake_text(&fk, WIN "\\INF\\SMBVEND.INF", smbvend);
+                fake_reg_str(&fk, key, "Driver", "System\\0004");
+                fake_reg_str(&fk, CLASS "System\\0004", "InfPath", "SMBVEND.INF");
+                fake_reg_str(&fk, CLASS "System\\0004", "InfSection", "SMBUS_DRV");
+            }
+            fk.crash_after = k;
+            run();
+            if (!fk.crashed) break;
+            fake_power_on(&fk);
+            sprintf(cls, CLASS "%s", fake_reg_get_str(&fk, key, "Driver", drv, sizeof(drv)) ? drv : "-");
+            if (fake_reg_get_str(&fk, cls, "DevLoader", v, sizeof(v)) && !strcmp(v, "RDCHID.VXD")) break;
+        }
+        CHECK(k < 4000 && file_has(REC, "Pending=job"), "SMBus bind cut: in the job");
+        at[i & 1] = k;
+        if (i / 4 != 1) {
+            fake_reg_delete_value(&fk, cls, "InfPath");
+            fake_reg_delete_value(&fk, cls, "InfSection");
+        }
+        if (i / 4) fake_reg_delete_value(&fk, cls, "DevLoader");
+        start_again();
+        if (!(i & 2)) {
+            reset_opt();
+            rc = run();
+            start_again();
+            CHECK(ended(rc) && fake_reg_get_str(&fk, key, "Driver", drv, sizeof(drv)) &&
+                  (sprintf(cls, CLASS "%s", drv), reg_is(cls, "DevLoader", "RDCHID.VXD")) &&
+                  reg_is(cls, "InfPath", "RDCSMBD.INF"), "SMBus bind cut: Setup again binds it whole");
+        }
+        remove_all();
+        rc = run();
+        start_again();
+        CHECK(ended(rc) && !there(REC) && !there(SYS "\\RDCHID.VXD"), "SMBus bind cut: the removal ends");
+        if (i & 1)
+            CHECK(fake_reg_get_str(&fk, key, "Driver", drv, sizeof(drv)) &&
+                  (sprintf(cls, CLASS "%s", drv), reg_is(cls, "DevLoader", "SMBVEND.VXD")) &&
+                  reg_is(cls, "InfPath", "SMBVEND.INF"), "SMBus bind cut: its driver is back");
+        else
+            CHECK(reg_absent(key, "Driver") && !reg_absent(key, "Class") && !reg_absent(key, "DeviceDesc"),
+                  "SMBus bind cut: it has no driver again, and its name and class");
+    }
+}
+
+/* And again at any change of the installation that goes on from there. */
+static void t_smbus_bind_cut_twice(void)
+{
+    static const char key[] = "Enum\\" SMB;
+    char drv[64], cls[300];
+    unsigned long k, job = 1;           /* the change the job is */
+    int rc, crashed = 1, bad = 0;
+
+    for (k = 1; crashed && k < 4000; k++) {
+        for (;; job++) {
+            base(0);
+            fake_device(&fk, SMB, "PCI\\VEN_8086&DEV_A123&SUBSYS_00000000&REV_31,PCI\\CC_0C0500,PCI\\CC_0C05", 1);
+            fk.crash_after = job;
+            run();
+            fake_power_on(&fk);
+            sprintf(cls, CLASS "%s", fake_reg_get_str(&fk, key, "Driver", drv, sizeof(drv)) ? drv : "-");
+            if (reg_is(cls, "DevLoader", "RDCHID.VXD") || job > 4000) break;
+        }
+        /* Of what the job wrote, the INF's name without the loader. */
+        fake_reg_delete_value(&fk, cls, "DevLoader");
+        start_again();
+        reset_opt();
+        fk.crash_after = k;
+        run();
+        crashed = fk.crashed;
+        fake_power_on(&fk);
+        start_again();
+        reset_opt();
+        rc = run();
+        sprintf(cls, CLASS "%s", fake_reg_get_str(&fk, key, "Driver", drv, sizeof(drv)) ? drv : "-");
+        if ((!ended(rc) || !reg_is(cls, "DevLoader", "RDCHID.VXD") || !reg_is(cls, "InfPath", "RDCSMBD.INF")) &&
+            bad++ < 3)
+            fprintf(stderr, "  cut again at change %lu: rc %d\n", k, rc);
+    }
+    CHECK(!crashed && k > 20 && !bad, "SMBus bind cut twice: Setup binds it whole");
+}
+
+/* A removed SMBus controller is found by the next Setup: it has its name and
+   class again, those it had, or Windows' own where an earlier Setup's removal
+   left it none. One the device installer still leaves out is named at the
+   end. */
+static void t_smbus_again(void)
+{
+    static const char ids[] = "PCI\\VEN_8086&DEV_A123&SUBSYS_00000000&REV_31,PCI\\CC_0C0500,PCI\\CC_0C05";
+    static const char key[] = "Enum\\" SMB, key2[] = "Enum\\" SMB "2";
+    static const char old[] = "[SMBus1]\r\nInstance=" SMB "\r\nState=unbound\r\n\r\n";
+    char drv[64], cls[300];
+    int rc, i;
+
+    for (i = 0; i < 2; i++) {
+        const char *desc = i ? "SMBus-Controller" : "PCI System Management Bus";
+        base(0);
+        fake_device(&fk, SMB, ids, 1);
+        fake_reg_str(&fk, key, "DeviceDesc", desc);
+        run();
+        restart_windows();
+        CHECK(!reg_absent(key, "Driver") && !reg_is(key, "DeviceDesc", desc), "SMBus again: bound first");
+        remove_all();
+        rc = run();
+        restart_windows();
+        CHECK(ended(rc) && reg_absent(key, "Driver") && reg_is(key, "DeviceDesc", desc) &&
+              reg_is(key, "Class", "Unknown"), "SMBus again: the removal gives its name and class back");
+        reset_opt();
+        rc = run();
+        sprintf(cls, CLASS "%s", fake_reg_get_str(&fk, key, "Driver", drv, sizeof(drv)) ? drv : "-");
+        CHECK(rc == 3 && reg_is(cls, "DevLoader", "RDCHID.VXD"), "SMBus again: installed again, the controller too");
+    }
+
+    /* As the removal of an earlier Setup left it. */
+    base(0);
+    fake_device(&fk, SMB, ids, 1);
+    fake_reg_delete_value(&fk, key, "DeviceDesc");
+    fake_reg_delete_value(&fk, key, "Class");
+    rc = run();
+    CHECK(rc == 3 && !reg_absent(key, "Driver"), "SMBus again: a controller without name and class is bound");
+    restart_windows();
+    remove_all();
+    run();
+    CHECK(reg_absent(key, "Driver") && reg_is(key, "DeviceDesc", "PCI System Management Bus") &&
+          reg_is(key, "Class", "Unknown"), "SMBus again: such a one has Windows' own name and class after it");
+
+    /* Installed over by this Setup, with the set an earlier one saved (0) or
+       this one's (1), written anew for a second controller. */
+    for (i = 0; i < 2; i++) {
+        base(0);
+        fake_device(&fk, SMB, ids, 1);
+        fake_reg_str(&fk, key, "DeviceDesc", "First controller");
+        fake_reg_str(&fk, key, "Class", "Other");
+        run();
+        restart_windows();
+        if (!i) s9x_write_safe(&sys, INST "\\RDCHSMB.INI", old, strlen(old));
+        fake_device(&fk, SMB "2", ids, 1);
+        fake_reg_str(&fk, key2, "DeviceDesc", "Second controller");
+        reset_opt();
+        rc = run();
+        restart_windows();
+        CHECK(rc == 3 && !reg_absent(key, "Driver") && !reg_absent(key2, "Driver") &&
+              file_has(INST "\\RDCHSMB.INI", "First controller") == i &&
+              file_has(INST "\\RDCHSMB.INI", "Second controller"), "SMBus again: updated in place, one more set up");
+        remove_all();
+        rc = run();
+        CHECK(rc == 3 && reg_absent(key, "Driver") && reg_absent(key2, "Driver") &&
+              reg_is(key, "DeviceDesc", i ? "First controller" : "PCI System Management Bus") &&
+              reg_is(key, "Class", i ? "Other" : "Unknown") && reg_is(key2, "DeviceDesc", "Second controller"),
+              "SMBus again: then removed, both have a name and class");
+    }
+
+    /* The driver it had before cannot be bound: it stays Setup's, whole. */
+    base(0);
+    fake_text(&fk, WIN "\\INF\\SMBVEND.INF", smbvend);
+    fake_device(&fk, SMB, ids, 1);
+    fake_reg_str(&fk, key, "Driver", "System\\0004");
+    fake_reg_str(&fk, CLASS "System\\0004", "InfPath", "SMBVEND.INF");
+    fake_reg_str(&fk, CLASS "System\\0004", "InfSection", "SMBUS_DRV");
+    run();
+    restart_windows();
+    fk.unlisted = 1;
+    remove_all();
+    rc = run();
+    CHECK(rc == 2 && reg_is(CLASS "System\\0004", "DevLoader", "RDCHID.VXD") && reg_is(key, "Driver", "System\\0004") &&
+              reg_is(key, "DeviceDesc", "Installed device") && reg_is(key, "Class", "System") && there(REC) &&
+              there(SYS "\\RDCHID.VXD") && file_has(INST "\\RDCHSMB.INI", "State=bound"),
+          "SMBus again: there but not listed is no end of the hand-back");
+    fk.unlisted = 0;
+    start_again();
+    remove_all();
+    rc = run();
+    sprintf(cls, CLASS "%s", fake_reg_get_str(&fk, key, "Driver", drv, sizeof(drv)) ? drv : "-");
+    CHECK(ended(rc) && reg_is(cls, "InfPath", "SMBVEND.INF"), "SMBus again: the next removal binds its driver");
+
+    /* The power goes at any change of the removal: after the next one the
+       controller is as after a whole one. */
+    {
+        unsigned long k;
+        int crashed = 1, bad = 0;
+        for (k = 1; crashed && k < 4000; k++) {
+            base(0);
+            fake_device(&fk, SMB, ids, 1);
+            run();
+            restart_windows();
+            remove_all();
+            fk.crash_after = k;
+            run();
+            crashed = fk.crashed;
+            fake_power_on(&fk);
+            start_again();
+            if (rec_present()) {
+                remove_all();
+                run();
+                start_again();
+            }
+            if (!reg_absent(key, "Driver") || !reg_absent(key, "Mfg") ||
+                !reg_is(key, "DeviceDesc", "PCI System Management Bus") || !reg_is(key, "Class", "Unknown") ||
+                fake_key_exists(&fk, 0, CLASS "System\\0001")) {
+                bad++;
+                fprintf(stderr, "SMBus again: cut at change %lu\n", k);
+            }
+        }
+        CHECK(!crashed && !bad, "SMBus again: a removal cut at any change, run again, ends the same");
+    }
+
+    base(0);
+    fake_device(&fk, SMB, ids, 1);
+    fk.unlisted = 1;
+    rc = run();
+    CHECK(rc == 4 && strstr(out, SMB ": open Device Manager") != 0, "SMBus again: one left out is named at the end");
+    base(0);
+    fake_device(&fk, SMB, ids, 1);
+    fake_reg_delete_value(&fk, key, "Class");
+    strcpy(fk.unplug_src, INST "\\PKG\\RDCWHL.EXE");
+    strcpy(fk.unplug_dev, SMB);
+    rc = run();
+    CHECK(reg_absent(key, "Class"), "SMBus again: one that is gone stays as it was");
+    CHECK(rc == 3 && !fk.unplug_src[0] && strstr(fk.logtext, "Not present, left as it is: PCI") &&
+              !strstr(out, "Device Manager"), "SMBus again: one that is gone is not named");
+    /* Without the helper it is set up by hand, and must be listed for that. */
+    base(0);
+    fake_device(&fk, SMB, ids, 1);
+    fake_reg_delete_value(&fk, key, "DeviceDesc");
+    fake_reg_delete_value(&fk, key, "Class");
+    fk.helper = H_ABSENT;
+    rc = run();
+    CHECK(rc == 4 && strstr(out, SMB ": open Device Manager") && reg_is(key, "Class", "Unknown") &&
+              reg_is(key, "DeviceDesc", "PCI System Management Bus"), "SMBus again: listed for Have Disk");
+    base(0);
+    fake_device(&fk, SMB, ids, 1);
+    fake_reg_delete_value(&fk, key, "Class");
+    strcpy(fk.unplug_src, INST "\\PKG\\RDCWHL.EXE");
+    strcpy(fk.unplug_dev, SMB);
+    fk.helper = H_ABSENT;
+    run();
+    CHECK(!fk.unplug_src[0] && reg_absent(key, "Class") && !strstr(out, SMB ": open Device Manager"),
+          "SMBus again: one that is gone, without the helper, is left as it was and not named");
+    /* A name of more than one line would be more than a name in the set, and
+       one longer than a path is not read. */
+    for (i = 0; i < 2; i++) {
+        char name[400];
+        memset(name, 'x', sizeof(name));
+        name[sizeof(name) - 1] = 0;
+        base(0);
+        fake_device(&fk, SMB, ids, 1);
+        fake_reg_str(&fk, key, "DeviceDesc", i ? name : "SMBus\r\nState=bound");
+        rc = run();
+        CHECK(rc == 3 && !reg_absent(key, "Driver"), "SMBus again: set up whatever its name");
+        restart_windows();
+        remove_all();
+        rc = run();
+        CHECK(rc == 3 && reg_absent(key, "Driver") && reg_is(key, "DeviceDesc", "PCI System Management Bus"),
+              "SMBus again: a name the set cannot hold does not spoil it");
+    }
+    /* Another driver put on just before the job stays, also where Setup had
+       written the class. */
+    base(0);
+    fake_device(&fk, SMB, ids, 1);
+    fake_reg_delete_value(&fk, key, "Class");
+    strcpy(fk.on_write, "Path=PCI\\VEN_8086");
+    strcpy(fk.on_job_key, key);
+    strcpy(fk.on_job_name, "Driver");
+    strcpy(fk.on_job_value, "OTHER\\0000");
+    rc = run();
+    CHECK(rc == 2 && reg_is(key, "Driver", "OTHER\\0000"), "SMBus again: a driver put on meanwhile stays");
+    /* A key the user gave other things is no leftover of a stopped removal. */
+    for (i = 0; i < 2; i++) {
+        base(0);
+        fake_device(&fk, SMB, ids, 1);
+        run();
+        restart_windows();
+        fake_reg_delete_value(&fk, key, "Driver");
+        fake_reg_str(&fk, CLASS "System\\0001", i ? "DevLoader" : "InfPath", i ? "OTHER.VXD" : "OTHER.INF");
+        remove_all();
+        run();
+        CHECK(reg_is(CLASS "System\\0001", i ? "DevLoader" : "InfPath", i ? "OTHER.VXD" : "OTHER.INF") &&
+                  reg_is(CLASS "System\\0001", "InfSection", "RDC.Install"), "SMBus again: another's class key stays whole");
+    }
 }
 
 /* The INF of the USB device's original driver cannot be looked at. */
@@ -6331,7 +7353,7 @@ static void t_verify_unqueued_stage(void)
     opt.verify = 1;
     rc = run();
     CHECK(rc == 2 && strstr(out, "Not finished; run Setup again: " SYS "\\RDCHID.VXD") &&
-          !reg_is(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"),
+          !reg_is(S9X_RUN_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause"),
           "verify: a staged copy nothing will queue is named, not waited for");
 }
 
@@ -6633,6 +7655,70 @@ static void t_kinds_touch_enable(void)
 #endif
 }
 
+#ifdef S9X_FAMILY_98ME
+/* The I2C row's pointer waited: it brings no screen's kind with it, though
+   the record holds that kind and nothing serves it. */
+static void t_kinds_waiting_row(void)
+{
+    struct s9x_rec rec;
+    char *waiting, *kinds;
+    base(1);
+    kit_app();
+    run();
+    memset(&rec, 0, sizeof(rec));
+    CHECK(s9x_rec_read(&sys, REC, &rec) == S9X_OK && rec.kinds, "row: installed");
+    if (!rec.kinds) return;
+    kinds = rec.kinds;
+    waiting = rec.waiting;
+    rec.kinds = "TOUCHPAD,MOUSE,TOUCH,SETTINGS";
+    rec.waiting = "4";                  /* the I2C pointer */
+    CHECK(s9x_rec_write(&sys, REC, &rec) == S9X_OK, "row: the record written");
+    rec.kinds = kinds;
+    rec.waiting = waiting;
+    s9x_rec_free(&sys, &rec);
+    start_again();
+    fake_device(&fk, "ACPI\\PNP0C50\\1", "ACPI\\PNP0C50", 1);
+    reset_opt();
+    opt.yes = 0;
+    tick_found = 0;
+    conn_name = "-";
+    run();
+    conn_name = 0;
+    tick_found = 1;
+    CHECK(i2c_seen_on || strstr(seen_on, "I2C"), "row: the I2C row starts ticked");
+    CHECK(file_has(REC, "Kinds=") && !file_has(REC, "TOUCH,") && !file_has(REC, ",TOUCH\r\n"),
+          "row: the screen's kind does not come back");
+}
+
+/* The mouse alone was chosen and the I2C pointer waits: /upgrade does not
+   bring the touch pad kind, which the route serves too. */
+static void t_kinds_waiting_mouse(void)
+{
+    struct s9x_rec rec;
+    char *waiting, *kinds;
+    base(1);
+    kit_app();
+    run();
+    memset(&rec, 0, sizeof(rec));
+    CHECK(s9x_rec_read(&sys, REC, &rec) == S9X_OK && rec.kinds, "mouse: installed");
+    if (!rec.kinds) return;
+    kinds = rec.kinds;
+    waiting = rec.waiting;
+    rec.kinds = "MOUSE,SETTINGS";
+    rec.waiting = "4";                  /* the I2C pointer */
+    CHECK(s9x_rec_write(&sys, REC, &rec) == S9X_OK, "mouse: the record written");
+    rec.kinds = kinds;
+    rec.waiting = waiting;
+    s9x_rec_free(&sys, &rec);
+    start_again();
+    fake_device(&fk, "ACPI\\PNP0C50\\1", "ACPI\\PNP0C50", 1);
+    reset_opt();
+    opt.upgrade = 1;
+    run();
+    CHECK(file_has(REC, "Kinds=MOUSE") && !file_has(REC, "TOUCHPAD,"), "mouse: no touch pad kind is added");
+}
+#endif
+
 /* The settings program is locked while a kind needs it. */
 static void t_kinds_locked(void)
 {
@@ -6802,7 +7888,554 @@ static void t_kinds_waiting(void)
     }
 }
 
+/* A ticked screen that is unplugged while Setup runs again is not forgotten:
+   the next window has it ticked, and so does the next /yes /upgrade. The run
+   while it is away asks in the window, asks nothing, or drops the kind, which
+   ends the request. */
+static void t_kinds_waiting_away(void)
+{
+    int rc, way, n;
+    for (n = 0; n < 6; n++) {
+        way = n % 3;
+        base(0);
+        fake_device(&fk, UDEV, UIDS, 1);
+        usb_plugged = 1;
+        reset_opt();
+        rc = run();
+        CHECK(rc == 4 && file_has(REC, "Waiting=64\r\n"), "away: recorded as waiting");
+        start_again();
+        usb_plugged = 0;
+        fake_unplug(&fk, UDEV);
+        reset_opt();
+        if (way == 1) {
+            opt.yes = 0;
+            opt.upgrade = 1;
+            tick_found = 0;
+            conn_name = "-";           /* the window as it is: no row touched */
+        } else if (way == 2) {
+            opt.sw.drop = K_TOUCH;
+            opt.sw.seen_drop = 1;
+        }
+        run();
+        tick_found = 1;
+        conn_name = 0;
+        CHECK(file_has(REC, "Waiting=64\r\n") == (way != 2), "away: the mark stays unless the kind is dropped");
+        CHECK(way != 1 || !file_has(REC, "Unresolved"), "away: the window's run leaves nothing undone");
+        start_again();
+        wdmkit();
+        fake_device(&fk, UDEV, UIDS, 1);
+        usb_plugged = 1;
+        reset_opt();
+        opt.upgrade = 1;
+        if (n < 3) {
+            opt.yes = 0;
+            tick_found = 0;
+            conn_name = "-";
+        }
+        rc = run();
+        tick_found = 1;
+        conn_name = 0;
+        CHECK(ended(rc) && usb_ours() == (way != 2), "away: connected again, it starts ticked and is installed");
+    }
+}
+
+/* The power goes during a run in which the user cleared a waiting screen: a
+   later unattended run does not bring it. */
+static void t_kinds_cut_unticked(void)
+{
+    unsigned long k;
+    int crashed = 1, tried = 0, bad = 0;
+    for (k = 1; crashed && k < 4000; k++) {
+        base(0);
+        fake_device(&fk, UDEV, UIDS, 1);
+        usb_plugged = 1;
+        reset_opt();
+        run();
+        start_again();
+        wdmkit();
+        reset_opt();
+        opt.yes = 0;
+        opt.upgrade = 1;
+        tick_found = 0;
+        conn_name = "USB touch screen";
+        conn_tick = 0;
+        fk.crash_after = k;
+        fk.changes = 0;
+        run();
+        crashed = fk.crashed;
+        conn_name = 0;
+        tick_found = 1;
+        fake_power_on(&fk);
+        start_again();
+        if (!crashed) break;
+        if (!file_has(REC, "Phase=applying")) continue;
+        tried++;
+        fake_delete(&fk, INST "\\RDCHSET.LCK");
+        reset_opt();
+        run();
+        if (usb_ours() && bad++ < 5)
+            fprintf(stderr, "  stop at change %lu: /yes installed the cleared screen\n%s\n", k, out);
+    }
+    CHECK(tried > 5 && !bad, "a stopped run: /yes leaves the cleared screen out");
+}
+
 #endif
+
+/* The last touch row cleared, and the power goes at any change of that run:
+   a later unattended update brings no driver for a serial screen in its
+   place. */
+static void t_kinds_cut_last_touch(void)
+{
+    unsigned long k;
+    int crashed = 1, applying = 0, bad = 0;
+    for (k = 1; crashed && k < 4000; k++) {
+        base(0);
+#ifdef S9X_FAMILY_95
+        wdmkit();
+        fake_device(&fk, UDEV, UIDS, 1);
+        usb_plugged = 1;
+#else
+        kit_app();
+        touch_screen("000D_U:0004");
+#endif
+        reset_opt();
+        run();
+        if (k == 1) CHECK(file_has(REC, "TOUCH:USB_TOUCH"), "last touch: the screen is installed");
+        start_again();
+        reset_opt();
+        opt.yes = 0;
+        tick_found = 0;
+        conn_name = "USB touch screen";
+        conn_tick = 0;
+        fk.crash_after = k;
+        fk.changes = 0;
+        run();
+        crashed = fk.crashed;
+        conn_name = 0;
+        tick_found = 1;
+        if (!crashed) break;
+        fake_power_on(&fk);
+        start_again();
+        /* A cut before the choice is in the record leaves the old choice,
+           with its screen. */
+        if (file_has(REC, ",TOUCH,") || file_has(REC, "Kinds=TOUCH,")) {
+            if (!file_has(REC, "Phase=applying")) continue;
+        }
+        if (file_has(REC, "Phase=applying")) applying++;
+        fake_delete(&fk, INST "\\RDCHSET.LCK");
+        reset_opt();
+        opt.upgrade = 1;
+        run();
+        if ((file_has(REC, "SERIAL_TOUCH") || strstr(out, "serial touch")) && bad++ < 5)
+            fprintf(stderr, "  stop at change %lu: a serial driver was planned\n%s\n", k, out);
+    }
+    CHECK(applying > 5 && !bad, "last touch: cut, no serial driver");
+}
+
+/* The choice is in the record before anything is placed. A run with a later
+   kit is stopped at every change; what is checked is each stop after which
+   the record changed or a file of the kit was placed.
+   way 0: the device's row left clear on a first install; 1: left clear over
+   an installation; 2: ticked over an installation; 3 (Windows 95): a row that
+   waited, cleared. A run without questions then takes what was ticked and
+   not what was left clear. */
+/* The choice the record holds, as Setup reads it. */
+static void rec_choice(char *out, unsigned size)
+{
+    struct s9x_rec r;
+    memset(&r, 0, sizeof(r));
+    out[0] = 0;
+    if (s9x_rec_read(&sys, REC, &r) != S9X_OK) return;
+    _snprintf(out, size - 1, "%s|%s|%s|%s|%s|%s", r.phase ? r.phase : "", r.kinds ? r.kinds : "",
+              r.declined ? r.declined : "", r.off ? r.off : "", r.waiting ? r.waiting : "",
+              r.wait_for ? r.wait_for : "");
+    out[size - 1] = 0;
+    s9x_rec_free(&sys, &r);
+}
+
+static void t_kinds_cut_choice(void)
+{
+#ifdef S9X_FAMILY_95
+    static const char row[] = "USB touch screen";
+    const int ways = 4;
+#else
+    static const char row[] = "USB game pad";
+    const int ways = 3;
+#endif
+    int way;
+    for (way = 0; way < ways; way++) {
+        unsigned long k;
+        int crashed = 1, tried = 0, bad = 0, shown = 0;
+        static char before[600], after[600];
+        for (k = 1; crashed && k < 6000; k++) {
+            usb_base();
+            kit_app();
+            if (way == 3) {
+                base(0);
+                kit_app();
+                fake_device(&fk, UDEV, UIDS, 1);
+                usb_plugged = 1;
+                reset_opt();
+                run();
+                start_again();
+#ifdef S9X_FAMILY_95
+                wdmkit();
+#endif
+            } else if (way) {
+                usb_plugged = 0;
+                fake_unplug(&fk, UDEV);
+                reset_opt();
+                run();
+                start_again();
+                fake_device(&fk, UDEV, UIDS, 1);
+                usb_plugged = 1;
+            }
+            kit_file("RDCHID.VXD", "RDCHID VxD 2.0");
+            kit_sums();
+            rec_choice(before, sizeof(before));
+            reset_opt();
+            opt.yes = 0;
+            tick_found = way == 0;
+            conn_name = row;
+            conn_tick = way == 2;
+            fk.crash_after = k;
+            fk.changes = 0;
+            run();
+            crashed = fk.crashed;
+            conn_name = 0;
+            tick_found = 1;
+            if (!crashed) break;
+            fake_power_on(&fk);
+            start_again();
+            /* Before the record changed and before a file was placed, nothing
+               of the run is there. */
+            if ((!there(INST "\\PKG\\RDCHID.VXD") || file_is(INST "\\PKG\\RDCHID.VXD", "RDCHID VxD 1.0")) &&
+                (rec_choice(after, sizeof(after)), !strcmp(before, after)))
+                continue;
+            tried++;
+            /* The next window shows the tick. */
+            if (way == 2 && !shown++) {
+                fake_delete(&fk, INST "\\RDCHSET.LCK");
+                reset_opt();
+                opt.yes = 0;
+                tick_found = 0;
+                click_cancel = 1;
+                run();
+                click_cancel = 0;
+                tick_found = 1;
+                if (!strstr(seen_on, row)) {
+                    bad++;
+                    fprintf(stderr, "  way 2, stop at change %lu: the tick is not shown\n", k);
+                }
+            }
+            fake_delete(&fk, INST "\\RDCHSET.LCK");
+            reset_opt();
+            opt.upgrade = way == 2 ? 1 : opt.upgrade;
+            run();
+            if (usb_ours() != (way == 2) && bad++ < 5)
+                fprintf(stderr, "  way %d, stop at change %lu: /yes and the row disagree\n%s\n", way, k, out);
+        }
+        CHECK(tried > 5 && !bad, "cut choice: the choice holds");
+    }
+}
+
+/* A row cleared, the power cut before the device was given back, then ticked
+   again on the page and the power cut a second time: the tick is in the
+   record, so a run without questions does not take the device away. */
+static void t_kinds_cut_ticked_again(void)
+{
+#ifdef S9X_FAMILY_95
+    static const char row[] = "USB touch screen";
+#else
+    static const char row[] = "USB game pad";
+#endif
+    static char before[600], after[600];
+    unsigned long first, k;
+    int crashed = 1, tried = 0, bad = 0, upgrade;
+    for (first = 1; first < 4000; first++) {
+        usb_base();
+        reset_opt();
+        run();
+        start_again();
+        reset_opt();
+        opt.yes = 0;
+        tick_found = 0;
+        conn_name = row;
+        conn_tick = 0;
+        fk.crash_after = first;
+        fk.changes = 0;
+        run();
+        crashed = fk.crashed;
+        conn_name = 0;
+        tick_found = 1;
+        fake_power_on(&fk);
+        start_again();
+        /* The first stop with the row recorded as cleared and the device
+           still ours. */
+        if (!crashed || (!file_has(REC, "Off=0\r\n") && usb_ours() && there(UDRV))) break;
+    }
+    CHECK(crashed && first < 4000, "ticked again: a stop with the row cleared and the device still ours");
+    for (upgrade = 0; upgrade < 2; upgrade++)
+    for (crashed = 1, k = 1; crashed && k < 4000; k++) {
+        unsigned long j;
+        usb_base();
+        reset_opt();
+        run();
+        start_again();
+        reset_opt();
+        opt.yes = 0;
+        tick_found = 0;
+        conn_name = row;
+        conn_tick = 0;
+        fk.crash_after = first;
+        fk.changes = 0;
+        run();
+        fake_power_on(&fk);
+        start_again();
+        fake_delete(&fk, INST "\\RDCHSET.LCK");
+        kit_file("RDCHID.VXD", "RDCHID VxD 2.0");
+        kit_sums();
+        rec_choice(before, sizeof(before));
+        reset_opt();
+        opt.yes = 0;
+        conn_name = row;
+        conn_tick = 1;
+        j = k;
+        fk.crash_after = j;
+        fk.changes = 0;
+        run();
+        crashed = fk.crashed;
+        conn_name = 0;
+        tick_found = 1;
+        if (!crashed) break;
+        fake_power_on(&fk);
+        start_again();
+        /* From the first stop on that left the tick in the record. */
+        rec_choice(after, sizeof(after));
+        if (!strcmp(before, after)) continue;
+        tried++;
+        fake_delete(&fk, INST "\\RDCHSET.LCK");
+        reset_opt();
+        if (upgrade) opt.upgrade = 1;
+        run();
+        if ((!usb_ours() || !there(UDRV)) && bad++ < 5)
+            fprintf(stderr, "  second stop at change %lu: /yes took the ticked device away\n%s\n", k, out);
+    }
+    CHECK(tried > 5 && !bad, "ticked again: the tick holds");
+}
+
+/* The page of a run of the user, a row of it clicked (tick) or none (row 0). */
+static int page_run(const char *row, int tick)
+{
+    int rc;
+    reset_opt();
+    opt.yes = 0;
+    tick_found = 0;
+    conn_name = row;
+    conn_tick = tick;
+    rc = run();
+    conn_name = 0;
+    tick_found = 1;
+    return rc;
+}
+
+/* The row's device installed, its row cleared, and the power cut once the
+   record has the choice and before the device is given back. */
+static int cleared_and_cut(const char *row)
+{
+    static char before[600], after[600];
+    unsigned long k;
+    for (k = 1; k < 400; k++) {
+        usb_base();
+        reset_opt();
+        run();
+        start_again();
+        rec_choice(before, sizeof(before));
+        fk.crash_after = k;
+        fk.changes = 0;
+        page_run(row, 0);
+        if (!fk.crashed) return 0;
+        fake_power_on(&fk);
+        start_again();
+        fake_delete(&fk, INST "\\RDCHSET.LCK");
+        rec_choice(after, sizeof(after));
+        if (strcmp(before, after)) return usb_ours();
+    }
+    return 0;
+}
+
+/* What the user chose on the Devices page outlives a stop, a failed run, a
+   damaged package and a device that is away. */
+static void t_choice_outlives(void)
+{
+#ifdef S9X_FAMILY_95
+    static const char row[] = "USB touch screen";
+#else
+    static const char row[] = "USB game pad";
+#endif
+    static char before[600], after[600];
+    unsigned long k;
+    int rc;
+
+    /* The next page shows the row clear, and Next takes the device out. */
+    CHECK(cleared_and_cut(row), "kept choice: cleared, cut, the device still ours");
+    page_run(0, 0);
+    CHECK(!strstr(seen_on, row), "kept choice: the row is shown clear");
+    CHECK(!usb_ours() && !file_has(REC, "Off=0\r\n"), "kept choice: accepted, the device goes and stays cleared");
+
+    /* Ticked again, the power cut again, and the device unplugged: the tick
+       waits for it. */
+    for (k = 1; k < 400; k++) {
+        CHECK(cleared_and_cut(row), "kept tick: cleared, cut, the device still ours");
+        rec_choice(before, sizeof(before));
+        fk.crash_after = k;
+        fk.changes = 0;
+        page_run(row, 1);
+        rc = fk.crashed;
+        fake_power_on(&fk);
+        start_again();
+        fake_delete(&fk, INST "\\RDCHSET.LCK");
+        rec_choice(after, sizeof(after));
+        if (!rc || strcmp(before, after)) break;
+    }
+    CHECK(rc && k < 400, "kept tick: a stop with the tick in the record");
+    fake_unplug(&fk, UDEV);
+    usb_plugged = 0;
+    reset_opt();
+    opt.upgrade = 1;
+    run();
+    start_again();
+    CHECK(file_has(REC, ":USB_"), "kept tick: it waits while the device is away");
+    fake_device(&fk, UDEV, UIDS, 1);
+    usb_plugged = 1;
+    reset_opt();
+    opt.upgrade = 1;
+    run();
+    CHECK(usb_ours(), "kept tick: the device is set up when it is back");
+
+    /* A run that clears the row and fails is undone, but not the choice. */
+    usb_base();
+    kit_app();
+    reset_opt();
+    run();
+    start_again();
+    fake_delete(&fk, INST "\\RDCHCF32.EXE");
+    strcpy(fk.fail_copy, INST "\\RDCHCF32.~EX");
+    rc = page_run(row, 0);
+    CHECK(rc == 2 && usb_ours(), "failed run: undone, the device is still ours");
+    CHECK(!file_has(REC, "Off=0\r\n") && !file_has(REC, "Phase=applying"), "failed run: the cleared row stays recorded");
+    fk.fail_copy[0] = 0;
+    reset_opt();
+    run();
+    CHECK(!usb_ours(), "failed run: a run without questions takes the device out");
+
+#ifdef S9X_FAMILY_95
+    /* A package whose file for the waiting row is damaged. */
+    base(0);
+    fake_device(&fk, UDEV, UIDS, 1);
+    usb_plugged = 1;
+    reset_opt();
+    run();
+    start_again();
+    CHECK(file_has(REC, "TOUCH:USB_TOUCH") && !usb_ours(), "damaged package: the screen waits");
+    fake_text(&fk, KIT "\\RDCTOUCH.SYS", "damaged");
+    reset_opt();
+    opt.upgrade = 1;
+    run();
+    CHECK(file_has(REC, "TOUCH:USB_TOUCH"), "damaged package: it waits still");
+    kit_file("RDCTOUCH.SYS", "touch minidriver");
+    wdmkit();
+    reset_opt();
+    opt.upgrade = 1;
+    run();
+    CHECK(usb_ours(), "damaged package: a whole one sets it up");
+#endif
+}
+
+static void blind_base(void);
+
+/* The row of an I2C bus nobody can look at stands for three connections, and
+   the record's routes name the one that was asked for. */
+static void t_choice_outlives_blind(void)
+{
+    static const char row[] = "&I2C touch pad, mouse or touch screen";
+    static char before[600], after[600];
+    unsigned long k;
+    int undone;
+
+    for (undone = 0; undone < 2; undone++) {
+        for (k = 1; k < 400; k++) {
+            blind_base();
+            reset_opt();
+            add_kinds(RK_BIT(RK_K_TOUCHPAD));
+            run();
+            start_again();
+            first_start();
+            rec_choice(before, sizeof(before));
+            if (undone) {
+                fake_delete(&fk, INST "\\RDCHCF32.EXE");
+                strcpy(fk.fail_copy, INST "\\RDCHCF32.~EX");
+            } else fk.crash_after = k;
+            fk.changes = 0;
+            page_run(row, 0);
+            fk.fail_copy[0] = 0;
+            fake_power_on(&fk);
+            start_again();
+            fake_delete(&fk, INST "\\RDCHSET.LCK");
+            rec_choice(after, sizeof(after));
+            if (undone || strcmp(before, after)) break;
+        }
+        CHECK(k < 400 && there(SYS "\\PLAT.VXD"), "blind bus: cleared, stopped, the driver still there");
+        /* The fake system's undo loses a file's version, Windows does not. */
+        fake_version(&fk, SYS "\\PLAT.VXD", 0x00000003UL, 0);
+        seen_on[0] = 0;
+        page_run("-", 0);
+        CHECK(seen_on[0] && !strstr(seen_on, row), "blind bus: the row is shown clear");
+        CHECK(!file_has(REC, "KEYBOARD:I2C") && !file_has(REC, "TOUCH:I2C") && !file_has(REC, "Off=0\r\n"),
+              "blind bus: nothing nobody chose is added");
+        bus_there = 0;
+    }
+}
+
+/* A first run with one row ticked: what a later run without questions does
+   with a device plugged in since is the same after a stop as after its end. */
+static void t_first_run_stopped(void)
+{
+    int cut, took[2];
+    for (cut = 0; cut < 2; cut++) {
+        usb_base();
+        fake_unplug(&fk, UDEV);
+        usb_plugged = 0;
+        reset_opt();
+        opt.yes = 0;
+        if (cut) {
+            unsigned long k;
+            for (k = 1; k < 400; k++) {
+                usb_base();
+                fake_unplug(&fk, UDEV);
+                usb_plugged = 0;
+                reset_opt();
+                opt.yes = 0;
+                fk.crash_after = k;
+                fk.changes = 0;
+                run();
+                fake_power_on(&fk);
+                if (file_has(REC, "Phase=applying")) break;
+            }
+            CHECK(k < 400, "first run: a stop with the choice recorded");
+        } else {
+            run();
+        }
+        start_again();
+        fake_delete(&fk, INST "\\RDCHSET.LCK");
+        fake_device(&fk, UDEV, UIDS, 1);
+        usb_plugged = 1;
+        reset_opt();
+        run();
+        took[cut] = usb_ours();
+    }
+    CHECK(took[0] == took[1], "first run: the same after a stop as after its end");
+}
 
 /* The port may be set after the installation: without one the row can be
    selected and says so, and the driver is installed for it. */
@@ -7772,6 +9405,75 @@ static void t_conn_rows(void)
 }
 #endif
 
+#ifdef S9X_FAMILY_95
+static int stand_in_pads;
+
+static int fk_hid_pads(void *ctx)
+{
+    (void)ctx;
+    return stand_in_pads;
+}
+
+/* HID game pads, with no pad of the pad driver's among Windows' devices. */
+static void hid_pads_base(int pads)
+{
+    unsigned i;
+    base(0);
+    wdmkit_is("1.7");
+    fake_text(&fk, WDMDIR "\\HIDCLASS.SYS", "hid class");
+    fake_text(&fk, SYS "\\VJOYD.VXD", "vjoyd");
+    fake_text(&fk, SYS "\\MSJSTICK.DRV", "msjstick");
+    fake_reg_str(&fk, MEDIA_CLASS "\\0000", "DriverDesc", "Sound card");
+    for (i = 1; i < 4; i++) fake_reg_key(&fk, joy_keys[i]);
+    stand_in_pads = pads;
+    sys.hid_pads = fk_hid_pads;
+}
+
+static void t_pads_95_hid(void)
+{
+    int rc;
+
+    /* No stand-in answers: as without one. */
+    hid_pads_base(-1);
+    opt.list = 1;
+    run();
+    CHECK(strstr(out, "[ ] Game pads - Not found") != 0, "95 HID pads: no stand-in, not found");
+    /* It shows a pad: found, ticked, installed. */
+    hid_pads_base(1);
+    opt.list = 1;
+    run();
+    CHECK(strstr(out, "[x] Game pads - Found: USB game pad") != 0, "95 HID pads: a shown pad is found");
+    reset_opt();
+    rc = run();
+    CHECK(rc == 3 && there(SYS "\\RDCUPAD.VXD"), "95 HID pads: and its joystick files installed");
+    /* It shows none: unticked at the start, and the row can be ticked. */
+    hid_pads_base(0);
+    reset_opt();
+    rc = run();
+    CHECK(!there(SYS "\\RDCUPAD.VXD"), "95 HID pads: none shown, nothing taken unasked");
+    hid_pads_base(0);
+    opt.yes = 0;
+    conn_name = "USB game pad";
+    conn_tick = 1;
+    run();
+    CHECK(there(SYS "\\RDCUPAD.VXD"), "95 HID pads: none shown, the row can be ticked");
+    /* A page accepted with the row left as it was is no refusal: the pad is
+       taken on a later run. */
+    hid_pads_base(0);
+    opt.yes = 0;
+    conn_name = "Keyboard that is not on the page";
+    run();
+    CHECK(!there(SYS "\\RDCUPAD.VXD"), "95 HID pads: a page left alone takes none");
+    stand_in_pads = 1;
+    reset_opt();
+    rc = run();
+    CHECK(there(SYS "\\RDCUPAD.VXD"), "95 HID pads: and a pad found later is taken");
+    conn_name = 0;
+    conn_tick = 0;
+    sys.hid_pads = 0;
+}
+#endif
+
 static void t_pads_95_needs(void)
 {
     int rc;
@@ -8242,7 +9944,7 @@ static void t_verify_failed_and_owed(void)
     opt.verify = 1;
     rc = run();
     CHECK(rc == 2 && strstr(out, "RDCMOU.DRV") != 0, "verify: the wrong file is named");
-    CHECK(!reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "verify: failed with a rename to run, it comes again");
+    CHECK(!reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "verify: failed with a rename to run, it comes again");
 }
 
 /* A device with a row goes back while another file is wrong: the row is gone
@@ -8528,7 +10230,7 @@ static void t_verify_back_and_failed(void)
     opt.verify = 1;
     rc = run();
     fk.fail_write[0] = 0;
-    CHECK(rc == 2 && strstr(out, "Could not write: " REC) != 0 && !reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE),
+    CHECK(rc == 2 && strstr(out, "Could not write: " REC) != 0 && !reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE),
           "verify, record not saved: said so, and the next check comes");
     fake_problem(&fk, UDEV, 0);
     fake_device(&fk, UDEV, UIDS, 1);
@@ -8558,10 +10260,11 @@ static void t_handed_back(void)
     CHECK(reg_is(CLASS "Mouse\\0000", "DevLoader", "RDCHID.VXD"), "handed back: one check changes nothing");
     rc = first_start();
     CHECK(rc == 3 && strstr(out, "Windows has its own driver for it again"), "handed back: said, and to restart");
+    CHECK(!file_has(REC, "Restart=none"), "handed back: the restart is owed");
     CHECK(reg_is(CLASS "Mouse\\0000", "DevLoader", "*vmouse") &&
           reg_is(ENUM_PS2, "DeviceDesc", "Standard PS/2 Port Mouse") &&
           file_has(WIN "\\SYSTEM.INI", "mouse.drv=mouse.drv") && !start_broken(), "handed back: Windows' own mouse driver");
-    CHECK(reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE) && file_has(INST "\\RDCH9X.REC", "Phase=done"),
+    CHECK(reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE) && file_has(INST "\\RDCH9X.REC", "Phase=done"),
           "handed back: no further check");
     start_again();
     reset_opt();
@@ -8599,7 +10302,7 @@ static void t_handed_back(void)
     first_start();
     fk.evidence_empty = 0;
     CHECK(first_start() == 0 && reg_is(CLASS "Mouse\\0000", "DevLoader", "RDCHID.VXD") &&
-          reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "a pad that is late once stays with the driver");
+          reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "a pad that is late once stays with the driver");
     base(0);
     kit_app();
     run();
@@ -8608,7 +10311,7 @@ static void t_handed_back(void)
     reset_opt();
     opt.verify = 1;
     CHECK(run() == 4 && reg_is(CLASS "Mouse\\0000", "DevLoader", "RDCHID.VXD") &&
-          !reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "a check run by hand before the restart does not count");
+          !reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "a check run by hand before the restart does not count");
 
     /* A touch screen needs Setup's mouse driver too: the device stays. */
     base(0);
@@ -8648,7 +10351,7 @@ static void t_handed_back(void)
             if ((why = start_broken()) != 0 && bad++ < 5) fprintf(stderr, "  stop at change %lu: %s\n", k, why);
             fk.crash_after = 0;
             fk.evidence_empty = 1;
-            if (!reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE)) first_start();
+            if (!reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE)) first_start();
             start_again();
             if ((why = start_broken()) != 0 && bad++ < 10) fprintf(stderr, "  after the next check, %lu: %s\n", k, why);
             tried++;
@@ -8679,7 +10382,9 @@ static void t_no_pointer_and_owed(void)
     opt.verify = 1;
     rc = run();
     CHECK(rc == 4 && strstr(out, NO_POINTER) && strstr(out, NO_POINTER_RUN), "no pointer, USB device owed: said too");
-    CHECK(!reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "no pointer, USB device owed: the check comes again");
+    CHECK(strstr(out, S9X_TEXT_RESTART) && strstr(fake_log(&fk), "Restart: needed: Windows waits to start a device (code 14): "),
+          "no pointer, USB device owed: its restart is asked for");
+    CHECK(!reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "no pointer, USB device owed: the check comes again");
 
     /* A driver file still to be replaced: its pointers are the next start's. */
     deferred_upgrade();
@@ -8705,7 +10410,7 @@ static void t_verify_runonce(void)
         crashed = fk.crashed;
         fake_power_on(&fk);
         /* Before the first change the value Windows used up is what it was. */
-        if (k > 1 && reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE) && lost++ < 5)
+        if (k > 1 && reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE) && lost++ < 5)
             fprintf(stderr, "  stop at change %lu: no next check\n", k);
         fake_delete(&fk, INST "\\RDCHSET.LCK");
         tried++;
@@ -8729,7 +10434,7 @@ static void t_verify_helper_pending(void)
     for (n = 1; n <= 2; n++) { /* the probe, then the give-back */
         late_base();
         fake_problem(&fk, LATE1, 10);
-        sys.reg_delete_value(sys.ctx, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE);
+        sys.reg_delete_value(sys.ctx, S9X_RUN_KEY, S9X_RUNONCE_VALUE);
         fk.pend_job = fk.jobs + n;
         reset_opt();
         opt.verify = 1;
@@ -8739,7 +10444,7 @@ static void t_verify_helper_pending(void)
         CHECK(there(INST "\\RDCHSET.LCK"), "verify, pending job: the lock stays");
         /* Its row is not in the record yet: the next check finds it again. */
         CHECK(file_has(REC, "Phase=") && !file_has(REC, "Phase=done"), "verify, pending job: the record stays as it was");
-        CHECK(!reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "verify, pending job: it comes again");
+        CHECK(!reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "verify, pending job: it comes again");
         fake_power_on(&fk);
         fk.pend_job = 0;
         restart_windows();
@@ -8752,7 +10457,7 @@ static void t_verify_helper_pending(void)
     /* Without the next check registered nothing is begun. */
     late_base();
     fake_problem(&fk, LATE1, 10);
-    sys.reg_delete_value(sys.ctx, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE);
+    sys.reg_delete_value(sys.ctx, S9X_RUN_KEY, S9X_RUNONCE_VALUE);
     n = fk.jobs;
     before = fake_snapshot(&fk);
     fk.fail_set = 1;
@@ -9232,6 +10937,791 @@ static void second_bus_kit(void)
 
 #define PLAN_I2C "  Install: I2C bus driver\r\n"
 
+#define IDEV "ACPI\\PNP0C50\\1"
+#define IIDS "ACPI\\PNP0C50"
+
+/* A ticked I2C device that waits for the bus and is away while the window is
+   accepted is not forgotten; a click on its row while it is away ends the
+   request. */
+static void t_i2c_row_waiting_away(void)
+{
+    int way;
+    for (way = 0; way < 3; way++) {
+        blind_base();
+        fake_reg_str(&fk, S9X_PLATFORM_SETUP_KEY "\\0.3.0.0", "Version", "0.3.0.0");
+        fake_device(&fk, IDEV, IIDS, 1);
+        window_run(1);
+        CHECK(file_has(REC, "Waiting=") && !file_has(REC, "Waiting=0\r\n") && !there(SYS "\\PLAT.VXD"),
+              "i2c away: recorded as waiting");
+        fake_reg_delete_tree(&fk, 0, S9X_PLATFORM_SETUP_KEY);
+        fake_unplug(&fk, IDEV);
+        start_again();
+        tick_found = 0;
+        conn_name = "-";          /* the Devices page, accepted */
+        window_run(way == 2 ? 0 : -1);
+        conn_name = 0;
+        tick_found = 1;
+        CHECK(file_has(REC, "Waiting=0\r\n") == (way == 2) && !there(SYS "\\PLAT.VXD"),
+              "i2c away: the mark stays unless the row is clicked clear");
+        fake_device(&fk, IDEV, IIDS, 1);
+        start_again();
+        reset_opt();
+        if (way == 1) {
+            opt.upgrade = 1;
+        } else {
+            opt.yes = 0;
+            tick_found = 0;
+            conn_name = "-";
+        }
+        run();
+        conn_name = 0;
+        tick_found = 1;
+#ifdef S9X_FAMILY_95
+        /* Windows 95 lists no I2C device: the row starts clear again, and
+           the mark is what is left of the request. */
+        CHECK(file_has(REC, "Waiting=20\r\n") == (way != 2), "i2c away: the request is still recorded");
+#else
+        CHECK(!!there(SYS "\\PLAT.VXD") == (way != 2) && (way == 2 || file_has(REC, "Waiting=0\r\n")),
+              "i2c away: connected again, it is installed");
+#endif
+   }
+}
+
+#ifdef S9X_FAMILY_98ME
+/* Mice alone waits on the I2C pointer, in a record that does not name the
+   kinds a wait asked for, and no PS/2 device is there. The window is
+   accepted while the device is away, which takes the kind out of Kinds: what
+   was asked is still what comes back, at whatever change of that run the
+   power goes. */
+static void mice_wait(void)
+{
+    struct s9x_rec rec;
+    char *waiting, *kinds;
+    base(1);
+    kit_app();
+    fake_unplug(&fk, PS2);
+    add_kinds(K_SET);
+    run();
+    memset(&rec, 0, sizeof(rec));
+    CHECK(s9x_rec_read(&sys, REC, &rec) == S9X_OK && rec.kinds, "mice: installed");
+    if (!rec.kinds) return;
+    kinds = rec.kinds;
+    waiting = rec.waiting;
+    rec.kinds = "MOUSE,SETTINGS";
+    rec.waiting = "4";                  /* the I2C pointer */
+    CHECK(s9x_rec_write(&sys, REC, &rec) == S9X_OK, "mice: the record written");
+    rec.kinds = kinds;
+    rec.waiting = waiting;
+    s9x_rec_free(&sys, &rec);
+    start_again();
+}
+
+static void t_kinds_waiting_mice_away(void)
+{
+    unsigned long k;
+    int crashed = 1, tried = 0, bad = 0;
+    for (k = 1; crashed && k < 4000; k++) {
+        mice_wait();
+        reset_opt();
+        opt.yes = 0;
+        tick_found = 0;
+        conn_name = "-";
+        fk.crash_after = k;
+        fk.changes = 0;
+        run();
+        crashed = fk.crashed;
+        conn_name = 0;
+        tick_found = 1;
+        if (crashed) {
+            fake_power_on(&fk);
+            fake_delete(&fk, INST "\\RDCHSET.LCK");
+            tried++;
+        }
+        start_again();
+        fake_device(&fk, IDEV, IIDS, 1);
+        reset_opt();
+        opt.upgrade = 1;
+        run();
+        /* A cut run may lose the request; it must not widen it. */
+        if ((file_has(REC, "TOUCHPAD") || (!crashed && !file_has(REC, "MOUSE:I2C_POINTER"))) && bad++ < 5)
+            fprintf(stderr, "  stop at change %lu (%d)\n%s\n", k, crashed, out);
+    }
+    CHECK(tried > 5 && !bad, "mice: Mice alone comes back");
+}
+#endif
+
+#ifdef S9X_FAMILY_98ME
+/* A record that names no kinds for its wait and lists none of the I2C
+   pointer's: the declined one leaves the other, which is what was asked. */
+static void t_kinds_waiting_declined(void)
+{
+    struct s9x_rec rec;
+    char *waiting, *kinds, *declined;
+    base(1);
+    kit_app();
+    fake_unplug(&fk, PS2);
+    add_kinds(K_SET);
+    run();
+    memset(&rec, 0, sizeof(rec));
+    CHECK(s9x_rec_read(&sys, REC, &rec) == S9X_OK && rec.kinds, "declined: installed");
+    if (!rec.kinds) return;
+    kinds = rec.kinds;
+    waiting = rec.waiting;
+    declined = rec.declined;
+    rec.kinds = "SETTINGS";
+    rec.waiting = "4";                  /* the I2C pointer */
+    rec.declined = "TOUCHPAD";
+    CHECK(s9x_rec_write(&sys, REC, &rec) == S9X_OK, "declined: the record written");
+    rec.kinds = kinds;
+    rec.waiting = waiting;
+    rec.declined = declined;
+    s9x_rec_free(&sys, &rec);
+    start_again();
+    fake_device(&fk, IDEV, IIDS, 1);
+    reset_opt();
+    opt.upgrade = 1;
+    run();
+    CHECK(file_has(REC, "MOUSE:I2C_POINTER") && !file_has(REC, "TOUCHPAD:I2C_POINTER"),
+          "declined: mice come back on the I2C pointer");
+}
+#endif
+
+/* The record names the kinds a wait asked for: with touch pads left out the
+   I2C pointer, asked for with /add:MOUSE, waits for mice alone. */
+static void t_kinds_waiting_for(void)
+{
+    blind_base();
+    fake_reg_str(&fk, S9X_PLATFORM_SETUP_KEY "\\0.3.0.0", "Version", "0.3.0.0");
+    add_kinds(K_MOUSE);
+    drop_kinds(K_PAD);
+    run();
+    CHECK(file_has(REC, "Waiting=4\r\n") && file_has(REC, "WaitingFor=MOUSE:I2C_POINTER\r\n"),
+          "waiting for: the kinds asked are recorded");
+}
+
+/* ---- the restart is asked for only where something waits for one ---- */
+
+#define VXD_KEY "System\\CurrentControlSet\\Services\\VxD\\RDCHID"
+#define NOTHING_WAITS "nothing that waits for one was changed or found"
+
+/* The last Restart line of the log begins with this. */
+static int restart_line(const char *text)
+{
+    const char *p, *last = 0;
+    for (p = fk.logtext; (p = strstr(p, "Restart: ")) != 0; p++) last = p;
+    return last && !strncmp(last, text, strlen(text));
+}
+
+/* A run of the user. */
+static int user_run(void)
+{
+    reset_opt();
+    opt.yes = 0;
+    restarts_asked = 0;
+    return run();
+}
+
+/* It asks for the restart, and the log says for what. */
+static void needs(const char *why, const char *what)
+{
+    char line[300];
+    user_run();
+    sprintf(line, "Restart: needed: %s", why);
+    CHECK(restarts_asked == 1, what);
+    CHECK(restart_line(line), what);
+    if (!restart_line(line)) fprintf(stderr, "  not: %s\n", line);
+    CHECK(!file_has(REC, "Restart=none"), what);
+}
+
+static void quiet(const char *what)
+{
+    int rc = user_run();
+    CHECK((rc == 0 || rc == 4) && !restarts_asked && !strstr(out, S9X_TEXT_RESTART), what);
+    CHECK(restart_line("Restart: not needed: " NOTHING_WAITS), what);
+    if (restarts_asked) fprintf(stderr, "  %s\n", strstr(fk.logtext, "Restart: "));
+    CHECK(file_has(REC, "Restart=none"), what);
+    CHECK(reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), what);
+}
+
+/* Windows starts, and the check runs. */
+static void started_again(void)
+{
+    restart_windows();
+    first_start();
+    fk.loglen = 0;
+    fk.logtext[0] = 0;
+}
+
+/* Installed, started again and checked. */
+static void settled(void)
+{
+    base(1);
+    kit_app();
+    fake_delete(&fk, WIN "\\WININIT.INI");
+    needs("file: C:\\WINDOWS\\", "restart need: a first install asks");
+    started_again();
+}
+
+static void t_restart_need(void)
+{
+    settled();
+    quiet("restart need: nothing changed, nothing asked");
+    quiet("restart need: nor at the next run");
+    CHECK(user_run() == 0, "restart need: the result of an unchanged run is 0");
+
+    /* Files Windows or a driver loads. */
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    needs("file: C:\\WINDOWS\\SYSTEM\\RDCHID", "restart need: a repaired driver file asks");
+    needs("an earlier run's restart", "restart need: asked again before the restart");
+    started_again();
+    quiet("restart need: and nothing after it");
+    fake_delete(&fk, INST "\\RDCHMON.EXE");
+    needs("file: " INST "\\RDCHMON", "restart need: the status program, which Windows starts, asks");
+    started_again();
+    /* Files only Setup and the user's programs read. */
+    fake_delete(&fk, INST "\\RDCHDI.EXE");
+    fake_delete(&fk, INST "\\SETUP.EXE");
+    fake_delete(&fk, INST "\\RDCHCF32.EXE");
+    fake_delete(&fk, INST "\\PKG\\RDCMOU.INF");
+    quiet("restart need: Setup's own files ask nothing");
+    CHECK(file_is(INST "\\RDCHDI.EXE", "helper") && file_is(INST "\\SETUP.EXE", "setup") &&
+          file_is(INST "\\RDCHCF32.EXE", "settings program") && there(INST "\\PKG\\RDCMOU.INF"),
+          "restart need: though they were put right");
+    /* One of them in use waits in WININIT.INI. */
+    fake_text(&fk, KITROOT "\\TOOLS\\RDCHCF32.EXE", "settings program 2");
+    kit_sums();
+    fake_find(&fk, INST "\\RDCHCF32.EXE")->inuse = 1;
+    needs("file: C:\\WINDOWS\\WININIT", "restart need: a file in use asks");
+    started_again();
+
+    /* SYSTEM.INI and WIN.INI. */
+    fake_text(&fk, WIN "\\SYSTEM.INI", "[boot]\r\nshell=Explorer.exe\r\nmouse.drv=mouse.drv\r\n"
+              "[boot.description]\r\nmouse.drv=Standard mouse\r\n[386Enh]\r\nmouse=*vmouse, msmouse.vxd\r\n");
+    needs("file: C:\\WINDOWS\\SYSTEM.", "restart need: SYSTEM.INI asks");
+    started_again();
+
+    /* The registry the driver reads: wrong, gone, of another type. */
+    fake_reg_str(&fk, VXD_KEY, "StaticVxD", "OTHER.VXD");
+    needs("registry: " VXD_KEY, "restart need: a wrong StaticVxD asks");
+    started_again();
+    fake_reg_delete_value(&fk, VXD_KEY, "StaticVxD");
+    needs("registry: " VXD_KEY, "restart need: a missing StaticVxD asks");
+    started_again();
+    fake_reg_set(&fk, 0, VXD_KEY, "StaticVxD", S9X_REG_BINARY, "RDCHID.VXD", 11);
+    needs("registry: " VXD_KEY, "restart need: a StaticVxD of another type asks");
+    started_again();
+    fk.helper = H_ABSENT;                   /* Setup writes the lines itself */
+    fake_reg_str(&fk, VXD_KEY, "StaticVxD", "OTHER.VXD");
+    needs("registry: " VXD_KEY, "restart need: ... also without the helper");
+    fk.helper = H_NORMAL;
+    started_again();
+    fake_reg_delete_value(&fk, S9X_SETTINGS_KEY, "DebugLevel");
+    needs("registry: Software\\RDC\\WinHid", "restart need: a setting the static install seeds asks");
+    started_again();
+    fake_reg_delete_value(&fk, S9X_UNINSTALL_KEY, "DisplayName");
+    quiet("restart need: the Add/Remove entry asks nothing");
+
+    /* The rename queue, of another program too. */
+    fake_text(&fk, WIN "\\WININIT.INI", "[rename]\r\nC:\\OTHER.DLL=C:\\OTHER.TMP\r\n");
+    needs("WININIT.INI still has work for: C:\\OTHER.DLL", "restart need: another program's rename asks");
+    fake_delete(&fk, WIN "\\WININIT.INI");
+    started_again();
+    quiet("restart need: and nothing once it ran");
+
+    /* A device Windows waits to start. */
+    other_mouse("HID\\VID_046D&PID_C016\\1", 1);
+    fake_reg_set(&fk, 1, "Config Manager\\Enum\\C29AFFFF", "Problem", S9X_REG_DWORD, "\016\0\0\0", 4);
+    needs("Windows waits to start a device (code 14): HID\\VID_046D&PID_C016", "restart need: code 14 asks");
+    started_again();
+    needs("Windows waits to start a device (code 14)", "restart need: and again while it stays");
+}
+
+/* A device bound anew, and one left to Have Disk. */
+static void t_restart_need_devices(void)
+{
+    settled();
+    fake_reg_str(&fk, CLASS "Mouse\\0000", "DevLoader", "*vmouse");
+    needs("a device's driver was installed or removed: BIOS", "restart need: a device bound anew asks");
+    started_again();
+    quiet("restart need: and nothing once it is bound");
+    fake_reg_str(&fk, CLASS "Mouse\\0000", "DevLoader", "*vmouse");
+    fk.helper = H_ABSENT;
+    needs("a device is left to Have Disk: ", "restart need: a device left to Have Disk asks");
+}
+
+static void code_14(void)
+{
+    other_mouse("HID\\VID_046D&PID_C016\\1", 1);
+    fake_reg_set(&fk, 1, "Config Manager\\Enum\\C29AFFFF", "Problem", S9X_REG_DWORD, "\016\0\0\0", 4);
+}
+
+static int (*real_helper)(void *ctx, const char *dir, const char *job, char *result, unsigned size);
+
+static int late_helper(void *ctx, const char *dir, const char *job, char *result, unsigned size)
+{
+    code_14();
+    return real_helper(ctx, dir, job, result, size);
+}
+
+static int (*real_delete)(void *ctx, const char *path);
+static const char *kept_file;
+
+static int kept_delete(void *ctx, const char *path)
+{
+    return _stricmp(path, kept_file) ? real_delete(ctx, path) : S9X_FAIL;
+}
+
+/* A device that comes while Setup works, a removal that stops half way, and
+   what the log says beside a refusal. */
+/* The check of a start: once in a start, for two starts at most, and never
+   under RunOnce, which Windows works through until it is empty. */
+static char *whole_rec;
+static void (*real_wait)(void *, unsigned long);
+
+static void rec_back(void *ctx, unsigned long ms)
+{
+    if (whole_rec) fake_text(&fk, REC, whole_rec);
+    whole_rec = 0;
+    real_wait(ctx, ms);
+}
+
+static void t_check_once_a_start(void)
+{
+    int rc, n;
+
+    /* No pointer: logons without a start in between count as nothing. */
+    base(0);
+    kit_app();
+    run();
+    CHECK(reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE), "check: nothing under RunOnce");
+    fk.evidence_empty = 1;
+    CHECK(logon() == 0 && !out[0], "check: a logoff before the restart is no start");
+    CHECK(first_start() == 4 && strstr(out, NO_POINTER), "check: the first start says it");
+    for (n = 0; n < 3; n++)
+        CHECK(logon() == 0 && !out[0] && reg_is(CLASS "Mouse\\0000", "DevLoader", "RDCHID.VXD"),
+              "check: logons after it say and do nothing");
+    CHECK(first_start() == 3 && reg_is(CLASS "Mouse\\0000", "DevLoader", "*vmouse"), "check: the second start gives it back");
+    CHECK(first_start() == 0 && !out[0], "check: and then none comes");
+    fk.evidence_empty = 0;
+
+    /* A rename that never runs: said at two starts, then no more. */
+    settled();
+    kit_mon("status program 2");
+    fake_find(&fk, INST "\\RDCHMON.EXE")->inuse = 1;
+    needs("file: ", "check: a file in use");
+    for (n = 0; n < 4; n++) {
+        rc = first_start();                 /* the queue is not run */
+        CHECK(n < 2 ? rc == 4 && strstr(out, "Still to be replaced at the next start: ") != 0 : !rc && !out[0],
+              n < 2 ? "check: the waiting file is said" : "check: at two starts only");
+        CHECK(logon() == 0 && !out[0], "check: once in each");
+    }
+
+    /* An install in between counts the starts afresh. */
+    usb_base();
+    kit_app();
+    run();
+    restart_windows();
+    fake_problem(&fk, UDEV, 14);
+    CHECK(first_start() == 4, "check: the waiting device, first start");
+    reset_opt();
+    run();
+    CHECK(first_start() == 4 && first_start() == 4 && first_start() == 0,
+          "check: two starts again after another run");
+
+    /* A file gone beside the one that waits: said at two starts as well. */
+    settled();
+    kit_mon("status program 2");
+    fake_find(&fk, INST "\\RDCHMON.EXE")->inuse = 1;
+    user_run();
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    CHECK(first_start() == 2 && first_start() == 2 && first_start() == 0 && !out[0],
+          "check: a failed one that waits, at two starts only");
+
+    /* What the check cannot check it says once. */
+    for (n = 0; n < 3; n++) {
+        char was[32];
+        settled();
+        fake_delete(&fk, SYS "\\RDCHID.VXD");
+        user_run();
+        strcpy(was, env.version_number);
+        if (n == 0) fake_text(&fk, REC, "[Setup]\r\nPhase=restart\r\n[Object1]\r\nKind=zzz\r\n");
+        else if (n == 1) fake_delete(&fk, REC);
+        else strcpy(env.version_number, "9.99.9999");
+        CHECK(logon() == 0 && !out[0], "check: nothing to check, a logon before the restart is silent");
+        CHECK(first_start() == 1 && out[0] && reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE),
+              "check: nothing to check, said once");
+        CHECK(first_start() == 0 && !out[0], "check: nothing to check, then no more");
+        strcpy(env.version_number, was);
+    }
+
+    /* The hand-back of the second check fails: said once. */
+    base(0);
+    kit_app();
+    run();
+    fk.evidence_empty = 1;
+    CHECK(first_start() == 4, "check: no pointer, first start");
+    strcpy(fk.fail_write, WIN "\\SYSTEM.~IN");
+    CHECK(first_start() == 2 && reg_is(CLASS "Mouse\\0000", "DevLoader", "RDCHID.VXD") && strstr(out, NO_POINTER_BACK) &&
+              strstr(out, NO_POINTER_RUN), "check: the hand-back failed, said with what comes and the way out");
+    CHECK(!file_has(REC, "Restart=none"), "check: what it did and undid can wait for a restart");
+    CHECK(first_start() == 2 && !strstr(out, NO_POINTER_BACK) && strstr(out, NO_POINTER_KEPT) &&
+              strstr(out, NO_POINTER_RUN), "check: failed again, only the way out is left");
+    fk.fail_write[0] = 0;
+    CHECK(first_start() == 0 && !out[0], "check: and no more of it");
+
+    /* Failed at the driver file, after the device had gone back. */
+    base(0);
+    kit_app();
+    run();
+    fk.evidence_empty = 1;
+    first_start();
+    real_delete = sys.file_delete;
+    kept_file = SYS "\\RDCMOU.DRV";
+    sys.file_delete = kept_delete;
+    CHECK(first_start() == 2 && strstr(out, NO_POINTER_BACK) && strstr(out, NO_POINTER_RUN),
+          "check: the file stays, what comes and the way out are said");
+    CHECK(first_start() == 2 && strstr(out, NO_POINTER_KEPT) && strstr(out, NO_POINTER_RUN),
+          "check: the file stays again, the way out is said");
+    sys.file_delete = real_delete;
+
+    /* Failed once only. */
+    base(0);
+    kit_app();
+    run();
+    fk.evidence_empty = 1;
+    first_start();
+    strcpy(fk.fail_write, WIN "\\SYSTEM.~IN");
+    first_start();
+    fk.fail_write[0] = 0;
+    CHECK(first_start() == 3 && reg_is(CLASS "Mouse\\0000", "DevLoader", "*vmouse"), "check: the third start gives it back");
+    CHECK(first_start() == 0 && !out[0], "check: and then none comes after it");
+
+    /* Stopped in the hand-back, once the device has the other driver. */
+    for (n = 1; n < 400; n++) {
+        base(0);
+        kit_app();
+        run();
+        fk.evidence_empty = 1;
+        first_start();
+        fk.crash_after = n;
+        fk.changes = 0;
+        first_start();
+        rc = fk.crashed;
+        fake_cut(&fk);
+        fk.crash_after = 0;
+        fk.crashed = 0;
+        if (!rc || !reg_is(CLASS "Mouse\\0000", "DevLoader", "RDCHID.VXD")) break;
+    }
+    CHECK(rc && !file_has(REC, "Restart=none"), "check: stopped in the hand-back, the restart is owed");
+    fk.evidence_empty = 0;
+
+    /* A record that cannot be read for a moment only. */
+    settled();
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    user_run();
+    {
+        struct ffile *f = fake_find(&fk, REC);
+        char *t = malloc(f->len + 1);
+        memcpy(t, f->data, f->len);
+        t[f->len] = 0;
+        whole_rec = t;
+        fake_text(&fk, REC, "[Setup]\r\nPhase=restart\r\n[Object1]\r\nKind=zzz\r\n");
+        real_wait = sys.wait_ms;
+        sys.wait_ms = rec_back;
+        CHECK(first_start() == 0 && file_has(REC, "Phase=done"), "check: it looks twice before it gives up");
+        sys.wait_ms = real_wait;
+        whole_rec = 0;
+        free(t);
+    }
+
+    /* The value the first release left. */
+    settled();
+    fake_reg_str(&fk, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause");
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    needs("file: ", "check: an update over the first release");
+    CHECK(reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE) && !reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE),
+          "check: its value goes, ours is there");
+    fake_reg_str(&fk, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause");
+    CHECK(first_start() == 0, "check: started by it, once and no more");
+    fake_reg_str(&fk, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause");
+    fake_reg_str(&fk, S9X_RUN_KEY, S9X_RUNONCE_VALUE, INST "\\SETUP.EXE /verify /nopause");
+    remove_all();
+    CHECK(run() == 3 && reg_absent(S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE) && reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE),
+          "check: a removal takes both");
+}
+
+static void t_restart_need_late(void)
+{
+    int rc, n;
+    settled();
+    real_helper = sys.helper;
+    sys.helper = late_helper;
+    user_run();
+    sys.helper = real_helper;
+    CHECK(restarts_asked == 1 && restart_line("Restart: needed: Windows waits to start a device (code 14)"),
+          "late device: asked for");
+
+    /* The driver file cannot be deleted; the INF beside it is gone by then. */
+    usb_base();
+    fake_delete(&fk, WIN "\\WININIT.INI");
+    run();
+    start_again();
+    fake_reg_delete_tree(&fk, 0, "Enum\\" UDEV);
+    usb_plugged = 0;
+    fake_reg_delete_value(&fk, S9X_RUN_KEY, S9X_RUNONCE_VALUE);
+    real_delete = sys.file_delete;
+    kept_file = UDRV;
+    sys.file_delete = kept_delete;
+    remove_all();
+    opt.yes = 0;
+    restarts_asked = 0;
+    rc = run();
+    sys.file_delete = real_delete;
+    CHECK(rc == 2 && there(UDRV) && restarts_asked == 1, "half a removal: asked for");
+
+    /* The save of the originals is queued and the run then fails. */
+    for (n = 1; n < 200; n++) {
+        base(0);
+        fake_delete(&fk, WIN "\\WININIT.INI");
+        fake_find(&fk, WIN "\\SYSTEM.INI")->inuse = 1;
+        strcpy(fk.fail_write, INST "\\RDCH9X.NEW");
+        fk.fail_write_skip = n;
+        rc = user_run();
+        fk.fail_write[0] = 0;
+        if (file_has(WIN "\\WININIT.INI", "SYSTEM.INI=")) break;
+    }
+    CHECK(rc == 2 && n < 200 && !there(SYS "\\RDCHID.VXD"), "queued original: the run failed and left it");
+    CHECK(restarts_asked == 1, "queued original: asked for");
+
+    /* The files of a stopped run are queued: the refusal and the log agree. */
+    settled();
+    fake_text(&fk, WIN "\\WININIT.INI", "[rename]\r\nC:\\WINDOWS\\SYSTEM\\RDCHID.VXD=C:\\OTHER.TMP\r\n");
+    rc = user_run();
+    CHECK(rc == 1 && strstr(out, S9X_TEXT_QUEUED) != 0, "queued: refused");
+    CHECK(last_end("End: result 1, restart needed") && restart_line("Restart: needed: WININIT.INI"),
+          "queued: the log says it too");
+}
+
+/* A Start menu item asks nothing, and a device that only the running driver
+   knows gets its item in a run that changes nothing else, also with a part
+   of an earlier run left to do. A port taken out asks. */
+static void t_restart_need_items(void)
+{
+    settled();
+    CHECK(!there(LINK_PAD), "restart need: no touch pad item yet");
+    evidence(0, 4 /* Synaptics */, 1 /* served */, 0);
+    quiet("restart need: an item asks nothing");
+    CHECK(there(LINK_PAD), "restart need: the item of the device the driver knows");
+
+    base(1);
+    kit_app();
+    fake_device(&fk, LPSS, "PCI\\VEN_8086&DEV_9D60&SUBSYS_00000000&REV_21,PCI\\VEN_8086&DEV_9D60", 1);
+    bus_there = 1;
+    fake_delete(&fk, WIN "\\WININIT.INI");
+    fake_unplug(&fk, LPSS);
+    i2c_click = 1;
+    needs("", "restart need: I2C ticked without a controller, the first run asks");
+    i2c_click = -1;
+    started_again();
+    CHECK(file_has(REC, "Phase=pending"), "restart need: the I2C part is left to do");
+    evidence(0, 4 /* Synaptics */, 1 /* served */, 0);
+    i2c_click = 1;
+    quiet("restart need: I2C ticked without a controller, the next run asks nothing");
+    i2c_click = -1;
+    CHECK(there(LINK_PAD), "restart need: and the item is made there too");
+    fk.evidence_len = 0;
+    bus_there = 0;
+
+    serial_base();
+    fake_delete(&fk, WIN "\\WININIT.INI");
+    serial_opt("COM2");
+    run();
+    started_again();
+    reset_opt();
+    opt.noserial = 1;
+    run();
+#ifdef S9X_FAMILY_95
+    CHECK(serial_is(0) && restart_line("Restart: needed: registry: Software\\RDC\\WinHid"),
+          "restart need: a port taken out asks");
+#else
+    /* The USB screens' driver comes there in the same run, before it. */
+    CHECK(serial_is(0) && restart_line("Restart: needed: "), "restart need: a port taken out asks");
+#endif
+}
+
+/* When an earlier restart counts as come. */
+static void t_restart_need_earlier(void)
+{
+    char *t;
+    struct ffile *x;
+
+    /* Windows started again, and the check did not run. */
+    base(1);
+    kit_app();
+    fake_delete(&fk, WIN "\\WININIT.INI");
+    needs("", "earlier restart: installed");
+    needs("an earlier run's restart", "earlier restart: not come yet");
+    restart_windows();
+    user_run();
+    CHECK(!restarts_asked && file_has(REC, "Restart=none"), "earlier restart: come");
+
+    /* Cancelled while one is owed: the log does not deny it. */
+    settled();
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    needs("file: ", "earlier restart: owed");
+    fk.loglen = 0;
+    fk.logtext[0] = 0;
+    reset_opt();
+    opt.yes = 0;
+    click_cancel = 1;
+    run();
+    click_cancel = 0;
+    CHECK(restart_line("Restart: not asked by this run: an earlier") && !strstr(fake_log(&fk), "no restart needed"),
+          "earlier restart: a cancelled run says it is still owed");
+
+    /* The check by hand, and a logoff, are no restart. */
+    settled();
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    needs("file: ", "earlier restart: a repair asks");
+    reset_opt();
+    opt.verify = 1;
+    run();
+    CHECK(file_has(REC, "Phase=done") && !file_has(REC, "Restart=none"), "earlier restart: owed after a check by hand");
+    CHECK(!reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "earlier restart: the check of the start is still to come");
+    needs("an earlier run's restart", "earlier restart: asked after a check by hand");
+    CHECK(logon() == 0 && !out[0], "earlier restart: a logon without a start says nothing");
+    CHECK(!reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "earlier restart: and leaves the check to the start");
+    needs("an earlier run's restart", "earlier restart: asked after a logoff");
+    started_again();
+    CHECK(file_has(REC, "Restart=none"), "earlier restart: the check of a start settles it");
+    quiet("earlier restart: and none is asked");
+
+    /* An older record has no such line. */
+    x = fake_find(&fk, REC);
+    t = malloc(x->len + 1);
+    memcpy(t, x->data, x->len);
+    t[x->len] = 0;
+    {
+        char *line = strstr(t, "Restart=none\r\n"), *end = strstr(t, "[End]\r\n");
+        CHECK(line && end, "earlier restart: the line is in the record");
+        if (line && end) {
+            *end = 0;
+            memmove(line, line + 14, strlen(line + 14) + 1);
+            s9x_write_safe(&sys, REC, t, (unsigned long)strlen(t));
+        }
+    }
+    free(t);
+    needs("an earlier run's restart", "earlier restart: a record without the line asks");
+    started_again();
+    quiet("earlier restart: once");
+
+    /* The mark cannot be made: no restart is ever known to have come by its
+       absence, and no check runs, as a second one would not know the start. */
+    fk.no_mark = 1;
+    fk.mark = 0;
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    needs("file: ", "no mark: a repair asks");
+    CHECK(file_has(REC, "Restart=unmarked"), "no mark: the record says so");
+    CHECK(first_start() == 0 && !out[0] && !reg_absent(S9X_RUN_KEY, S9X_RUNONCE_VALUE), "no mark: no check, it waits");
+    needs("an earlier run's restart", "no mark: asked again");
+    fk.no_mark = 0;
+    needs("an earlier run's restart", "no mark: once more where it can be made");
+    started_again();
+    quiet("no mark: then settled");
+}
+
+/* A run that ended at change n, and one that failed. */
+static void t_restart_need_unfinished(void)
+{
+    unsigned long n, total;
+    int live;
+
+    settled();
+    upgrade_kit();
+    fk.changes = 0;
+    fk.crash_after = 100000UL;              /* they are counted only then */
+    user_run();
+    total = fk.changes;
+    CHECK(total > 20 && total < 2000, "unfinished run: the changes were counted");
+    for (n = 1; n <= 2 * total; n++) {
+        int owed, again = n > total;        /* Windows started again, or not */
+        settled();
+        upgrade_kit();
+        fk.changes = 0;
+        fk.crash_after = again ? n - total : n;
+        user_run();
+        fake_cut(&fk);
+        if (!again) fk.mark = 1;            /* as if the power had not gone */
+        fk.crash_after = 0;
+        fk.crashed = 0;
+        if (again) restart_windows();
+        /* The same kit again; the check did not run. */
+        owed = file_has(REC, "Phase=applying") || !file_is(SYS "\\RDCHID.VXD", "RDCHID VxD 1.1, longer than 1.0") ||
+               (!again && !file_has(REC, "Restart=none"));
+        user_run();
+        /* With the files of the first still queued it refuses, and says to
+           restart. */
+        if (!again && strstr(out, S9X_TEXT_QUEUED)) owed = 0;
+        CHECK(!owed || restarts_asked == 1, "unfinished run: the run that ends it asks");
+        if (owed && restarts_asked != 1) fprintf(stderr, "  cut at %lu\n", n);
+    }
+
+    /* Undone whole: nothing waits, and the record says so. */
+    settled();
+    upgrade_kit();
+    fake_reg_str(&fk, CLASS "Mouse\\0000", "DevLoader", "*vmouse");
+    fk.helper = H_FAIL_DEVICE;
+    strcpy(fk.fail_device, PS2);
+    CHECK(user_run() == 2 && !restarts_asked && file_has(REC, "Restart=none"), "failed run undone: none is asked");
+    CHECK(restart_line("Restart: not needed: what was changed was undone"), "failed run undone: the log says it");
+
+    /* With a restart owed from before it stays owed. */
+    settled();
+    fake_delete(&fk, SYS "\\RDCHID.VXD");
+    needs("file: ", "failed run: owed before it");
+    upgrade_kit();
+    fake_reg_str(&fk, CLASS "Mouse\\0000", "DevLoader", "*vmouse");
+    fk.helper = H_FAIL_DEVICE;
+    strcpy(fk.fail_device, PS2);
+    CHECK(user_run() == 2 && restarts_asked == 1 && !file_has(REC, "Restart=none"),
+          "failed run: what an earlier one owes is asked for");
+
+    /* Undone whole, but a job had changed what runs. */
+    for (live = 0; live < 2; live++) {
+        settled();
+        fake_device(&fk, LPSS, "PCI\\VEN_8086&DEV_9D60&SUBSYS_00000000&REV_21,PCI\\VEN_8086&DEV_9D60", 1);
+        bus_there = 1;
+        i2c_click = live;
+        if (live) fake_delete(&fk, INST "\\RDCHCF32.EXE");
+        strcpy(fk.fail_copy, live ? INST "\\RDCHCF32.~EX" : "");
+        CHECK(user_run() == (live ? 2 : 0), live ? "live job: the run failed" : "live job: the control ended");
+        i2c_click = -1;
+        CHECK(restarts_asked == live, live ? "live job: undone, and still asked" : "live job: none without it");
+        CHECK(!file_has(REC, "Restart=none") == live, live ? "live job: and recorded" : "live job: none recorded");
+        bus_there = 0;
+    }
+}
+
+/* The folder of INFs cannot be listed after a job that ran: what it wrote is
+   not known, so the run's undo is not whole. */
+static void t_restart_need_overflow(void)
+{
+    int failed_job;
+    for (failed_job = 0; failed_job < 2; failed_job++) {
+        base(0);
+        fake_delete(&fk, WIN "\\WININIT.INI");
+        if (failed_job) {
+            fk.helper = H_FAIL_DEVICE;
+            fk.fail_after_write = 1;
+            strcpy(fk.fail_device, PS2);
+        }
+        fk.dir_after_job = 1;
+        CHECK(user_run() == 2 && !fk.dir_after_job && !fk.dir_fails, "guard overflow: the folder was not listed");
+        CHECK(restarts_asked == 1 && last_end("End: result 2, restart needed"),
+              failed_job ? "guard overflow: asked after a job that failed" : "guard overflow: asked after a job that installed");
+    }
+}
+
 static void t_i2c_row(void)
 {
     blind_base();
@@ -9271,6 +11761,7 @@ static void t_i2c_row(void)
     run();
     CHECK(strstr(confirm_plan, PLAN_I2C) != 0, "i2c row: the Summary lists a bus an earlier run installed");
     CHECK(strstr(out, "Setup found no I2C controller that it supports. "
+                      "Windows may list one only after a restart: restart and run Setup again. "
                       "The I2C devices were not set up.\r\n") &&
           !strstr(out, "No I2C controller is bound"),
           "i2c row: the controller gone, Setup says it found none");
@@ -10601,8 +13092,8 @@ static void t_conn_start(void)
 
 
 #ifdef S9X_FAMILY_98ME
-    /* /untried-touch over a connection left clear: the page shows it
-       unticked, and ticking it installs the panel. */
+    /* /untried-touch over a connection left clear: the switch asks for it,
+       so the page shows it ticked, and going on installs the panel. */
     base(0);
     fake_device(&fk, "USB\\VID_0430&PID_056A\\5&1&0&1", "USB\\VID_0430&PID_056A", 1);
     reset_opt();
@@ -10617,16 +13108,14 @@ static void t_conn_start(void)
     opt.untried_touch = 1;
     click_cancel = 1;
     run();
-    CHECK(untried_seen.on && !strstr(seen_on, "USB touch screen;") && UNTAKEN,
-          "start: /untried-touch shows the connection left out unticked");
+    CHECK(untried_seen.on && strstr(seen_on, "USB touch screen;") && UNTAKEN,
+          "start: /untried-touch shows the connection left out ticked");
     click_cancel = 0;
     reset_opt();
     opt.yes = 0;
     opt.untried_touch = 1;
-    conn_name = "USB touch screen";
     rc = run();
-    conn_name = 0;
-    CHECK(ended(rc) && TAKEN, "start: ticking it installs the panel");
+    CHECK(ended(rc) && TAKEN, "start: going on installs the panel");
 #endif
 
     /* A first install stopped before its choice was recorded: what it put
@@ -10996,6 +13485,122 @@ static void other_setup_installs(void)
 
 /* The system changes while the Summary is shown: the new plan is shown, and
    nothing is done without a new agreement. */
+static const char *lost_msmouse;
+
+static void another_provider(void)
+{
+    fake_text(&fk, WIN "\\INF\\MSMOUSE.INF", lost_msmouse);
+}
+
+/* The import made up for a lost original comes from MSMOUSE.INF: another one
+   under the same plan text is not what was shown. */
+static void t_originals_lost_changed(void)
+{
+    static const char first[] =
+        "[Version]\r\nProvider=One\r\n[Manufacturer]\r\nM=M\r\n[M]\r\nMouse = S,*PNP0F13\r\n";
+    int rc;
+    base(0);
+    fake_text(&fk, WIN "\\INF\\MSMOUSE.INF", first);
+    fake_reg_str(&fk, ENUM_PS2, "HardwareID", "*PNP0F13");
+    run();
+    restart_windows();
+    fake_delete(&fk, INST "\\RDCHPS.SET");
+    remove_all();
+    lost_msmouse =
+        "[Version]\r\nProvider=Two\r\n[Manufacturer]\r\nM=M\r\n[M]\r\nMouse = S,*PNP0F13\r\n";
+    rc = run_written(another_provider);
+    CHECK(rc == 1 && ps2_ours() && strstr(out, "The system changed"),
+          "originals lost: /uninstall /yes ends when the made-up import changed");
+}
+
+static void marks_the_controller(void)
+{
+    fake_reg_str(&fk, "Enum\\" SMB, RDCHUP_HANDBACK, "1");
+}
+
+/* The mark is on the disk before the binding is cleared, a job's "installed"
+   is read back before the saved original goes, and a mark that came since
+   the plan was shown is another removal. */
+static void t_smbus_handback_checks(void)
+{
+    int rc;
+
+    smbus_bound_base();
+    run();
+    restart_windows();
+    strcpy(fk.guard_del, CLASS "System\\0004");
+    strcpy(fk.guard_key, "Enum\\" SMB);
+    strcpy(fk.guard_name, RDCHUP_HANDBACK);
+    remove_all();
+    fake_lazy++;
+    rc = run();
+    fake_lazy--;
+    CHECK(rc == 3 && !fk.unguarded && smbus_bound_back(), "the mark is flushed before the binding is cleared");
+
+    smbus_bound_base();
+    run();
+    restart_windows();
+    fk.hollow_install = 1;
+    remove_all();
+    rc = run();
+    CHECK(rc == 2 && fake_find(&fk, INST "\\RDCHSMB.INI") && reg_is(CLASS "System\\0004", "DevLoader", "RDCHID.VXD"),
+          "a job that says installed and binds nothing keeps the saved original");
+    fk.hollow_install = 0;
+    remove_all();
+    rc = run();
+    CHECK(rc == 3 && smbus_bound_back(), "and the next removal binds it");
+
+    smbus_bound_base();
+    run();
+    start_again();
+    remove_all();
+    rc = run_written(marks_the_controller);
+    CHECK(rc == 1 && strstr(out, "The system changed"),
+          "/uninstall /yes ends when a controller was marked under the same plan");
+
+    /* A removal of the pointing parts alone, stopped after it cleared the
+       controller: /DROP again finds it by its mark. */
+    smbus_bound_base();
+    fake_device(&fk, TOUCH, "USB\\VID_0430&PID_056A", 1);
+#ifdef S9X_FAMILY_95
+    wdmkit();
+#endif
+    add_kinds(RK_BIT(RK_K_TOUCH));
+    run();
+    restart_windows();
+    marks_the_controller();
+    fake_reg_delete_value(&fk, "Enum\\" SMB, "Driver");
+    fake_reg_delete_tree(&fk, 0, CLASS "System\\0004");
+    reset_opt();
+    opt.sw.seen_drop = 1;
+    opt.sw.drop = RK_BIT(RK_K_MOUSE) | RK_BIT(RK_K_TOUCHPAD);
+    rc = run();
+    CHECK(rc == 3 && smbus_bound_back(), "/DROP run again binds a marked controller's original");
+
+    /* What the job had written of a binding: a copy of the original's INF
+       under Windows' name, or the loader before the INF was named. */
+    {
+        int half;
+        for (half = 0; half < 2; half++) {
+            smbus_bound_base();
+            run();
+            restart_windows();
+            marks_the_controller();
+            fake_reg_delete_tree(&fk, 0, CLASS "System\\0004");
+            if (half) {
+                fake_reg_str(&fk, CLASS "System\\0004", "DevLoader", "SMBVEND.VXD");
+            } else {
+                fake_text(&fk, WIN "\\INF\\OEM5.INF", smbvend);
+                fake_reg_str(&fk, CLASS "System\\0004", "InfPath", "OEM5.INF");
+            }
+            remove_all();
+            rc = run();
+            CHECK(rc == 3 && smbus_bound_back(),
+                  half ? "a loader written alone is finished" : "a copy of the original's INF is finished");
+        }
+    }
+}
+
 static void t_again(void)
 {
     int rc;
@@ -11153,6 +13758,29 @@ static void t_again(void)
     rc = run_written(the_usb_device_goes);
     CHECK(rc == 1 && !rec_present() && strstr(out, "The system changed"),
           "again: /yes ends on another plan");
+
+    /* A removal restores the saved lines: one changed under the same plan
+       text is not the removal that was shown. */
+    base(0);
+    run();
+    start_again();
+    reset_opt();
+    opt.uninstall = 1;
+    rc = run_written(a_saved_value_changes);
+    CHECK(rc == 1 && ps2_ours() && strstr(out, "The system changed"),
+          "again: /uninstall /yes ends when a saved mouse line changed under the same plan");
+
+    /* So does /DROP that takes the pointing parts back. */
+    usb_base();
+    add_kinds(UKIND);
+    run();
+    start_again();
+    reset_opt();
+    opt.sw.seen_drop = 1;
+    opt.sw.drop = RK_BIT(RK_K_MOUSE) | RK_BIT(RK_K_TOUCHPAD);
+    rc = run_written(a_saved_value_changes);
+    CHECK(rc == 1 && ps2_ours() && strstr(out, "The system changed"),
+          "again: /drop /yes ends when a saved mouse line changed under the same plan");
     agree_again = 0;
 }
 
@@ -11418,12 +14046,16 @@ int main(int argc, char **argv)
     smbvend = load(dir, "smbvend.inf");
 
     RUN(t_full_round_trip);
+    RUN(t_smbus_removal_stopped);
+    RUN_LAZY(t_smbus_removal_stopped);
+    RUN(t_usb_refusal_value);
 #ifdef S9X_FAMILY_95
     RUN(t_touchpads_95);
     RUN(t_screens_95);
     RUN(t_screens_95_other_mouse);
     RUN(t_screens_95_off);
     RUN(t_pads_95_needs);
+    RUN(t_pads_95_hid);
 #ifdef S9X_FAMILY_95
     RUN(t_conn_rows);
 #endif
@@ -11486,13 +14118,37 @@ int main(int argc, char **argv)
     RUN(t_rdchps_screening);
     RUN(t_smbus_bound_original);
     RUN(t_smbus_inf_only_original);
+    RUN(t_input_takes_over_at_restart);
+    RUN(t_partial_removal_asks_restart);
+    RUN(t_partial_ps2_removal_asks_restart);
+    RUN(t_stuck_undo_keeps_the_restart);
+    RUN(t_guard_rollback_keeps_the_restart);
+    RUN(t_pending_job_log);
+#ifndef S9X_FAMILY_95
+    RUN(t_nocm_owes_a_restart);
+#endif
+    RUN(t_failed_removal_asks_no_restart);
     RUN(t_status_program);
     RUN(t_app_start_menu);
     RUN(t_applet);
     RUN(t_applet_interrupted);
     RUN_LAZY(t_applet_interrupted);
     RUN_UNDEAD(t_applet_interrupted);
+    RUN(t_restart_need);
+    RUN(t_restart_need_devices);
+    RUN(t_restart_need_items);
+    RUN(t_restart_need_late);
+    RUN(t_check_once_a_start);
+    RUN(t_restart_need_earlier);
+    RUN(t_restart_need_unfinished);
+    RUN(t_restart_need_overflow);
     RUN(t_i2c_row);
+    RUN(t_i2c_row_waiting_away);
+    RUN(t_kinds_waiting_for);
+#ifdef S9X_FAMILY_98ME
+    RUN(t_kinds_waiting_mice_away);
+    RUN(t_kinds_waiting_declined);
+#endif
     RUN(t_serial_switch);
     RUN(t_app_touch_gone_serial);
     RUN(t_app_touch_i2c_kept);
@@ -11522,7 +14178,10 @@ int main(int argc, char **argv)
     RUN(t_app_usb_touch_95);
 #else
     RUN(t_usb_98me);
+    RUN(t_mouse_line);
+    RUN(t_mouse_line_cut);
     RUN(t_untried_98me);
+    RUN(t_untried_left_clear);
     RUN(t_apple_98me);
     RUN(t_untried_pen_98me);
     RUN_LAZY(t_untried_98me);
@@ -11535,6 +14194,7 @@ int main(int argc, char **argv)
     RUN(t_pads_hid_missing);
 #endif
     RUN(t_own_usb_foreign);
+    RUN(t_page_labels);
     RUN(t_own_failed_job_side_effects);
     RUN(t_own_post_consent);
     RUN(t_own_class_in_use_live);
@@ -11601,6 +14261,9 @@ int main(int argc, char **argv)
     RUN(t_folder_goes);
     RUN(t_empty_stages);
     RUN(t_smbus_absent_at_removal);
+    RUN(t_smbus_again);
+    RUN(t_smbus_bind_cut);
+    RUN(t_smbus_bind_cut_twice);
     RUN(t_prior_inf_unreadable);
     RUN(t_smbus_shared_at_removal);
     RUN(t_verify_unresolved);
@@ -11618,15 +14281,31 @@ int main(int argc, char **argv)
     RUN(t_kinds_locked);
 #ifdef S9X_FAMILY_95
     RUN(t_kinds_waiting);
+    RUN(t_kinds_waiting_away);
+    RUN(t_kinds_cut_unticked);
     RUN(t_kinds_serial);
 #endif
     RUN(t_kinds_serial_later);
+    RUN(t_kinds_cut_last_touch);
+    RUN(t_kinds_cut_choice);
+    RUN_LAZY(t_kinds_cut_choice);
+    RUN_UNDEAD(t_kinds_cut_choice);
+    RUN(t_kinds_cut_ticked_again);
+    RUN(t_choice_outlives);
+    RUN(t_choice_outlives_blind);
+    RUN(t_first_run_stopped);
+#ifdef S9X_FAMILY_98ME
+    RUN(t_kinds_waiting_row);
+    RUN(t_kinds_waiting_mouse);
+#endif
     RUN(t_kinds_only_pointer);
     RUN_LAZY(t_kinds_only_pointer);
     RUN(t_kinds_i2c_asked);
     RUN(t_kinds_dialog);
     RUN(t_conn_start);
     RUN(t_again);
+    RUN(t_smbus_handback_checks);
+    RUN(t_originals_lost_changed);
     RUN(t_consent_noise);
     RUN(t_log);
     RUN(t_inf_name_shown);

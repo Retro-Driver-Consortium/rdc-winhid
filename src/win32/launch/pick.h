@@ -9,10 +9,16 @@ enum launch_arch { LAUNCH_X86, LAUNCH_AMD64, LAUNCH_ARCH_OTHER };
 /* The package folder of this system's Setup, or NULL where none serves it. */
 const char *launch_folder(enum launch_platform platform, unsigned major, unsigned minor,
                           enum launch_arch arch);
+/* seen, or LAUNCH_ARCH_OTHER where the processor's machine type, as
+   IsWow64Process2 names it, is neither x86 nor x64. */
+enum launch_arch launch_machine(unsigned machine, enum launch_arch seen);
 /* The command line behind the program's own name, byte for byte. */
 const char *launch_tail(const char *line);
 /* The same as the NT Setup splits its line. */
 const char *launch_tail_nt(const char *line);
+/* Whether the program's name is empty or its quote left open, which the NT
+ * Setup refuses. */
+int launch_unnamed(const char *line);
 /* Whether the command line, its program name included, has switches that the
    windowed SETUP.EXE of Windows NT refuses, so RDCHCMD.EXE has to take them. */
 int launch_console(const char *line);

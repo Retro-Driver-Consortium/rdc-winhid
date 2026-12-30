@@ -66,5 +66,7 @@ range or of another type has no effect.
   (one-finger pads and ALPS version 2).
 - `StickMiddleScroll` 1: 0 stops middle-button scrolling, as `/NOSTICKSCROLL`
   does.
+- `StickResetCheck` 1: when data from a TrackPoint on an SMBus touch pad was
+  lost, the driver asks it whether it is still on; 0 never asks.
 - `StickSensitivity` and `StickSpeed` (0 to 255, unset): sent to a pointing
   stick that takes them.

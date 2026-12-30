@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "out/host/win32/launch"
 LIBRARIES = ("kernel32", "user32")
-SOURCES = ("launch.c", "pick.c")
+SOURCES = ("launch.c", "pick.c", "../../nt/setup/setupargs.c")
 TIMEOUT = 60
 
 
@@ -176,6 +176,41 @@ def host_test(out):
     for code in (1, 2, 5, 259, 70000):
         started("exit code %d" % code, "2 5 1 0", "", "nt-x86", code=code)
     started("long command line", "2 5 1 0", " /x" + "y" * 20000, "nt-x86")
+    # A line the Setup refuses is refused in its window, also with /yes.
+    for system, folder in (("2 3 51 0", "nt3-4"), ("2 5 0 0", "nt-x86"), ("2 6 1 1", "nt-x64")):
+        started("unknown switch with /yes, " + folder, system, " /yes /bogus", folder)
+        started("switches that exclude each other, " + folder, system,
+                " /yes /uninstall /upgrade", folder)
+
+    # An empty program name stays one, which the Setup refuses.
+    result = subprocess.run('"" /uninstall', executable=str(package / "SETUP.EXE"), cwd=elsewhere,
+                            env=dict(os.environ, RDC_LAUNCH_SYSTEM="2 5 0 0"), timeout=TIMEOUT,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    lines = result.stdout.decode("mbcs").split("\n")
+    check("empty program name", result.returncode == 0 and len(lines) == 4 and
+          lines[0].lower() == str(package / "nt-x86" / "SETUP.EXE").lower() and
+          lines[2] == '"" /uninstall')
+
+    # So is a name whose quote is left open.
+    result = subprocess.run('"setup /uninstall', executable=str(package / "SETUP.EXE"), cwd=elsewhere,
+                            env=dict(os.environ, RDC_LAUNCH_SYSTEM="2 5 0 0"), timeout=TIMEOUT,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    lines = result.stdout.decode("mbcs").split("\n")
+    check("program name with an open quote", len(lines) == 4 and lines[2] == '"setup /uninstall')
+
+    # Every standard handle on NUL and no console to attach, as on Windows 2000.
+    seen = out / "handles.txt"
+    seen.unlink(missing_ok=True)
+    subprocess.run([package / "SETUP.EXE", "/unattended"], cwd=elsewhere, timeout=TIMEOUT,
+                   env=dict(os.environ, RDC_LAUNCH_SYSTEM="2 5 0 0", RDC_LAUNCH_NO_ATTACH="1",
+                            RDC_STANDIN_SEEN=str(seen)),
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+    check("output to NUL without a console to attach is handed on",
+          seen.is_file() and seen.read_text(encoding="ascii") == "handed")
+
     # With the child's longer path the line passes the limit: it goes as it came.
     arguments = " /x" + "y" * (32760 - len(str(package / "SETUP.EXE")))
     result = run("2 5 1 0", arguments)
@@ -190,7 +225,10 @@ def host_test(out):
 
     unsupported = "RDC WinHID Setup does not support this version of Windows or this processor."
     missing = "A file of the package is missing. Extract the whole package again."
-    refused("Windows 8", "2 6 2 1", unsupported)
+    started("8 x64", "2 6 2 1", "", "nt-x64")
+    started("8.1 x86", "2 6 3 0", "", "nt-x86")
+    started("10 and 11 x64", "2 10 0 1", "", "nt-x64")
+    refused("10 on another processor", "2 10 0 2", unsupported)
     refused("Win32s", "0 3 10 0", unsupported)
     (package / "nt-x86/SETUP.EXE").unlink()
     refused("missing program", "2 5 0 0", missing)

@@ -17,3 +17,5 @@ Field reports and known issues, one file each: what was observed, on which syste
 - [0013 - Windows NT 3.1 to 4.0: an undo with a lost saved copy stays open](0013-nt-undo-with-a-lost-saved-copy-stays-open.md) (open)
 - [0014 - Windows Me: a USB touch screen is not heard after some first starts](0014-me-touch-screen-silent-after-setup.md) (fixed for a device without relative input)
 - [0015 - Windows 95: the PS/2 mouse is dead with a boot-mouse touch screen attached](0015-95-ps2-mouse-dead-with-a-boot-mouse-touch-screen.md) (closed)
+- [0016 - Windows 98 SE: the built-in keyboard and touch pad stop during the installation](0016-9x-internal-keyboard-and-pad-stop-during-setup.md) (open)
+- [0017 - Windows 95, 98 and Me: an SMBus touch pad is not set up again after a removal](0017-9x-smbus-pad-not-set-up-again.md) (fixed)

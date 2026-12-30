@@ -9,6 +9,18 @@
 
 static void line(struct cf_output *o, const char *name, const char *driver)
 {
+    if (cf_device_seen) {
+        struct cf_seen seen = { 0 };
+        seen.name = name;
+        seen.cls = "HIDClass";
+        seen.service = driver;
+        seen.provider = "";
+        seen.filters = "";
+        seen.keyed = 1;
+        seen.state = CF_STATE_UNKNOWN;
+        cf_device_seen(&seen);
+        return;
+    }
     cf_text(o, name);
     cf_text(o, " - driver: ");
     cf_text(o, driver);

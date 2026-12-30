@@ -195,6 +195,8 @@ static void Activity(void)
     Check(SmbF03Activity(&s) && !SmbF03Activity(&s), "activity: its release, then idle");
     Packet(&s, 0, 0, 1);
     SmbF03Lost(&s);
+    Dev.Waits += RMIF03_KEEP_MS;
+    SmbF03Settle(&s);
     Check(!SmbF03Activity(&s), "activity: a lost read ends it");
     SmbF03Pad(&s, 4, 4, 0, 0, 1);
     Check(!SmbF03Activity(&s), "activity: the pad's report is not the stick's");
@@ -288,6 +290,7 @@ static void Keys(void)
     Check(Gots == 2, "the same level again sends nothing");
     SmbF03Lost(&s);
     Check(Gots == 2, "a failed read leaves the wired button down");
+    Packet(&s, 0, 0, 0);                            /* shows where packets start again */
     Release0(&s);
     Check(Gots == 3 && Is(2, 0, 0, 0, 0), "the wired button goes up");
     SmbF03Keys(&s, 4);
@@ -373,7 +376,41 @@ static void Reset(void)
     Open(&s);
     Packet(&s, 0, 0, 1);
     SmbF03Lost(&s);                                 /* a read that failed */
-    Check(Gots == 2 && Is(1, 0, 0, 0, 0), "a failed read releases the stick's button");
+    Check(Gots == 1 && s.StickButtons == 1, "a failed read leaves the stick's button to the stick's word");
+    Dev.Waits += RMIF03_KEEP_MS;
+    SmbF03Settle(&s);
+    Check(Gots == 2 && Is(1, 0, 0, 0, 0), "without it the button goes up");
+    Open(&s);
+    s.Port.Word.Off = 1;
+    Packet(&s, 0, 0, 1);
+    SmbF03Lost(&s);
+    Check(Gots == 2 && Is(1, 0, 0, 0, 0), "a stick that is not asked: a failed read releases its button");
+    Open(&s);
+    Packet(&s, 0x109 - 256, 1, 0);
+    Put(0x88); Put(0x09); Put(0xFF);                /* past the range: no packet, and none begins in it */
+    Packet(&s, 1, 0, 0);
+    Check(!s.StickButtons, "motion past the range presses nothing");
+    /* a wired button beside a kept one does not end its time */
+    Open(&s);
+    Packet(&s, 0, 0, 1);
+    SmbF03Lost(&s);
+    SmbF03Keys(&s, 2);
+    Dev.Waits += RMIF03_KEEP_MS;
+    SmbF03Settle(&s);
+    Check(s.StickButtons == 2, "a kept button goes up beside a wired one");
+    /* the wired middle button goes up while the head of a packet waits for the answer */
+    Open(&s);
+    SmbF03Keys(&s, 4);
+    s.Port.Asked = 1;
+    Put(0x08);
+    Poll(&s);
+    SmbF03Keys(&s, 0);
+    SmbF03Settle(&s);
+    Put(0x00);
+    Put(STICK_SCROLL_STEP);
+    Poll(&s);
+    SmbF03Settle(&s);
+    Check(Gots == 1 && Is(0, 0, 0, 1, 0), "a held packet still scrolls under the button let go behind it");
     Open(&s);
     Packet(&s, 0, 0, 1);
     SmbF03Found(&s, F03_QUERY, F03_DATA, IRQ);      /* a recovery of the pad */
@@ -388,11 +425,9 @@ static void Flagged(void)
     Packet(&s, 0, 0, 1);
     Flag = 2;                                       /* the X of the next packet */
     Packet(&s, 7, 9, 1);
-    Check(Gots == 2 && Is(1, 0, 0, 0, 0), "a flagged byte: no spliced motion, the button goes up");
+    Check(Gots == 1, "a flagged byte: no spliced motion, the button waits for the stick's word");
     Packet(&s, 1, 1, 0);
-    Check(Gots == 2, "the first packet after a flagged byte is let go");
-    Packet(&s, 1, 1, 0);
-    Check(Gots == 3 && Is(2, 1, -1, 0, 0), "the packet after it");
+    Check(Gots == 2 && Is(1, 1, -1, 0, 0), "the packet after it");
     Flag = 1;                                       /* stale, in front of half a packet */
     Put(0x08);
     Put(0x08);
@@ -403,7 +438,12 @@ static void Flagged(void)
     Put(0x00);
     Put(0x00);
     Poll(&s);
-    Check(Gots == 3, "a read that begins inside a packet presses nothing");
+    Check(Gots == 2, "a read that begins inside a packet presses nothing");
+    Flag = 2;                                       /* its X, and a whole packet behind it */
+    Put(0x08); Put(0x07); Put(0x09);
+    Put(0x08); Put(0x01); Put(0x00);
+    Poll(&s);
+    Check(Gots == 2, "a read with a flagged byte moves nothing");
     Flag = 1;                                       /* stale, in front of a reset reply */
     Put(0x08);
     Put(0xAA);
@@ -425,8 +465,57 @@ static void Dead(void)
           "a silent stick is off: no interrupt bit, no reads");
 }
 
+/* FA 20 02 64 09 01 00 in one read: the answer says that no button is down, the packet
+ * behind it presses the left one. */
+static void AnswerThenPress(void)
+{
+    static const wh_u8 obs[14] = { 1, 0xFA, 1, 0x20, 1, 0x02, 1, 0x64, 1, 0x09, 1, 0x01, 1, 0x00 };
+    static const wh_u8 up[8] = { 1, 0xFA, 1, 0x20, 1, 0x02, 1, 0x64 };
+    static const wh_u8 none[14];
+    wh_u8 b[14];
+    SMBF03 s;
+
+    memset(&s, 0, sizeof(s));
+    s.Out = Out;
+    s.Present = s.NoScroll = 1;
+    s.Port.Bus = Bus;
+    s.Port.State = RMIF03_STREAMING;
+    s.Port.QueueLength = 7;
+    s.Port.ObLength = 14;
+    RmiF03Lost(&s.Port);
+    Dev.Waits += 5000;
+    SmbF03Feed(&s, none, 14);
+    Check(SmbF03Ask(&s), "answer: a stick in doubt is asked");
+    SmbF03Feed(&s, obs, 14);
+    Check(s.StickButtons == 1, "answer: a press behind it stays down");
+    RmiF03Lost(&s.Port);
+    Dev.Waits += 5000;
+    SmbF03Feed(&s, none, 14);
+    Check(SmbF03Ask(&s), "answer: asked again");
+    memset(b, 0, sizeof(b));
+    memcpy(b, up, sizeof(up));
+    SmbF03Feed(&s, b, 14);
+    Check(!s.StickButtons, "answer: a button it calls up is let go");
+    /* a flagged byte with a question out: two packets align the stream, the third counts */
+    RmiF03Lost(&s.Port);
+    Dev.Waits += 5000;
+    SmbF03Feed(&s, none, 14);
+    Check(SmbF03Ask(&s), "answer: asked a third time");
+    {
+        static const wh_u8 flagged[14] = { 0x41, 0x08 };
+        static const wh_u8 three[2][14] = {
+            { 1, 0x08, 1, 0x01, 1, 0x00, 1, 0x08, 1, 0x01, 1, 0x00, 1, 0x09 }, { 1, 0x00, 1, 0x00 } };
+
+        SmbF03Feed(&s, flagged, 14);
+        SmbF03Feed(&s, three[0], 14);
+        SmbF03Feed(&s, three[1], 14);
+    }
+    Check(s.StickButtons == 1, "answer: behind a flagged byte no packet is let go twice");
+}
+
 int main(void)
 {
+    AnswerThenPress();
     Activity();
     Absent();
     Start();

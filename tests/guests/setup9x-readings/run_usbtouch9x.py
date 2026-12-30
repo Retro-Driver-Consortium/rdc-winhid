@@ -51,6 +51,8 @@ BOOTS = {
     'second': None,         # the second screen plugged in, both used, it unplugged and back
     'replug': None,         # unplugged, plugged again, drag
     'restarted': None,      # drag
+    'update': 'SETUP',      # --vmd update: this package over another one
+    'updated': None,        # drag
     'standby': None,        # --standby: a second mouse, standby, resume
     'remove': 'REMOVE',
     'removed': None,
@@ -69,8 +71,51 @@ for pair in CYCLES:
     assert not set(pair) & set(BOOTS)
     BOOTS.update(zip(pair, ('SETUP', 'REMOVE')))
 BOOTS['cend'] = None        # Windows came up after the last removal
+# --vmd: [386Enh] mouse=*vmd is written, as another product can leave it, and
+# the USB touch screen part is installed alone. 'windows' is without Setup. The
+# others are what else such a product (WINUSB here) can leave, put there by hand:
+# its mouse.drv (a copy of Windows' own under its name, or no file), its device=
+# line and its loader on the PS/2 mouse, each without a file. 'update' installs
+# the package KIT0 (stage --before), then writes the line and runs KIT1 over it.
+FULL = ('inbox', 'install', 'installed', 'replug', 'remove', 'removed')
+VMD = {'setup': FULL, 'device': FULL, 'loader': FULL, 'windows': ('inbox', 'installed'),
+       'update': ('inbox', 'install', 'installed', 'update', 'updated', 'remove', 'removed'),
+       'other': ('inbox', 'install'), 'gone': ('inbox', 'install')}
+LINE_INF = r'''[Version]
+Signature="$CHICAGO$"
+[setup]
+UpdateInis=Line.Inis
+[windows]
+UpdateInis=Line.Inis
+[update]
+UpdateInis=Line.Inis
+[loader]
+UpdateInis=Line.Inis
+AddReg=Loader.Reg
+[device]
+UpdateInis=Line.Inis,Device.Inis
+[other]
+UpdateInis=Line.Inis,Driver.Inis
+[gone]
+UpdateInis=Line.Inis,Driver.Inis
+[Line.Inis]
+system.ini,386Enh,"mouse=*","mouse=*vmd"
+[Driver.Inis]
+system.ini,boot,"mouse.drv=*","mouse.drv=winmouse.drv"
+[Device.Inis]
+system.ini,386Enh,,"device=winusb.vxd"
+[Loader.Reg]
+HKLM,System\CurrentControlSet\Services\Class\Mouse\0000,DevLoader,,WINUSB.VXD
+'''
+
+
+def line_boot(vmd):
+    # the boot that writes the line: before Setup, or for the next start
+    return 'inbox' if vmd in ('windows', 'gone') else 'update' if vmd == 'update' else 'install'
+
+
 RUNSERVICES = r'HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServices'
-DRAGS = ('installed', 'second', 'replug', 'restarted')
+DRAGS = ('installed', 'second', 'replug', 'restarted', 'updated')
 # The probes of a touch boot (eight letters at most: RDE9.COM of 98 FE opens
 # their logs by DOS names), and what the host plays in each: the screen
 # (0 the first, 1 the second) and the gesture.
@@ -112,7 +157,7 @@ KEYS = {'enum-usb': r'HKEY_LOCAL_MACHINE\Enum\USB', 'enum-hid': r'HKEY_LOCAL_MAC
         'dyn': r'HKEY_DYN_DATA\Config Manager\Enum'}
 
 
-def batch(tag, mouse=False, unlisted=False, norestore=False, nowheel=False, control=False, rest=5):
+def batch(tag, mouse=False, unlisted=False, norestore=False, nowheel=False, control=False, rest=5, vmd=None):
     body = []
 
     def send(label, path):
@@ -164,12 +209,21 @@ def batch(tag, mouse=False, unlisted=False, norestore=False, nowheel=False, cont
         # which the host answers.
         probes(('before',))
         body.extend(('echo E0 WANT plug2>COM1', '%RS% delay 180000'))
+    if vmd and tag == line_boot(vmd):
+        if vmd == 'other':
+            body.append(r'copy %windir%\SYSTEM\MOUSE.DRV %windir%\SYSTEM\WINMOUSE.DRV')
+        body.extend((rf'start /w rundll setupx.dll,InstallHinfSection {vmd} 132 %XC%:\LINE.INF', '%RS% delay 5000'))
+        send('line-set', r'%windir%\SYSTEM.INI')
     if BOOTS[tag] and control:
         # --removals --control: a program that waits stands for Setup.
         body.extend(('echo E0 SETUP start>COM1', 'start /w %RS% delay 60000', 'echo E0 EXIT setup =none >COM1', '%RS% delay 20000'))
     elif BOOTS[tag]:
         exe = r'C:\RDCHID\SETUP.EXE /uninstall' if BOOTS[tag] == 'REMOVE' else r'%XC%:\KIT1\98-me\SETUP.EXE'
         drop = '/DROP:mouse ' if nowheel and BOOTS[tag] == 'SETUP' else ''      # RDCMOU.DRV and RDCWHL.EXE stay out
+        if vmd and BOOTS[tag] == 'SETUP':
+            drop = '/ADD:touch /DROP:mouse,touchpad ' if tag == 'install' else ''
+            if vmd == 'update' and tag == 'install':
+                exe = exe.replace('KIT1', 'KIT0')
         body.extend((r'if exist C:\E0\SETUP.LOG del C:\E0\SETUP.LOG', 'echo E0 SETUP start>COM1',
                      rf'start /w {exe} /yes {drop}/nopause /log C:\E0\SETUP.LOG'))
         codes = (6, 5, 4, 3, 2, 1)
@@ -363,8 +417,8 @@ def e9ify(text):
     return '\n'.join(out)
 
 
-def mouse_line(boot):
-    found = re.search(r'^mouse=.*$', boot.block('system-ini') or '', re.M | re.I)
+def mouse_line(boot, block='system-ini'):
+    found = re.search(r'^mouse=.*$', boot.block(block) or '', re.M | re.I)
     return found.group(0).strip() if found else None
 
 
@@ -436,7 +490,7 @@ def no_setup(boot, serial, tag):
 
 
 def judge(serials, played, exits, mouse=False, ps2only=False, sent=None, starts=None, control=False, unlisted=False,
-          norestore=False):
+          norestore=False, vmd=None):
     checks = {}
     panels = UNLISTED if unlisted else PANELS
 
@@ -475,11 +529,28 @@ def judge(serials, played, exits, mouse=False, ps2only=False, sent=None, starts=
                 check(f'quick.{name}', good, detail)
             where = present(boot, 'dyn-quick', driver='HIDUSB.SYS' if control else 'RDCTOUCH.SYS')
             check('quick.one-device', where[0] == 'bound', where)
+        if vmd:
+            line = (mouse_line(boot) or '').lower().replace(' ', '')
+            if tag == line_boot(vmd):
+                check(f'{tag}.line-set', (mouse_line(boot, 'line-set') or '').lower() == 'mouse=*vmd', mouse_line(boot, 'line-set'))
+            if vmd in ('other', 'gone') and tag == 'install':
+                code, log = boot.exit('setup'), boot.block('setup-log') or ''
+                check('install.refused', code not in (0, 3) and 'names another mouse driver' in log, f'exit {code}')
+                check('install.line-kept', line == 'mouse=*vmd', line)
+                check('install.no-driver', 'RDCTOUCH.SYS' not in [name.upper() for name in touch_binding(boot)], touch_binding(boot))
+                continue
+            if vmd not in ('windows', 'other', 'gone') and tag != 'inbox':
+                check(f'{tag}.line-right', line == 'mouse=*vmouse,msmouse.vxd', line)
+                check(f'{tag}.one-start', (starts or {}).get(tag) == 1, (starts or {}).get(tag))
+            if vmd not in ('windows', 'other', 'gone') and tag == 'install':
+                check('install.touch-alone', not re.search(r'SYSTEM\\RDCMOU[.]DRV', boot.block('record') or '', re.I), 'the record')
+            if vmd == 'windows':
+                continue
         if control and not mouse:
             continue            # did Windows get through the same steps
         if action:
             code = boot.exit('setup')
-            check(f'{tag}.setup', code in (0, 3), f'exit {code}')
+            check(f'{tag}.setup', code == 3 or code == 0 and tag != 'update', f'exit {code}')
         drivers = [name.upper() for name in touch_binding(boot)]
         if mouse:
             check(f'{tag}.mouse-line', True, mouse_line(boot))
@@ -549,7 +620,7 @@ def judge(serials, played, exits, mouse=False, ps2only=False, sent=None, starts=
         if tag == 'removed':
             # Both screens, the one plugged in after Setup ran too.
             check('removed.binding', 'RDCTOUCH.SYS' not in drivers and 'HIDUSB.SYS' in drivers
-                  and present(boot, panels=panels) == ('other driver', 'other driver'),
+                  and present(boot, panels=panels) == ('other driver', 'absent' if vmd else 'other driver'),
                   f'{drivers} {present(boot, panels=panels)}')
             check('removed.files', boot.block('drivers') is not None
                   and not re.search(r'^RDCTOUCH', boot.block('drivers') or '', re.M | re.I), boot.block('drivers'))
@@ -558,7 +629,9 @@ def judge(serials, played, exits, mouse=False, ps2only=False, sent=None, starts=
     return checks
 
 
-def boots(mouse, ps2only, standby, control=False, unlisted=False, restarts=False, quick=False, removals=False):
+def boots(mouse, ps2only, standby, control=False, unlisted=False, restarts=False, quick=False, removals=False, vmd=None):
+    if vmd:
+        return VMD[vmd]
     if removals:
         return ('inbox', *(tag for pair in CYCLES for tag in pair), 'cend')
     if quick:
@@ -572,7 +645,7 @@ def boots(mouse, ps2only, standby, control=False, unlisted=False, restarts=False
         return ('inbox', 'standby') if mouse else ('inbox', 'second', 'replug', 'restarted')
     if ps2only:
         return ('inbox',)
-    names = list(MOUSE_BOOTS if mouse else [tag for tag in BOOTS if tag not in ('standby', 'quick', *AFTER_INSTALL, *AFTER_REMOVE)
+    names = list(MOUSE_BOOTS if mouse else [tag for tag in BOOTS if tag not in ('standby', 'quick', 'update', 'updated', *AFTER_INSTALL, *AFTER_REMOVE)
                                              and not re.fullmatch(r'c(in|out)\d|cend', tag)])
     if standby:
         names.insert(names.index('remove'), 'standby')
@@ -650,10 +723,10 @@ def finish(folder, result, save=True):
     mouse, ps2only = bool(result.get('mouse')), bool(result.get('ps2only'))
     result['checks'] = judge(serials, result['played'], result['exits'], mouse, ps2only,
                              result.get('sent'), result.get('starts'), bool(result.get('control')),
-                             bool(result.get('unlisted')), bool(result.get('norestore')))
+                             bool(result.get('unlisted')), bool(result.get('norestore')), result.get('vmd'))
     standby = bool(result.get('standby'))
     wanted = boots(mouse, ps2only, standby, bool(result.get('control')), bool(result.get('unlisted')),
-                   bool(result.get('restarts')), bool(result.get('quick')), bool(result.get('removals')))
+                   bool(result.get('restarts')), bool(result.get('quick')), bool(result.get('removals')), result.get('vmd'))
     if standby:
         result['checks']['standby.suspended'] = {'status': 'PASS' if result.get('slept') else 'FAIL',
                                                  'detail': result.get('slept')}
@@ -715,6 +788,7 @@ def run(args):
                     hashes[name] = sha256(target.read_bytes()).hexdigest()
             for name in ('E0SETUP.BAT', 'E0SETUP.REG', 'E0POLL.BAT', 'E0SEND.BAT'):
                 self.put(name, (args.shared / 'guest' / name).read_text(encoding='ascii'))
+            self.put('LINE.INF', LINE_INF)
             if args.guest == '98fe':
                 self.put('JOB.BAT', '@echo off\nif not exist C:\\E0\\NUL md C:\\E0\necho E0 BOOT 9x>COM1\n'
                                     'call D:\\E0LEG.BAT D\n')
@@ -1040,7 +1114,7 @@ def run(args):
 
         def boot(self, tag, starts=1):
             self.put('E0LEG.BAT', batch(tag, args.mouse, args.unlisted, args.norestore, args.nowheel, args.removals and args.control,
-                                       rest=15 if args.restarts else 5))
+                                       rest=15 if args.restarts else 5, vmd=args.vmd))
             self.starts[tag] = starts
             log = Path(self.dir) / f'events-{tag}.log'
             if args.removals and log.exists():      # a second try begins anew, in a file of its own
@@ -1053,6 +1127,7 @@ def run(args):
             deadline = time.monotonic() + {'inbox': 2400, 'calibrate': 1800, 'second': 1800, 'standby': 1800, 'quick': 1800, **{t: 1500 for p in CYCLES for t in p}}.get(tag, 900)
             answer_at = time.monotonic() + 240
             seen, look_at, off_at = 0, time.monotonic() + 45, None
+            press_at = time.monotonic() + 15 if args.vmd == 'device' and tag not in ('inbox', 'install') else None
             live_at = time.monotonic()
             watcher = Watcher(self.qmp, self.layout, '9x', self.shots, self.note)
             watcher.prefix = tag + '-'
@@ -1157,6 +1232,11 @@ def run(args):
                             time.sleep(1)
                         self.note(f'{tag}: a message without the keyboard answered')
                         answer_at = time.monotonic() + 60
+                    if press_at and time.monotonic() >= press_at:
+                        # A device= line without its file stops the start until a key.
+                        self.shot(f'{tag}-press')
+                        q.send_chord(self.qmp, 'esc', self.layout)
+                        press_at = time.monotonic() + 15 if not lines else None
                     code = proc.poll()
                     if code is not None:
                         if args.removals:       # what the guest wrote last comes first
@@ -1248,7 +1328,7 @@ def run(args):
         panels.append(cff3emu.Panel(args.port + 4, str(Path(reading.dir) / 'p14s.log'),
                                     cff3emu.NOWHERE if args.unlisted else cff3emu.P14S, attached=args.unlisted))
         reading.setup_boot()
-        for tag in boots(args.mouse, args.ps2only, args.standby, args.control, args.unlisted, args.restarts, args.quick, args.removals):
+        for tag in boots(args.mouse, args.ps2only, args.standby, args.control, args.unlisted, args.restarts, args.quick, args.removals, args.vmd):
             reading.boot(tag)
     except Exception as exc:
         error = str(exc)
@@ -1257,7 +1337,7 @@ def run(args):
             panel.close()
     for listener in reading.listeners:
         listener.join(10)
-    return finish(Path(reading.dir), {'control': args.control, 'quick': args.quick, 'removals': args.removals, 'norestore': args.norestore, 'nowheel': args.nowheel, 'restarts': args.restarts, 'unlisted': args.unlisted, 'standby': args.standby, 'slept': reading.slept, 'ps2only': args.ps2only, 'guest': args.guest, 'mouse': args.mouse, 'base': args.base.name, 'error': error,
+    return finish(Path(reading.dir), {'vmd': args.vmd, 'control': args.control, 'quick': args.quick, 'removals': args.removals, 'norestore': args.norestore, 'nowheel': args.nowheel, 'restarts': args.restarts, 'unlisted': args.unlisted, 'standby': args.standby, 'slept': reading.slept, 'ps2only': args.ps2only, 'guest': args.guest, 'mouse': args.mouse, 'base': args.base.name, 'error': error,
                                       'package_sha256': hashes, 'played': reading.played,
                                       'exits': reading.exits, 'sent': reading.sent, 'starts': reading.starts,
                                       'shutdowns': reading.shutdowns})
@@ -1278,6 +1358,10 @@ def stage(args):
     for folder in ('98-me', 'tools'):
         shutil.copytree(args.kit / folder, out / 'pkg/KIT1' / folder)
     shutil.copyfile(args.kit / 'SHA256.TXT', out / 'pkg/KIT1/SHA256.TXT')
+    if args.before:
+        for folder in ('98-me', 'tools'):
+            shutil.copytree(args.before / folder, out / 'pkg/KIT0' / folder)
+        shutil.copyfile(args.before / 'SHA256.TXT', out / 'pkg/KIT0/SHA256.TXT')
     watcom = args.watcom.resolve()
     build = out / 'build'
     build.mkdir()
@@ -1325,10 +1409,13 @@ def main():
     one.add_argument('--control', action='store_true',
                      help='without Setup: with --mouse --standby the first boot and the standby boot, else the '
                           'boots with both screens on the driver of Windows')
+    one.add_argument('--vmd', choices=VMD, help='SYSTEM.INI mouse=*vmd: written before Setup installs the touch screen alone, '
+                     'without Setup, or with more of what another product leaves')
     one.add_argument('--guest', choices=GUESTS, default='98se')
     put = commands.add_parser('stage')
     for name in ('stage', 'kit', 'shared', 'watcom'):
         put.add_argument('--' + name, type=Path, required=True)
+    put.add_argument('--before', type=Path, help='for --vmd update: the package that is there first')
     put.add_argument('--rde9', type=Path, help='RDE9.COM, for 98 FE')
     saved = commands.add_parser('check')
     saved.add_argument('folder', type=Path)

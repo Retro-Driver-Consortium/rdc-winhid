@@ -323,11 +323,21 @@ static BOOL WINAPI mock_pnp_close(HDEVINFO set)
     return TRUE;
 }
 
+/* The devnode status of the two readers: DN_STARTED is 8 and DN_HAS_PROBLEM
+ * is 0x400. */
+static DWORD fixture_live_status = 8, fixture_pnp_flags = 0x180200aUL;
+static int seen_state;
+
+static void see_state(const struct cf_seen *seen)
+{
+    seen_state = seen->state;
+}
+
 static DWORD WINAPI mock_pnp_status(PULONG flags, PULONG problem, DWORD inst, ULONG reserved)
 {
     (void)inst;
     (void)reserved;
-    *flags = 0x180200a;
+    *flags = fixture_pnp_flags;
     *problem = 0;
     return 0;
 }
@@ -496,7 +506,7 @@ LONG cf_dword(HKEY key, const char *name, DWORD *value)
         return ERROR_SUCCESS;
     }
     if (key != (HKEY)LIVE_NODE) return ERROR_FILE_NOT_FOUND;
-    *value = !strcmp(name, "Status") ? 8 : 0;
+    *value = !strcmp(name, "Status") ? fixture_live_status : 0;
     return ERROR_SUCCESS;
 }
 
@@ -579,6 +589,13 @@ static void test_smbus_inventory(void)
     hardware_ids = compatible_ids = NULL;
 }
 
+static int loader_seen;
+
+static void see_loader(const struct cf_seen *seen)
+{
+    if (seen->loader && !strcmp(seen->loader, "RDCHID.VXD")) loader_seen = 1;
+}
+
 static void test_i2c_inventory(void)
 {
     static const char hw[] = "*PNP0C50";
@@ -623,7 +640,23 @@ static void test_i2c_inventory(void)
     ok = cf_windows_devices(&out) && strstr(output, "Bound touch device - HIDClass - I2C HID") &&
          strstr(output, " - DevLoader: RDCHID.VXD");
     check(ok, "9x inventory keeps the bound I2C HID DevLoader");
+    reset();
+    loader_seen = 0;
+    cf_device_seen = see_loader;
+    ok = cf_windows_devices(&out) && loader_seen;
+    cf_device_seen = NULL;
+    check(ok, "9x Devices list gets the DevLoader, which names our driver");
     if (ok) puts("PASS 9x inventory keeps the bound I2C HID DevLoader");
+    cf_device_seen = see_state;
+    seen_state = 99;
+    reset();
+    ok = cf_windows_devices(&out) && seen_state == CF_WORKING;
+    fixture_live_status = 0x408;
+    reset();
+    ok = ok && cf_windows_devices(&out) && seen_state == CF_STATE_UNKNOWN;
+    cf_device_seen = NULL;
+    fixture_live_status = 8;
+    check(ok, "9x Devices list: a started device with a problem is not said to work");
 
     system_device = 0;
     fixture_class = fixture_driver = device_desc = hardware_ids = NULL;
@@ -700,6 +733,26 @@ static void test_inventory_registry_reads(void)
     class_open_error = 0;
     check(ok, "9x inventory marks an unreadable class key incomplete");
     if (ok) puts("PASS 9x inventory marks an unreadable class key incomplete");
+}
+
+static void test_nt_started_with_problem(void)
+{
+    int ok;
+
+    app.vxd = 0;
+    app.os.dwMajorVersion = 5;
+    fixture_nt = 1;
+    cf_device_seen = see_state;
+    seen_state = 99;
+    reset();
+    ok = cf_windows_devices(&out) && seen_state == CF_WORKING;
+    fixture_pnp_flags |= 0x400;
+    reset();
+    ok = ok && cf_windows_devices(&out) && seen_state == CF_STATE_UNKNOWN;
+    cf_device_seen = NULL;
+    fixture_pnp_flags = 0x180200aUL;
+    fixture_nt = 0;
+    check(ok, "NT Devices list: a started device with a problem is not said to work");
 }
 
 static void test_nt_inventory_long_values(void)
@@ -834,7 +887,7 @@ static void test_inventory_stack_cases(void)
     instance[sizeof instance - 1] = 0;
     live_mode = LIVE_PRESENT;
     reset();
-    check(live_status(&out, (HKEY)LIVE_ROOT, instance) && strstr(output, "status: 00000008"),
+    check(live_status(&out, (HKEY)LIVE_ROOT, instance, NULL) && strstr(output, "status: 00000008"),
           "9x live status terminates a full hardware key");
     full_inventory_text = 0;
 

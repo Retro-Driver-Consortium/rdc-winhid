@@ -410,6 +410,12 @@ static NTSTATUS XpIoctl(PDEVICE_OBJECT fdo, PIRP irp)
         a->VendorID = dev->DevDesc.idVendor;
         a->ProductID = dev->DevDesc.idProduct;
         a->VersionNumber = dev->DevDesc.bcdDevice;
+#ifdef XP_WITH_BRIDGE
+        /* This image shows its own pads to WinMM: the class stand-in makes no
+         * second joystick of them (record 0037, section 8). */
+        a->Reserved[0] = 0x4452;
+        a->Reserved[1] = 0x5042;
+#endif
         irp->IoStatus.Information = sizeof(HID_DEVICE_ATTRIBUTES);
         status = STATUS_SUCCESS;
         break;

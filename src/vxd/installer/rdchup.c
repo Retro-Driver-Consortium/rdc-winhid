@@ -260,12 +260,15 @@ static int plan_smbus(const struct rdchup_input *in, struct rdchup_plan *plan,
     struct rdchup_text loader = node->devloader ? string(node->devloader) : span(0, 0);
     int own = is_text(loader, "rdchid.vxd");
     int missing_platform = restore && !in->platform_present;
+    /* A removal cleared it for its saved original and did not see that bound:
+       whatever is there now, it still gets it. */
+    int handback = restore && node->handback;
 
     /* Foreign owners do not need a backup or a binding change. */
-    if (!own && (restore || loader.length))
+    if (!own && !handback && (restore || loader.length))
         return 1;
     if (!node->smbus.instance || !*node->smbus.instance ||
-        (!own && !valid_smbus_binding(&node->smbus, 0)) ||
+        (!own && !restore && !valid_smbus_binding(&node->smbus, 0)) ||
         (in->smbus_backup_count && !in->smbus_backup)) return 0;
     for (i = 0; i < in->smbus_backup_count; i++) {
         entry = &in->smbus_backup[i];
@@ -275,6 +278,9 @@ static int plan_smbus(const struct rdchup_input *in, struct rdchup_plan *plan,
                 missing_platform && !obsolete_smbus_binding(entry))) return 0;
         backup = entry;
     }
+    if (restore && !own && (!backup || backup->state != RDCHUP_SMBUS_BOUND ||
+                            obsolete_smbus_binding(backup)))
+        return 1;
     if (own && !backup) {
         if (!reduced_platform(in)) return 0;
         if (!restore) {
@@ -331,7 +337,7 @@ static enum rdchup_result preflight_devices(const struct rdchup_registry *reg, i
               is_text(binding_filename(loader), "plat.vxd")) ||
              (node.kind == RDCHUP_SMBUS && is_text(binding_filename(driver), "plat.vxd"))))
             return RDCHUP_REFUSE_OLD_PLATFORM;
-        if (node.kind != RDCHUP_SMBUS) continue;
+        if (node.kind != RDCHUP_SMBUS || (restore && node.handback)) continue;
         if ((loader.length && driver.length && !is_text(loader, node.smbus.driver)) ||
             (node.smbus.state == RDCHUP_SMBUS_UNBOUND &&
              (loader.length || !valid_smbus_binding(&node.smbus, 0))) ||
@@ -1032,6 +1038,26 @@ int rdchup_foreign_mouse(const char *system_ini)
     return !is_text(name, "mouse.drv") && !is_text(name, mouse_values[0]);
 }
 
+/* With [386Enh] mouse=*vmd 98 SE loads an old VMD with three services, on
+   which its HID mouse driver stops Windows, and Me loads none at all. */
+static int is_vmd(struct rdchup_text value)
+{
+    return is_text(unquote(value), "*vmd");
+}
+
+/* Windows' own line for a HID pointer without the RDC mouse driver. The caller has
+   seen that mouse.drv is Windows' or ours: only they register with VMOUSE, and
+   without that Windows writes *vmd back and restarts. */
+static void right_mouse_line(const struct rdchup_input *in, struct rdchup_plan *plan)
+{
+    struct ini_value line = ini_get(in->system_ini, mouse_sections[2], mouse_keys[2]);
+
+    if (!is_vmd(line.value)) return;
+    if (!ini_get(in->system_ini, backup_section, mouse_saves[2]).line.data)
+        add_edit(plan, backup_section, mouse_saves[2], RDCHUP_SET, line.raw);
+    add_edit(plan, mouse_sections[2], mouse_keys[2], RDCHUP_SET, string(mouse_values[2]));
+}
+
 enum rdchup_result rdchup_install(const struct rdchup_input *in, struct rdchup_plan *plan)
 {
     struct device_state devices;
@@ -1056,6 +1082,7 @@ enum rdchup_result rdchup_install(const struct rdchup_input *in, struct rdchup_p
     if (result != RDCHUP_OK) return error(plan, result, 0);
     if (in->vxd_only && !static_only) {
         plan->install_vxd = 1;
+        if (in->hid_mouse) right_mouse_line(in, plan);
         return RDCHUP_OK;
     }
     if (static_only) {
@@ -1113,10 +1140,12 @@ enum rdchup_result rdchup_uninstall(const struct rdchup_input *in, struct rdchup
     struct device_state devices;
     struct ini_value mouse, old, current;
     enum rdchup_result result;
-    int own_mouse;
+    int own_mouse, was_windows;
     unsigned i;
 
     error(plan, RDCHUP_OK, 0);
+    was_windows = is_text(binding_filename(ini_get(in->system_ini, backup_section, mouse_saves[0]).value),
+                          "mouse.drv");
     result = preflight_devices(&in->registry, 1);
     if (result != RDCHUP_OK) return error(plan, result, 0);
     if (!in->win_ini || !plan_wheel(in, plan, 0))
@@ -1144,10 +1173,13 @@ enum rdchup_result rdchup_uninstall(const struct rdchup_input *in, struct rdchup
         current = ini_get(in->system_ini, mouse_sections[i], mouse_keys[i]);
         /* Windows 98 and Me write *vmd over the line themselves, and so did
            the value written here before: that goes back to what was saved,
-           the line or its absence. */
-        if (own_mouse && (mouse_value_is(current.value, i) ||
-                          (i == 2 && is_text(unquote(current.value), "*vmd")))) {
-            if (old.raw.length)
+           the line or its absence. A saved *vmd does not: beside Windows'
+           own mouse driver, which comes back here, it stops every USB mouse
+           and the screen that goes back to Windows. */
+        if (own_mouse && (mouse_value_is(current.value, i) || (i == 2 && is_vmd(current.value)))) {
+            if (i == 2 && in->hid_mouse && is_vmd(old.value) && was_windows)
+                add_edit(plan, mouse_sections[i], mouse_keys[i], RDCHUP_SET, string(mouse_values[i]));
+            else if (old.raw.length)
                 add_edit(plan, mouse_sections[i], mouse_keys[i], RDCHUP_SET, old.raw);
             else
                 clear_edit(plan, mouse_sections[i], mouse_keys[i]);

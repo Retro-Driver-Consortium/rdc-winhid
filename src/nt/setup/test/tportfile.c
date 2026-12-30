@@ -24,6 +24,14 @@ static const char *record_dir = "C:\\WIN\\RDCHID\\Record";
 static const char *record_parent = "C:\\WIN\\RDCHID";
 
 static const char *live_path = "C:\\WIN\\RDCHID\\README.TXT";
+static const char *route_name = "RDCHID\\README.TXT";
+static unsigned delayed_deletes;
+static int route_os, queue_old;           /* 0: NT 4.0 */
+static int delay_refused, driver_route, refuse_replace;
+/* Session Manager's list on the modeled volume: what is written and what a
+ * flush of the key has put on the disk. */
+static WCHAR model_queue[2048], durable_queue[2048];
+static unsigned queue_units, durable_units;
 static int alternate_stream, unreadable_streams, short_seek, alias_name, live_reparse;
 static int backup_eof, backup_size_delta, handle_reparse, privilege_missing;
 static int deny_stage_delete, occupy_at_rename, unheld, hpfs_volume, deny_unlink;
@@ -259,6 +267,7 @@ static void model_reset(void)
     }
     ZeroMemory(handles, sizeof(handles));
     temp_sequence = 0;
+    queue_units = durable_units = 0;
     model = 1;
     operations = cut = interrupted = 0;
     unheld = 0;
@@ -272,7 +281,38 @@ static int model_power(int lost)
     ZeroMemory(handles, sizeof(handles));
     for (i = 0; i < MODEL_FILES; ++i)
         media[i].pending = 0;
+    if (lost) {
+        for (i = 0; i < durable_units; ++i)
+            model_queue[i] = durable_queue[i];
+        queue_units = durable_units;
+    }
     return !lost || copy_files(media, live_bytes, durable_media, durable_bytes);
+}
+
+/* The next start: Session Manager works through its list and drops it. A
+ * move fails where the name is taken. */
+static void model_boot(void)
+{
+    unsigned at = 0, i;
+    while (at < queue_units) {
+        char part[2][MAX_PATH];
+        struct model_file *f;
+        for (i = 0; i < 2; ++i) {
+            unsigned n = 0;
+            while (at < queue_units && model_queue[at])
+                part[i][n++] = (char)model_queue[at++];
+            part[i][n] = 0;
+            ++at;
+        }
+        f = model_find(part[0] + 4, 0);
+        if (!f)
+            continue;
+        if (!part[1][0])
+            f->name[0] = 0;
+        else if (!model_find(part[1] + 4, 0))
+            lstrcpyA(f->name, part[1] + 4);
+    }
+    queue_units = durable_units = 0;
 }
 
 static int model_durable(void)
@@ -844,6 +884,63 @@ static BOOL WINAPI fake_move(LPCSTR from, LPCSTR to)
 
 static unsigned move_refusals;
 
+/* Where the pair of this source starts and ends in the list. */
+static int queue_pair(unsigned at, unsigned *target, unsigned *next)
+{
+    if (at >= queue_units)
+        return 0;
+    while (model_queue[at])
+        ++at;
+    *target = ++at;
+    while (model_queue[at])
+        ++at;
+    *next = at + 1;
+    return 1;
+}
+
+static int queue_drop(const WCHAR *source)
+{
+    unsigned at = 0, target, next, i;
+    while (queue_pair(at, &target, &next)) {
+        if (!lstrcmpiW(model_queue + at, source)) {
+            for (i = next; i < queue_units; ++i)
+                model_queue[at + i - next] = model_queue[i];
+            queue_units -= next - at;
+            return 1;
+        }
+        at = next;
+    }
+    return 0;
+}
+
+static LONG WINAPI fake_queue_enum(HKEY key, DWORD index, LPWSTR name, LPDWORD chars,
+                                   LPDWORD reserved, LPDWORD type, LPBYTE data, LPDWORD size)
+{
+    unsigned at = 0, target, next;
+    (void)key; (void)reserved; (void)chars;
+    if (!queue_old)
+        return ERROR_NO_MORE_ITEMS;
+    while (queue_pair(at, &target, &next)) {
+        if (!index--) {
+            lstrcpyW(name, model_queue + at);
+            lstrcpyW((WCHAR *)data, model_queue + target);
+            *size = (lstrlenW(model_queue + target) + 1) * sizeof(WCHAR);
+            *type = REG_SZ;
+            return ERROR_SUCCESS;
+        }
+        at = next;
+    }
+    return ERROR_NO_MORE_ITEMS;
+}
+
+static LONG WINAPI fake_queue_delete(HKEY key, LPCWSTR name)
+{
+    (void)key;
+    if (interrupted || !queue_drop(name))
+        return ERROR_FILE_NOT_FOUND;
+    return ERROR_SUCCESS;
+}
+
 static BOOL WINAPI fake_move_ex(LPCSTR from, LPCSTR to, DWORD flags)
 {
     (void)to;
@@ -851,6 +948,43 @@ static BOOL WINAPI fake_move_ex(LPCSTR from, LPCSTR to, DWORD flags)
         --move_refusals;
         SetLastError(ERROR_SHARING_VIOLATION);
         return FALSE;
+    }
+    if (model && (flags & MOVEFILE_DELAY_UNTIL_REBOOT)) {
+        const char *part[2];
+        unsigned i, at = queue_units;
+        if (interrupted || delay_refused || !model_find(from, 0) ||
+            (flags & MOVEFILE_REPLACE_EXISTING))
+            return FALSE;
+        if (queue_old) {
+            WCHAR wide[MAX_PATH];
+            const char *c;
+            unsigned n = 0;
+            for (c = "\\??\\"; *c; ++c)
+                wide[n++] = (WCHAR)*c;
+            for (c = from; *c; ++c)
+                wide[n++] = (WCHAR)(unsigned char)*c;
+            wide[n] = 0;
+            (void)queue_drop(wide);
+            at = queue_units;
+        }
+        part[0] = from;
+        part[1] = to;
+        for (i = 0; i < 2; ++i) {
+            const char *c = part[i];
+            if (c) {
+                const char *prefix = "\\??\\";
+                while (*prefix)
+                    model_queue[at++] = (WCHAR)*prefix++;
+                while (*c)
+                    model_queue[at++] = (WCHAR)(unsigned char)*c++;
+            }
+            model_queue[at++] = 0;
+        }
+        queue_units = at;
+        if (!to)
+            ++delayed_deletes;
+        effect();
+        return TRUE;
     }
     if (model) {
         struct model_file *existing = model_find(to, 0);
@@ -1015,6 +1149,19 @@ static LONG WINAPI fake_query(HKEY key, LPCWSTR name, LPDWORD reserved, LPDWORD 
             out[i] = ((const BYTE *)cases[which].list)[i];
         return ERROR_SUCCESS;
     }
+    if (model) {
+        unsigned i;
+        if (queue_old || lstrcmpW(name, L"PendingFileRenameOperations") || !queue_units)
+            return ERROR_FILE_NOT_FOUND;
+        *type = REG_MULTI_SZ;
+        if (out && *size < (queue_units + 1) * sizeof(WCHAR))
+            return ERROR_MORE_DATA;
+        *size = (queue_units + 1) * sizeof(WCHAR);
+        if (out)
+            for (i = 0; i <= queue_units; ++i)
+                ((WCHAR *)out)[i] = i < queue_units ? model_queue[i] : 0;
+        return ERROR_SUCCESS;
+    }
     if (!queued)
         return ERROR_FILE_NOT_FOUND;
     *type = REG_MULTI_SZ;
@@ -1051,6 +1198,15 @@ BOOL WINAPI fake_truncate(HANDLE h)
 static LONG WINAPI fake_flush_key(HKEY key)
 {
     (void)key;
+    if (model) {
+        unsigned i;
+        if (interrupted)
+            return ERROR_WRITE_FAULT;
+        for (i = 0; i < queue_units; ++i)
+            durable_queue[i] = model_queue[i];
+        durable_units = queue_units;
+        effect();
+    }
     return ERROR_SUCCESS;
 }
 
@@ -1298,7 +1454,13 @@ static LONG WINAPI fake_set_file_info(HANDLE h, struct file_io_status *io,
         if (g) {
             if (!rename->replace || g->pending || model_opened((unsigned)(g - media)))
                 return (LONG)0xC0000035L;
+            /* A loaded image can refuse to be replaced. */
+            if (refuse_replace && !lstrcmpiA(g->name, live_path))
+                return (LONG)0xC0000022L;
             g->name[0] = 0;
+            /* FAT: the old name goes and the new one comes in two steps. */
+            if (driver_route && !use_ntfs)
+                effect();
         }
         if (interrupted)
             return -1;
@@ -1328,6 +1490,10 @@ void *real_resolve(const char *module, const char *name, enum setup_os min_os)
         return setter_missing ? NULL : (void *)fake_set_file_info;
     if (!lstrcmpA(name, "MoveFileExA"))
         return (void *)fake_move_ex;
+    if (!lstrcmpA(name, "RegEnumValueW"))
+        return (void *)fake_queue_enum;
+    if (!lstrcmpA(name, "RegDeleteValueW"))
+        return (void *)fake_queue_delete;
     if (fresh_registry_path && !lstrcmpA(name, "NtDeleteKey"))
         return (void *)fake_delete_key;
     if (!lstrcmpA(name, "GetFileSecurityA"))
@@ -2157,8 +2323,8 @@ static void route_system(struct real_system *r, int ntfs)
     lstrcpyA(r->record_dir, record_dir);
     lstrcpyA(r->package_dir, "D:\\PKG\\NT");
     r->family = SETUP_NT34;
-    r->os = OS_NT40;
-    r->os_major = 4;
+    r->os = route_os ? (enum setup_os)route_os : OS_NT40;
+    r->os_major = r->os == OS_NT40 ? 4 : 3;
     r->fs = ntfs ? FS_NTFS : FS_FAT;
 }
 
@@ -2206,6 +2372,18 @@ static int exact_live(struct real_system *r, const struct setup_step *s,
     return inspect(r, &s->object, &live) == PORT_OK && matching(&live, wanted);
 }
 
+static int wide_name_has(const char *name, const char *part)
+{
+    int n = lstrlenA(part), i;
+    for (; lstrlenA(name) >= n; ++name) {
+        for (i = 0; i < n && upper(name[i]) == upper(part[i]); ++i)
+            ;
+        if (i == n)
+            return 1;
+    }
+    return 0;
+}
+
 /* Proofs, stages and the temporaries named after them. */
 static unsigned litter(void)
 {
@@ -2213,6 +2391,10 @@ static unsigned litter(void)
     for (i = 0; i < MODEL_FILES; ++i) {
         const char *name = media[i].name;
         int length = lstrlenA(name);
+        /* A cut while the net's copy is written can leave a file that
+         * nothing loads. */
+        if (wide_name_has(name, "\\Drivers\\RDB"))
+            continue;
         if (length > 4 && (!lstrcmpiA(name + length - 4, ".RPL") ||
                            !lstrcmpiA(name + length - 4, ".NEW") || name[length - 1] == '$'))
             ++n;
@@ -2263,7 +2445,7 @@ static int route_setup(struct real_system *r, struct setup_step *s, int ntfs)
     package_byte = 37;
     s->action = STEP_WRITE;
     s->object.kind = OBJ_FILE;
-    lstrcpyA(s->object.name, "RDCHID\\README.TXT");
+    lstrcpyA(s->object.name, route_name);
     s->first_original.presence = STATE_ABSENT;
     if (inspect(r, &s->object, &s->expected) != PORT_OK ||
         s->expected.presence != STATE_ABSENT)
@@ -2385,7 +2567,8 @@ static int package_names(void)
     return ok;
 }
 
-static unsigned file_route_model(void)
+/* The upgrade, its cuts among it, for operations first to end - 1. */
+static unsigned file_route_model(unsigned first, unsigned end)
 {
     struct real_system r;
     struct setup_step s;
@@ -2397,7 +2580,7 @@ static unsigned file_route_model(void)
         ntfs = form != 0;
         nt31_security = form == 2;
         security_reads = 0;
-        for (operation = 0; operation < 3; ++operation) {
+        for (operation = first; operation < end; ++operation) {
             for (n = 0; ; ++n) {
                 enum setup_status status;
                 if (operation ? !installed_step(&r, &s, ntfs, operation) :
@@ -2405,7 +2588,8 @@ static unsigned file_route_model(void)
                     result |= 32;
                     goto done;
                 }
-                if (!n && operation == 1)
+                /* The refusals are read on the payload of RDCHID only. */
+                if (!n && operation == 1 && !driver_route)
                     result |= file_refusals(&r, &s);
                 if (ntfs && operation == 1) {
                     struct file_image installed;
@@ -2443,6 +2627,13 @@ static unsigned file_route_model(void)
                 if (!model_power(n && lost)) {
                     result |= 32;
                     goto done;
+                }
+                /* A loaded driver: whatever the cut, the start after it
+                 * leaves a file at the driver's name. */
+                if (driver_route) {
+                    model_boot();
+                    if (!model_find(live_path, 0))
+                        result |= 0x2000;
                 }
                 if (unheld)
                     result |= 8192;
@@ -2941,6 +3132,148 @@ static unsigned file_route_rules(void)
     return result;
 }
 
+/* Copies of the net that are still there. */
+static unsigned nets(void)
+{
+    unsigned i, n = 0;
+    for (i = 0; i < MODEL_FILES; ++i)
+        if (media[i].name[0] && wide_name_has(media[i].name, "\\Drivers\\RDB"))
+            ++n;
+    return n;
+}
+
+/* An upgrade of a driver that Windows has loaded, with the same cuts as above,
+ * on NT 3.1 to 4.0: where one rename replaces it, where that is refused and it
+ * is deleted, and where both are refused and it is renamed aside. Without the
+ * net the old driver keeps its name. */
+/* Whether the list still names a copy of the net. */
+static int net_listed(void)
+{
+    unsigned at = 0, target, next, i;
+    while (queue_pair(at, &target, &next)) {
+        char name[MAX_PATH];
+        for (i = 0; model_queue[at + i] && i < MAX_PATH - 1; ++i)
+            name[i] = (char)model_queue[at + i];
+        name[i] = 0;
+        if (wide_name_has(name, "\\RDB"))
+            return 1;
+        at = next;
+    }
+    return 0;
+}
+
+static unsigned loaded_driver_route(void)
+{
+    static const enum setup_os systems[] = { OS_NT31, OS_NT35, OS_NT351, OS_NT40 };
+    struct real_system r;
+    struct setup_step s;
+    unsigned result = 0, i, mode;
+    driver_route = 1;
+    live_path = "C:\\WIN\\System32\\Drivers\\RDCPS2.SYS";
+    route_name = "System32\\Drivers\\RDCPS2.SYS";
+    source_path = "D:\\PKG\\NT\\RDCPS2.SYS";
+    for (mode = 0; mode < 3; ++mode)
+    for (i = 0; i < 4; ++i) {
+        refuse_replace = mode > 0;
+        deny_unlink = mode > 1;
+        route_os = systems[i];
+        queue_old = systems[i] != OS_NT40;
+        delayed_deletes = 0;
+        result |= file_route_model(1, 2);
+        if (!queue_old && !delayed_deletes)
+            result |= 0x8000;
+        if (!installed_step(&r, &s, 1, 1) || save(&r, &s) != PORT_OK ||
+            replace_checked(&r, &s.object, &s.intended, &s.expected) != PORT_OK ||
+            !exact_live(&r, &s, &s.intended) || nets())
+            result |= 0x4000;
+        /* The start after it takes the old file and moves nothing. */
+        model_boot();
+        if (!exact_live(&r, &s, &s.intended) || nets())
+            result |= 0x4000;
+        /* The copy that a cut left goes when the plan closes. A file of
+         * other bytes at that name stays. */
+        {
+            char left[SETUP_ROOT];
+            unsigned other;
+            for (other = 0; other < 2; ++other) {
+                struct model_file *f;
+                if (!installed_step(&r, &s, 1, 1) || save(&r, &s) != PORT_OK ||
+                    heal_net(&r, &s.object, &s.intended, live_path, left) != PORT_OK ||
+                    (f = model_find(left, 0)) == NULL) {
+                    result |= 0x800;
+                    break;
+                }
+                if (other)
+                    live_bytes[f - media].p[0] ^= 1;
+                if (store_erase(&r, STORE_PLAN) != PORT_OK || !model_find(left, 0) != !other)
+                    result |= 0x800;
+                if (other)
+                    f->name[0] = 0;
+                queue_units = 0;
+            }
+        }
+        /* NT 3.x: the net's own value goes, and another one stays. */
+        if (queue_old) {
+            if (!installed_step(&r, &s, 1, 1) || save(&r, &s) != PORT_OK ||
+                !model_find("C:\\WIN\\other", 1) ||
+                !fake_move_ex("C:\\WIN\\other", "C:\\WIN\\there",
+                              MOVEFILE_DELAY_UNTIL_REBOOT) ||
+                replace_checked(&r, &s.object, &s.intended, &s.expected) != PORT_OK ||
+                !queue_drop(L"\\??\\C:\\WIN\\other") || net_listed())
+                result |= 0x2000000;
+        }
+        /* The list cannot be written: nothing is renamed. */
+        if (!installed_step(&r, &s, 1, 1) || save(&r, &s) != PORT_OK)
+            result |= 0x4000;
+        delay_refused = 1;
+        if (replace_checked(&r, &s.object, &s.intended, &s.expected) != PORT_PENDING ||
+            !exact_live(&r, &s, &s.expected) || nets() || queue_units)
+            result |= 0x1000;
+        delay_refused = 0;
+    }
+    route_os = queue_old = 0;
+    live_path = "C:\\WIN\\RDCHID\\README.TXT";
+    route_name = "RDCHID\\README.TXT";
+    source_path = "D:\\PKG\\README.TXT";
+    deny_unlink = driver_route = refuse_replace = 0;
+    model = use_ntfs = 0;
+    return result;
+}
+
+/* The descriptor that NT's convert leaves, and each thing that must not pass
+ * for it. */
+static int converted_forms(void)
+{
+    /* Header, owner S-1-5-32-544, and a list of one entry for S-1-1-0. */
+    static const BYTE form[] = {
+        1, 0, 0x04, 0x80, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 36, 0, 0, 0,
+        1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 32, 2, 0, 0,
+        2, 0, 28, 0, 1, 0, 0, 0,
+        0, 3, 20, 0, 0xff, 0x01, 0x1f, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0
+    };
+    /* Offset and value of one changed byte: the control with a protected
+     * list and with none, a user as the owner (S-1-5-21-...), SYSTEM's
+     * authority, two entries, a deny entry, an entry that nothing
+     * inherits, read access only, and Authenticated Users. */
+    static const struct { BYTE at, value; } bad[] = {
+        { 3, 0x90 }, { 2, 0 }, { 28, 21 }, { 27, 1 }, { 40, 2 }, { 44, 1 },
+        { 45, 0 }, { 45, 0x10 }, { 48, 0xa9 }, { 59, 5 }, { 60, 11 }, { 0, 2 }
+    };
+    BYTE d[sizeof(form)];
+    unsigned i, k;
+    if (!converted_form(form, sizeof(form)) || converted_form(form, sizeof(form) - 1) ||
+        converted_form(form, 12))
+        return 0;
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        for (k = 0; k < sizeof(form); ++k)
+            d[k] = form[k];
+        d[bad[i].at] = bad[i].value;
+        if (converted_form(d, sizeof(d)))
+            return 0;
+    }
+    return 1;
+}
+
 void FileTestEntry(void)
 {
     int basic = test_file_logic();
@@ -2951,15 +3284,20 @@ void FileTestEntry(void)
         ExitProcess(0x200 | basic);
     if (!package_names())
         ExitProcess(0x400);
+    if (!converted_forms())
+        ExitProcess(0x401);
     groups = group_list_fixture();
     result = file_regressions();
     if (!groups && !result) {
-        unsigned route = file_route_model();
+        unsigned route = file_route_model(0, 3);
         if (route)
             ExitProcess(0x10000 | route);
         route = file_route_rules();
         if (route)
             ExitProcess(0x20000 | route);
+        route = loaded_driver_route();
+        if (route)
+            ExitProcess(0x30000 | route);
     }
     result |= file_security_size();
     result |= exact_file_holds();

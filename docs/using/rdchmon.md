@@ -101,11 +101,10 @@ the save after ten minutes or when Setup asks RDCHMON to exit.
 A save started from the menu or by its key ends with a notice at the status
 icon, and no window opens: `Saved to <folder>. Click to open the folder.`
 A save that fails says `The files could not be saved.` Click the
-notice to open that save's folder. Windows 2000 reports no click on its
-balloons, so the sentence is left out there.
+notice to open that save's folder.
 
-The notice is a balloon on Windows 2000, XP, Vista, 7 and Me. On Windows 95,
-98 and NT 4.0, when the icon is hidden or not there, when balloon tips are
+The notice is a balloon on Windows XP, Vista and 7. On Windows 95, 98, Me,
+NT 4.0 and 2000, whose shell shows no balloon or reports no click on it, when the icon is hidden or not there, when balloon tips are
 switched off (EnableBalloonTips), and when a path is too long
 for a balloon, RDCHMON shows its own window in the tray corner; it takes no
 focus and closes after 15 seconds. Windows NT 3.x has no tray: there the

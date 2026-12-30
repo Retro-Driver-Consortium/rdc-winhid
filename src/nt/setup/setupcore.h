@@ -409,6 +409,9 @@ struct setup_system {
     int host_present, host_class, host_kit;
     unsigned host_fix, host_note;
     unsigned hosted_found; /* Components of the hosted table with a device record. */
+    /* CMP_PAD where the HID class stand-in answers and shows no HID game pad:
+     * one plugged in later is served, so the part can be chosen by hand. */
+    unsigned pad_by_hand;
     /* The IDs of the USB touch pads this computer has shown (REG_MULTI_SZ),
      * after those an earlier installation wrote; absent without any. */
     struct setup_snapshot touchpad_ids;

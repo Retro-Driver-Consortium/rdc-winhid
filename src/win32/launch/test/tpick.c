@@ -41,9 +41,15 @@ int main(void)
         { LAUNCH_NT, 6, 1, LAUNCH_X86, "nt-x86" },
         { LAUNCH_NT, 6, 1, LAUNCH_AMD64, "nt-x64" },
         { LAUNCH_NT, 6, 1, LAUNCH_ARCH_OTHER, NULL },
-        { LAUNCH_NT, 6, 2, LAUNCH_X86, NULL },
-        { LAUNCH_NT, 6, 3, LAUNCH_AMD64, NULL },
-        { LAUNCH_NT, 10, 0, LAUNCH_AMD64, NULL },
+        { LAUNCH_NT, 6, 2, LAUNCH_X86, "nt-x86" },
+        { LAUNCH_NT, 6, 2, LAUNCH_AMD64, "nt-x64" },
+        { LAUNCH_NT, 6, 3, LAUNCH_X86, "nt-x86" },
+        { LAUNCH_NT, 6, 3, LAUNCH_AMD64, "nt-x64" },
+        { LAUNCH_NT, 10, 0, LAUNCH_X86, "nt-x86" },   /* 10 and 11: build 19045, 22631 and up */
+        { LAUNCH_NT, 10, 0, LAUNCH_AMD64, "nt-x64" },
+        { LAUNCH_NT, 6, 2, LAUNCH_ARCH_OTHER, NULL },
+        { LAUNCH_NT, 6, 3, LAUNCH_ARCH_OTHER, NULL },
+        { LAUNCH_NT, 10, 0, LAUNCH_ARCH_OTHER, NULL },
     };
     char path[64], line[128];
     unsigned i;
@@ -54,6 +60,12 @@ int main(void)
             printf("FAIL system row %u\n", i);
             ++failed;
         }
+
+    /* ARM64 (AA64h) shows an x86 or x64 view of itself to these programs. */
+    CHECK(launch_machine(0x014c, LAUNCH_X86) == LAUNCH_X86);
+    CHECK(launch_machine(0x8664, LAUNCH_AMD64) == LAUNCH_AMD64);
+    CHECK(launch_machine(0xaa64, LAUNCH_X86) == LAUNCH_ARCH_OTHER);
+    CHECK(launch_machine(0xaa64, LAUNCH_AMD64) == LAUNCH_ARCH_OTHER);
 
     CHECK(is(launch_tail("SETUP.EXE"), ""));
     CHECK(is(launch_tail("SETUP  /yes "), "  /yes "));

@@ -255,6 +255,10 @@ static int f_set(void *ctx, const char *key, const char *value, unsigned long ty
     struct fkey *k;
     struct fake *f = ctx;
     if (down(ctx) || (f->fail_set && !--f->fail_set)) return S9X_FAIL;
+    if (value && f->fail_once[0] && ieq(f->fail_once, value)) {
+        if (!--f->fail_once_times) f->fail_once[0] = 0;
+        return S9X_FAIL;
+    }
     k = walk(&((struct fake *)ctx)->hklm, key, 1);
     set_val(k, value, type, data, size);
     return S9X_OK;
@@ -266,6 +270,11 @@ static int f_delete_value(void *ctx, const char *key, const char *value)
     struct fval **p;
     if (down(ctx)) return S9X_FAIL;
     if (value && ((struct fake *)ctx)->fail_del[0] && ieq(((struct fake *)ctx)->fail_del, value)) return S9X_FAIL;
+    if (((struct fake *)ctx)->guard_del[0] && ieq(((struct fake *)ctx)->guard_del, key)) {
+        struct fake *f = ctx;
+        struct fkey *g = walk(&f->disk, f->guard_key, 0);
+        if (!g || !find_val(g, f->guard_name)) f->unguarded++;
+    }
     k = walk(&((struct fake *)ctx)->hklm, key, 0);
     if (!k) return S9X_ABSENT;
     for (p = &k->vals; *p; p = &(*p)->next) {
@@ -584,6 +593,10 @@ static int f_dir_entry(void *ctx, const char *dir, unsigned long index, char *na
 {
     struct fake *f = ctx;
     unsigned i;
+    if (f->dir_fails) {
+        f->dir_fails = 0;
+        return S9X_FAIL;
+    }
     for (i = 0; i < FMAX_FILES; i++) {
         if (!f->files[i].used || !in_dir(f->files[i].path, dir)) continue;
         if (index--) continue;
@@ -693,9 +706,22 @@ static int f_driver_devices(void *ctx, unsigned char *buf, unsigned long cap, un
     return S9X_OK;
 }
 
+static int f_start_mark(void *ctx, int set)
+{
+    struct fake *f = ctx;
+    if (set && !f->no_mark && !f->crashed) f->mark = 1;
+    return f->mark;
+}
+
 static void f_wait_ms(void *ctx, unsigned long ms)
 {
     ((struct fake *)ctx)->waited_ms += ms;
+}
+
+static int f_stop_status(void *ctx)
+{
+    ((struct fake *)ctx)->stops++;
+    return 1;
 }
 
 /* ---- the helper ---- */
@@ -823,6 +849,8 @@ static int section_files(const char *text, const char *sec, struct s9x_idlist *f
 static int f_helper(void *ctx, const char *helper_dir, const char *job, char *out, unsigned size)
 {
     struct fake *f = ctx;
+    char name[512];             /* a DeviceDesc can be longer than a path */
+    int nocm = 0, smb;
     char what[64], dev[260], inf[260], sec[128], key[400], cls[400], val[260], clsname[64];
     char *text;
     struct s9x_span v;
@@ -832,6 +860,15 @@ static int f_helper(void *ctx, const char *helper_dir, const char *job, char *ou
     if (f->outstanding) return S9X_PENDING;
     if (down(f)) return S9X_FAIL;
     f->jobs++;
+    if (f->fail_after_job[0] && strstr(job, "JOB install")) {
+        strcpy(f->fail_once, f->fail_after_job);
+        f->fail_after_job[0] = 0;
+        f->fail_once_times = 2;
+    }
+    if (f->dir_after_job && strstr(job, "JOB install")) {
+        f->dir_after_job = 0;
+        f->dir_fails = 1;
+    }
     strncpy(f->last_job, job, sizeof(f->last_job) - 1);
     if (strstr(job, "HIDDEV.INF")) strncpy(f->back_job, job, sizeof(f->back_job) - 1);
     if (f->helper == H_ABSENT) return S9X_FAIL;
@@ -912,7 +949,18 @@ static int f_helper(void *ctx, const char *helper_dir, const char *job, char *ou
         result(out, size, "failed ERR_DI_BAD_INF 510");
         return S9X_OK;
     }
-    if (!walk(&f->hklm, key, 0) || !dev_present(f, dev)) {
+    {
+        char flags[64];
+        job_field(job, "FLAGS", flags, sizeof(flags));
+        nocm = strstr(flags, "nocm") != 0;
+        if (!nocm && strlen(f->live_installs) + strlen(dev) + 2 < sizeof(f->live_installs))
+            sprintf(f->live_installs + strlen(f->live_installs), "%s\n", dev);
+    }
+    /* A controller without its name and class is in no list of SETUPX. */
+    smb = fake_reg_get_str(f, key, "HardwareID", val, sizeof(val)) && strstr(val, "CC_0C05");
+    if (!walk(&f->hklm, key, 0) || !dev_present(f, dev) ||
+        (smb && (f->unlisted || !fake_reg_get_str(f, key, "DeviceDesc", name, sizeof(name)) ||
+                 !fake_reg_get_str(f, key, "Class", val, sizeof(val))))) {
         result(out, size, "not-present");
         return S9X_OK;
     }
@@ -964,6 +1012,11 @@ static int f_helper(void *ctx, const char *helper_dir, const char *job, char *ou
             }
         }
     }
+    if (f->hollow_install) {
+        free(text);
+        result(out, size, "installed");
+        return S9X_OK;
+    }
     if (!fake_reg_get_str(f, key, "Driver", val, sizeof(val)) ||
         (sprintf(cls, "System\\CurrentControlSet\\Services\\Class\\%s", val),
          !fake_key_exists(f, 0, cls))) {
@@ -998,6 +1051,7 @@ static int f_helper(void *ctx, const char *helper_dir, const char *job, char *ou
     if (f->other_inf[0]) fake_text(f, f->other_inf, "someone else's INF");
     fake_reg_str(f, key, "DeviceDesc", "Installed device");
     fake_reg_str(f, key, "Mfg", "Installed maker");
+    if (smb) fake_reg_str(f, key, "Class", clsname);
     if (strstr(text, "LogConfig=")) {
         char lc[460];
         static const unsigned char irq[4] = { 12, 0, 0, 0 };
@@ -1007,7 +1061,7 @@ static int f_helper(void *ctx, const char *helper_dir, const char *job, char *ou
     copy_inf_to_other(f, inf, cls);
     free(text);
     result(out, size, f->helper == H_FAIL_DEVICE && ieq(f->fail_device, dev) ? "failed ERR_DI_BAD_INF 510"
-                                                                             : "installed");
+                                                                             : f->nocm_restarts && nocm ? "installed-restart" : "installed");
     return S9X_OK;
 }
 
@@ -1151,6 +1205,7 @@ void fake_power_on(struct fake *f)
     f->outstanding = 0;
     f->lock_running = 0;
     f->lock_held = 0;
+    f->mark = 0;
     for (i = 0; i < FMAX_FILES; i++) f->files[i].inuse = 0;
 }
 
@@ -1233,6 +1288,10 @@ void fake_device(struct fake *f, const char *path, const char *ids, int present)
     sprintf(key, "Enum\\%s", path);
     fake_reg_key(f, key);
     if (ids && *ids) fake_reg_str(f, key, "HardwareID", ids);
+    if (ids && strstr(ids, "CC_0C05")) {
+        fake_reg_str(f, key, "DeviceDesc", "PCI System Management Bus");
+        fake_reg_str(f, key, "Class", "Unknown");
+    }
     if (present) {
         sprintf(key, "Config Manager\\Enum\\C29A%04X", n++);
         fake_reg_set(f, 1, key, "HardWareKey", S9X_REG_SZ, path, (unsigned long)strlen(path) + 1);
@@ -1332,6 +1391,8 @@ void fake_init(struct fake *f, struct s9x_sys *sys)
     sys->shortcut_create = f_shortcut;
     sys->driver_devices = f_driver_devices;
     sys->wait_ms = f_wait_ms;
+    sys->start_mark = f_start_mark;
+    sys->stop_status = f_stop_status;
     sys->short_path = f_short_path;
     sys->lock = f_lock;
     sys->file_patch = e_patch;

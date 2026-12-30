@@ -2217,7 +2217,7 @@ int aux_cmd(u8 c)
     if (c == 0xF4 && mock_ccb_enable_fail) kbc_busy_reads = 50001;
     return c == 0xF4 && mock_f4_fail ? -1 : 0;
 }
-u8 ps2tp_noscroll;
+u8 ps2tp_noscroll, ps2tp_noask;
 #include "../../core/ps2/tpoint.h"
 TP_SETTINGS ps2tp_stick_cfg;          /* ps2tp.c */
 int ps2tp_enable(void) { return !aux_cmd(0xF4); }
@@ -7706,17 +7706,17 @@ static void test_pad_settings(void)
         {"TouchpadTap", 4, 4, 0}, {"TouchpadTapDrag", 3, 4, 0}, {"TouchpadSwipe", 4, 4, 0},
         {"TouchpadScroll", 4, 4, 1}, {"TouchpadEdgeScroll", 4, 4, 0}, {"TouchpadTapTime", 4, 4, 80},
         {"TouchpadSpeed", 4, 4, 1000}, {"TouchpadScrollSpeed", 4, 4, 10}, {"StickMiddleScroll", 4, 4, 0},
-        {"StickSensitivity", 4, 4, 255}, {"StickSpeed", 4, 4, 0}, {NULL, 0, 0, 0}};
+        {"StickSensitivity", 4, 4, 255}, {"StickSpeed", 4, 4, 0}, {"StickResetCheck", 4, 4, 0}, {NULL, 0, 0, 0}};
     static const struct test_pad_value high[] = {
         {"TouchpadTap", 4, 4, 2}, {"TouchpadTapDrag", 4, 4, 2}, {"TouchpadSwipe", 4, 4, 2},
         {"TouchpadScroll", 4, 4, 3}, {"TouchpadEdgeScroll", 4, 4, 1}, {"TouchpadTapTime", 4, 4, 1001},
         {"TouchpadSpeed", 4, 4, 9}, {"TouchpadScrollSpeed", 4, 4, 1001}, {"StickMiddleScroll", 4, 4, 2},
-        {"StickSensitivity", 4, 4, 256}, {"StickSpeed", 4, 4, 0xFFFFFFFFUL}, {NULL, 0, 0, 0}};
+        {"StickSensitivity", 4, 4, 256}, {"StickSpeed", 4, 4, 0xFFFFFFFFUL}, {"StickResetCheck", 4, 4, 2}, {NULL, 0, 0, 0}};
     static const struct test_pad_value text[] = {
         {"TouchpadTap", 1, 4, 0}, {"TouchpadTapDrag", 4, 2, 0}, {"TouchpadSwipe", 1, 4, 0},
         {"TouchpadScroll", 1, 4, 0}, {"TouchpadEdgeScroll", 1, 4, 0}, {"TouchpadTapTime", 4, 2, 80},
         {"TouchpadSpeed", 1, 4, 200}, {"TouchpadScrollSpeed", 1, 4, 200}, {"StickMiddleScroll", 1, 4, 0},
-        {"StickSensitivity", 1, 4, 5}, {"StickSpeed", 4, 2, 5}, {NULL, 0, 0, 0}};
+        {"StickSensitivity", 1, 4, 5}, {"StickSpeed", 4, 2, 5}, {"StickResetCheck", 1, 4, 0}, {NULL, 0, 0, 0}};
     const struct test_pad_value *bad[] = {NULL, high, text};
     unsigned i;
 
@@ -7725,14 +7725,14 @@ static void test_pad_settings(void)
     test_pad_values = set;
     hid_read_own_options();
     check(pad_cfg_is(0, 0, 0, 1, 0, 80, 80, 1000, 10), "pad settings: every value in range is taken");
-    check(ps2tp_noscroll && ps2tp_stick_cfg.Present ==
+    check(ps2tp_noscroll && ps2tp_noask && ps2tp_stick_cfg.Present ==
           (TP_PRESENT(TP_SET_SENSITIVITY) | TP_PRESENT(TP_SET_SPEED)) &&
           ps2tp_stick_cfg.Value[TP_SET_SENSITIVITY] == 255 && !ps2tp_stick_cfg.Value[TP_SET_SPEED],
-          "pad settings: the stick's three are taken");
+          "pad settings: the stick's four are taken");
     for (i = 0; i < 3; i++) {
         test_pad_values = bad[i];
         hid_read_own_options();
-        check(pad_cfg_is(1, 1, 1, 2, 2, 300, 300, 100, 100) && !ps2tp_noscroll && !ps2tp_stick_cfg.Present,
+        check(pad_cfg_is(1, 1, 1, 2, 2, 300, 300, 100, 100) && !ps2tp_noscroll && !ps2tp_noask && !ps2tp_stick_cfg.Present,
               i == 0 ? "pad settings: none there, the driver's own behaviour" :
               i == 1 ? "pad settings: out of range counts as not there" :
               "pad settings: a wrong type or size counts as not there");

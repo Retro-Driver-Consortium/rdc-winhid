@@ -1275,18 +1275,22 @@ static int EngineStatus(int status)
 }
 #endif
 
+ULONG SmbHostWaited = 0;
+
 /* Passive level: the clock that bounds both loops advances. */
 static int Sync(SMB_HOST *h, UCHAR Port, UCHAR Op, UCHAR Addr, UCHAR Cmd, const UCHAR *W, ULONG Wl, UCHAR *Buf)
 {
-    ULONG t0 = OsTimeMs();
+    ULONG t0 = OsTimeMs(), last = t0;
     UCHAR tmp[SMB_BLOCK_MAX];
     int r;
 
     for (;;) {
         r = Start(h, Port, Op, Addr, Cmd, W, Wl);
         if (r != SMB_BUSY || OsTimeMs() - t0 > 200) {
+            SmbHostWaited += (r == SMB_BUSY ? OsTimeMs() : last) - t0;
             break;
         }
+        last = OsTimeMs();      /* the transfer may run in Start: its time is no wait */
         OsStallUs(500);
     }
     if (r != SMB_OK) {

@@ -14,6 +14,10 @@
 #endif
 
 #include "rdchver.h"
+
+#define S9X_PAGE_NAME 61 /* a name a page shows has 60 characters at most */
+#define S9X_LABEL (S9X_PAGE_NAME + 16) /* a name and its number */
+#define S9X_PAGED 64
 #ifdef S9X_FAMILY_95
 #define S9X_FOLDER "95"
 #else
@@ -194,6 +198,7 @@ struct s9x_idlist {
 int s9x_devs_read(const struct s9x_sys *, const struct s9x_idlist *ps2_ids,
                   struct s9x_devs *);
 void s9x_devs_free(const struct s9x_sys *, struct s9x_devs *);
+int s9x_dev_present(const struct s9x_sys *, const char *path);
 int s9x_dev_reread(const struct s9x_sys *, const char *path, struct s9x_dev *);
 void s9x_dev_free(const struct s9x_sys *, struct s9x_dev *);
 int s9x_dev_matches(const struct s9x_dev *, const struct s9x_idlist *);
@@ -239,9 +244,13 @@ const struct s9x_kitfile *s9x_kit_find(const struct s9x_kit *, const char *folde
                                        const char *name);
 /* INF text: the hardware ids of every model of every manufacturer, or of
    the one named models section; and the files of the CopyFiles sections. */
-/* The description inf gives a device with one of the ids (a comma list), 0 if
-   it names none of them. */
-int s9x_inf_desc(const char *inf, const char *ids, char *out, unsigned size);
+/* What inf says of a device with one of the ids (a comma list), 0 if it names
+   none of them: the description, and where they can be read the install
+   section, the id matched and the provider. */
+struct s9x_model {
+    char desc[128], section[S9X_MAX_NAME], id[S9X_MAX_NAME], provider[64];
+};
+int s9x_inf_desc(const char *inf, const char *ids, struct s9x_model *m);
 int s9x_inf_models(const struct s9x_sys *, const char *inf, const char *section,
                    struct s9x_idlist *);
 int s9x_inf_copyfiles(const struct s9x_sys *, const char *inf, struct s9x_idlist *);
@@ -311,12 +320,18 @@ struct s9x_rec {
     char *unresolved;        /* "1": selected work an install left undone */
     char *unserved;          /* "1": one check at a start found no pointer;
                                 the next such one hands the PS/2 device back */
+    /* The restart owed: "none"; "owed", with the mark of the start it was
+       owed in, so that without that mark it has come; "unmarked" where no
+       mark could be made. No line (an older record) is as the last. */
+    char *restart;
+    char *checked;           /* "1": one check at a start left the next one a turn */
     /* The choice by device kind, as the last finished install left it
        (record 0011 section 3.5.9): the rows asked for, those cleared, and
        KIND:ROLE pairs of what is installed for them. */
     char *kinds, *declined, *routes;
     char *off;               /* the connections left out on the Devices page, as role bits */
     char *waiting;           /* the connections whose install waits, as role bits */
+    char *wait_for;          /* KIND:ROLE pairs they were asked for */
     /* Settings Setup changed for a kind left out: notp "1", it added /NOTP
        to Options; touch_was, the TouchEnable it replaced, or "absent". */
     char *notp, *touch_was;
@@ -523,6 +538,7 @@ struct s9x_eng {
     /* Windows 95: rdc-winwdm is new enough for the pads, and the HID class
        of rdc-usb-windows, which RDCUPAD.SYS imports, is there. */
     int wdmkit_pads, hidclass;
+    int pads_by_hand;        /* 95: no pad seen, and a HID one plugged in later is served */
     struct s9x_joy joy;
     struct s9x_kit kit;
     struct s9x_rec rec;
@@ -598,6 +614,15 @@ struct s9x_eng {
     int swap_open;
     int helper_ok;
     struct s9x_buf plan_text, manual, named;
+    /* The devices the pages have named, so that each keeps its label. */
+    struct s9x_paged {
+        char path[S9X_PATH], name[S9X_PAGE_NAME];
+        unsigned number; /* 0: the name alone */
+    } paged[S9X_PAGED];
+    unsigned paged_count;
+    int paging; /* s9x_describe writes a page, not the plan */
+    int labels_set; /* the plan's page is made: no label changes after it */
+    int takes_back; /* the plan last described removes or restores something */
     struct s9x_outcome out;
     int uninstall;
     int unresolved;           /* a selected component is not usable yet */
@@ -610,7 +635,18 @@ struct s9x_eng {
        undone by this run, and the record stays as it is (s9xsys.h). */
     int restoring;           /* a saved original goes back over Setup's file */
     int inf_waits;           /* an INF is deleted only at the next start: so are driver files */
-    int given_back;          /* a USB device runs on our driver until the restart */
+    int owed;                /* what runs differs from what the next start loads: a
+                                job asked with nocm, or a restored binding, that no
+                                undo has taken back */
+    int undo_stuck;          /* a job's own undo left something: the debt stays */
+    int asks;                /* the run ends asking for the restart */
+    int changes;             /* this run changed something Windows reads when it starts
+                                (s9xrun.c, the engine's table) */
+    int live_job;            /* ... and a device job changed what runs: no undo ends that */
+    int earlier;             /* the restart of an earlier run is not known to have come */
+    int by_hand;             /* this /verify was not started by its Run value */
+    int marked;              /* Setup or a check has run since Windows started, before this run */
+    char why[S9X_PATH + 80]; /* the first reason for a restart, for the log */
     int helper_pending;
 
     /* The application files (s9xapp.c): the kit's settings program and
@@ -631,6 +667,9 @@ struct s9x_eng {
 #define S9X_UNINSTALL_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RDCWinHid"
 #define S9X_RUNONCE_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"
 #define S9X_RUNONCE_VALUE "RDCWinHid"
+/* The check at a start has the same value name here (record 0033 section 7). */
+#define S9X_RUN_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define S9X_CHECK_WAIT_MS 5000UL
 /* The removal's last command at the next start (record 0033 section 8). */
 #define S9X_RMDIR_VALUE "RDCWinHidFolder"
 #define S9X_VXD_KEY "System\\CurrentControlSet\\Services\\VxD\\RDCHID"
@@ -709,6 +748,11 @@ void s9x_describe(struct s9x_eng *, struct s9x_buf *);
 int s9x_bus_places(struct s9x_eng *, const struct s9x_devs *ds);
 #endif
 void s9x_describe_retire(struct s9x_eng *, struct s9x_buf *);
+int s9x_windowed(const struct s9x_eng *);
+void s9x_describe_page(struct s9x_eng *, struct s9x_buf *);
+void s9x_set_labels(struct s9x_eng *);
+const char *s9x_page_label(struct s9x_eng *, const char *path, const char *other, char *out,
+                           unsigned size);
 /* The pointing parts installed now (S9X_P_*), and a connection's name. */
 unsigned s9x_parts_now(struct s9x_eng *);
 const char *s9x_conn_label(int role);
@@ -721,6 +765,9 @@ int s9x_refresh(struct s9x_eng *);
    concrete plan: the plan text and what it was made from. */
 int s9x_refacts(struct s9x_eng *);
 int s9x_fingerprint(struct s9x_eng *, char hex[65]);
+/* Nonzero for an SMBus controller with a part of what a stopped job of this
+   Setup wrote. */
+int s9x_bind_was_cut(struct s9x_eng *, const struct s9x_dev *);
 /* 1 the platform's Setup owns the bus files, 0 it does not, -1 unknown
    (record 0019 section 4: unreadable ownership leaves them alone). */
 int s9x_platform_owner(struct s9x_eng *);
@@ -759,6 +806,7 @@ void s9x_log_chosen(const struct s9x_eng *, const char *by);
 /* s9xkind.c: the choice by device kind (record 0033 section 5.1). */
 void s9x_solve(struct s9x_eng *);
 void s9x_describe_rows(const struct s9x_eng *, struct s9x_buf *);
+int s9x_record_ahead(struct s9x_eng *);
 int s9x_record_choice(struct s9x_eng *);
 int s9x_exclusions(struct s9x_eng *, int driver, int add);
 /* s9xser.c: the serial touch screen. */
@@ -793,7 +841,7 @@ int s9x_replace(struct s9x_eng *, const char *path, const char *data, unsigned l
 /* The bytes of other programs' [rename] lines Setup works beside. */
 #define S9X_QUEUE_OTHERS 200UL
 int s9x_queue_clash(struct s9x_eng *);
-int s9x_runonce(struct s9x_eng *);
+int s9x_next_check(struct s9x_eng *);
 int s9x_wininit_has(struct s9x_eng *, const char *dst, const char *src);
 int s9x_file_matches(struct s9x_eng *, const char *path, const char *hex);
 int s9x_version_of(struct s9x_eng *, const char *path, unsigned long *ms,
@@ -828,6 +876,7 @@ int s9x_joy_check(struct s9x_eng *, const struct s9x_obj *);
 int s9x_joy_begun(struct s9x_eng *);
 #endif
 int s9x_uninstall(struct s9x_eng *);
+int s9x_no_next_check(struct s9x_eng *);
 int s9x_verify(struct s9x_eng *, int after_restart);
 /* A USB touch device whose driver Windows could not load or start goes back
    to the driver it had. 0 when one could not. */
@@ -845,6 +894,8 @@ int s9x_helper_job(struct s9x_eng *, const char *job, const char *device,
 int s9x_publish_ps2(struct s9x_eng *);
 int s9x_delete_rdchps(struct s9x_eng *, const char *path);
 int s9x_publish_smbus(struct s9x_eng *);
+int s9x_smbus_describe(struct s9x_eng *, const char *instance, int over);
+int s9x_smbus_is_look(const char *value);
 int s9x_import_pair(struct s9x_eng *, const struct rdchup_ps2_restore *,
                     const char *dest);
 int s9x_fresh_class(struct s9x_eng *, char *out, unsigned size,
@@ -881,6 +932,14 @@ int s9x_guard_rollback(struct s9x_eng *, struct s9x_jobguard *);
 int s9x_guard_claim(struct s9x_eng *, struct s9x_jobguard *, const char *component);
 void s9x_guard_free(struct s9x_eng *, struct s9x_jobguard *);
 int s9x_write_record(struct s9x_eng *, const char *phase);
+/* A restart is owed for why (and what); s9xrun.c. */
+void s9x_owe(struct s9x_eng *, const char *why, const char *what);
+int s9x_owed_earlier(struct s9x_eng *);
+int s9x_debt(struct s9x_eng *);
+int s9x_debt_line(struct s9x_eng *, const char *phase);
+int s9x_keep_debt(struct s9x_eng *);
+/* path is one of the settings program's Start menu items; s9xapp.c. */
+int s9x_app_item(const char *path);
 void s9x_name(struct s9x_eng *, const char *what, const char *path);
 
 /* s9xapp.c: RDCHCF32.EXE from the kit's tools folder, the Control Panel

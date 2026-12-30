@@ -237,6 +237,7 @@ void SmbHostService(SMB_HOST *h) { (void)h; }
 void SmbHostStart(SMB_HOST *h) { (void)h; }
 void SmbHostSettle(SMB_HOST *h) { (void)h; }
 void SmbHostProbe(UCHAR b, UCHAR d, UCHAR f, ULONG i, ULONG c) { (void)b; (void)d; (void)f; (void)i; (void)c; }
+ULONG SmbHostWaited;
 BOOLEAN SmbHostIdle(SMB_HOST *h) { (void)h; return (BOOLEAN)(!g_started && !g_other); }
 int SmbReadByteData(SMB_HOST *h, UCHAR p, UCHAR a, UCHAR c) { (void)h; (void)p; Transfer('b', a, c, NULL, 0); return c == 0xFD ? 2 : 0; }
 int SmbWriteByte(SMB_HOST *h, UCHAR p, UCHAR a, UCHAR c) { (void)h; (void)p; Transfer('w', a, c, NULL, 0); return SMB_OK; }
@@ -690,6 +691,8 @@ static void t_error_takes(void)
     g_short = 1;                                /* a release in a short block */
     Motion(0, 0, 0);
     Run(p, 40);
+    chk(g_buttons == 1, "stick: a button waits for the stick's word behind a short block");
+    Run(p, 5000);
     chk(g_buttons == 0, "stick: no button stays down behind a short block");
     Motion(0, 0, 1);
     Run(p, 40);
@@ -846,13 +849,16 @@ static void t_short(void)
     g_flag = 2;                                 /* the X of the next packet */
     Motion(7, 9, 1);
     Run(p, 40);
-    chk(g_x == 0 && g_y == 0 && g_buttons == 0, "stick: a flagged byte splices no motion and lets go");
+    chk(g_x == 0 && g_y == 0 && g_buttons == 1, "stick: a flagged byte splices no motion");
     Motion(1, 0, 0);
     Run(p, 40);
-    chk(g_x == 0 && g_y == 0, "stick: the first packet after a flagged byte is let go");
+    chk(g_x == 1 && g_y == 0 && g_buttons == 0, "stick: the packet after a flagged byte");
+    Motionless();
+    g_flag = 2;
+    Motion(7, 9, 0);
     Motion(1, 0, 0);
     Run(p, 40);
-    chk(g_x == 1 && g_y == 0, "stick: the packet after it");
+    chk(g_x == 0 && g_y == 0, "stick: a read with a flagged byte moves nothing");
     Unload(p);
 
     Model();

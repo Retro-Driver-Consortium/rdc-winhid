@@ -11,7 +11,7 @@
 
 Plug the pad in and run Setup. Setup finds the pad and selects "USB touch pads".
 
-On Windows 98, Me and 2000 to 7, Setup can also install drivers for some USB touch panels, Wacom pen tablets and Apple trackpads. They are untried. Touch panels and Wacom tablets share one row and Apple trackpads have their own; Setup does not tick them by itself.
+On Windows 98, Me and 2000 to 7, Setup can also install drivers for some USB touch panels, Wacom pen tablets and Apple trackpads. Touch panels and Wacom tablets share one row and Apple trackpads have their own; Setup does not tick them by itself.
 
 After removing this driver from a Magic Trackpad 2, unplug it and plug it in again.
 

@@ -7,6 +7,8 @@ advapi32.dll GetKernelObjectSecurity OS_NT31 Read the exact file descriptor, SAC
 advapi32.dll GetTokenInformation OS_NT31 Query newer token classes only after the caller checks for Vista.
 advapi32.dll RegDeleteKeyExA OS_OTHER Delete from the native registry view after the Vista version and architecture checks.
 advapi32.dll RegDeleteValueA OS_OTHER Take the status program out of the logon list; resolved so that a host fixture sees it.
+advapi32.dll RegDeleteValueW OS_NT31 Take back Setup's own recorded move; Windows 95 to Me lack the name.
+advapi32.dll RegEnumValueW OS_NT31 Read the NT 3.x list of recorded moves; Windows 95 to Me lack the name.
 advapi32.dll RegOpenKeyExA OS_OTHER Select the native registry view after XP x64 checks or read installing-context signing policy on 5.x.
 advapi32.dll SetKernelObjectSecurity OS_NT31 Restore the exact file descriptor, SACL included, through the stage handle.
 cfgmgr32.dll CM_Get_DevNode_Status OS_OTHER Distinguish a running devnode from a configured binding.
@@ -17,6 +19,7 @@ kernel32.dll CreatePipe OS_OTHER Carry the request and the reply of the native w
 kernel32.dll FlushFileBuffers OS_OTHER Write out the system volume after Windows copied driver files.
 kernel32.dll GetNativeSystemInfo OS_OTHER Discover the native architecture after a successful WOW64 probe.
 kernel32.dll IsWow64Process OS_OTHER Architecture discovery checks the running version before probing WOW64.
+kernel32.dll IsWow64Process2 OS_OTHER Names the processor itself where the system has it: an ARM64 one shows x86 and x64 views.
 kernel32.dll Module32First OS_OTHER Read the main executable of a candidate process.
 kernel32.dll QueryDosDeviceA OS_NT31 Resolve a COM link to its serial device for the serial touch port checks.
 kernel32.dll MoveFileExA OS_NT31 File replacement and the deferred rename route use the gated implementation.
@@ -28,7 +31,7 @@ kernel32.dll ProcessIdToSessionId OS_OTHER Compare only within the Setup session
 ntdll.dll NtSetInformationFile OS_NT31 Publish or unlink the file rechecked through the same handle.
 ntdll.dll NtDeleteKey OS_NT31 Delete the verified, empty registry key through its open handle.
 rpcrt4.dll UuidCreate OS_NT31 Generate a locally unique input for the volatile calibration nonce.
-ntdll.dll RtlGetVersion OS_OTHER Read the native version for newer-system diagnostics after the reported version check.
+ntdll.dll RtlGetVersion OS_NT31 Read the running version where the reported one can be a compatibility mode; NT 4.0 and earlier lack the name.
 psapi.dll EnumProcessModules OS_NT351 Locate the main module of a candidate on NT 3.51 and 4.0.
 psapi.dll GetModuleFileNameExA OS_NT351 Read the candidate executable path on NT 3.51 and 4.0.
 setupapi.dll SetupDiCreateDeviceInfoList OS_OTHER Open the exact input devnode for post-boot verification.

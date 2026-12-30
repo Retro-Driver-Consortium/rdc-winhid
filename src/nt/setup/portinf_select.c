@@ -970,6 +970,7 @@ struct pads {
     const char *models, *reference;
     struct x86_instance *out;
     unsigned limit, count;
+    int games;                          /* the game pad roles */
     struct x86_instance candidate;
 };
 
@@ -986,6 +987,12 @@ static enum setup_status pad_visit(void *context, const struct sel_api *a, HDEVI
     if (status != PORT_OK || p->candidate.presence == INF_UNRESOLVED)
         return PORT_CONFLICT;
     if (p->candidate.presence != INF_PRESENT)
+        return PORT_OK;
+    /* A composite device has a game pad's VID and PID as a whole, its other
+     * functions included: it stays with Windows, and so do its interfaces,
+     * which the INF does not name. */
+    if (p->games && multi_has(p->candidate.compatible, p->candidate.compatible_len,
+                              "USB\\COMPOSITE"))
         return PORT_OK;
     status = models_hold(a, p->inf, p->models, &p->candidate, 0);
     if (status == PORT_NO_CHANGE)
@@ -1287,6 +1294,7 @@ enum setup_status x86_select_pads(struct x86_state *st, enum x86_role role, cons
         p.reference = reference;
         p.out = out;
         p.limit = limit;
+        p.games = role == X86_PAD2 || role == X86_PADX;
         status = walk(&a, 0, pad_visit, &p);
     }
     for (i = 0; status == PORT_OK && i < p.count; ++i)

@@ -131,13 +131,17 @@ static int bound(const struct s9x_dev *d)
 static unsigned parts_now(struct s9x_eng *e)
 {
     struct s9x_span v;
-    char path[S9X_PATH];
+    char path[S9X_PATH], mark[8];
     unsigned parts = 0, i;
 
     for (i = 0; i < e->devs.count; i++) {
         const struct s9x_dev *d = &e->devs.v[i];
         if (bound(d) && d->kind == RDCHUP_PS2_MOUSE) parts |= S9X_P_PS2;
         if (bound(d) && d->kind == RDCHUP_SMBUS) parts |= S9X_P_SMBUS;
+        /* One a stopped run was still handing back. */
+        if (d->kind == RDCHUP_SMBUS && s9x_join(path, sizeof(path), S9X_ENUM, d->path) &&
+            s9x_reg_string(e->sys, path, RDCHUP_HANDBACK, mark, sizeof(mark)) == S9X_OK)
+            parts |= S9X_P_SMBUS;
     }
     if (file_row(e, e->env->sysdir, "RDCMOU.DRV") ||
         (s9x_ini_get(e->system_ini, "boot", "mouse.drv", &v) && span_eq(v, "rdcmou.drv")))
@@ -350,6 +354,33 @@ static unsigned role_kinds(int role)
     return kinds;
 }
 
+/* Role bits as the record holds them. */
+static unsigned role_bits(const char *p)
+{
+    unsigned bits = 0;
+    while (p && *p >= '0' && *p <= '9') bits = bits * 10 + (unsigned)(*p++ - '0');
+    return bits;
+}
+
+/* The kinds a connection that waited was asked for. A record that does not
+   name them (an earlier Setup's) asked for those it still lists among the
+   chosen kinds. Where it lists none, the one kind of the connection that is
+   not declined is it; with more than one left nobody can tell, and nothing
+   is taken as asked for. */
+static unsigned wait_kinds(const struct s9x_eng *e, int role)
+{
+    unsigned asked[RK_ROLE_COUNT], kinds = role_kinds(role), listed;
+    int r;
+    if (!(role_bits(e->rec.waiting) & RK_BIT(role))) return 0;
+    for (r = 0; r < RK_ROLE_COUNT; r++) asked[r] = 0;
+    if (e->rec.wait_for) routes_parse(e->rec.wait_for, asked);
+    if (asked[role]) return asked[role] & kinds;
+    listed = kinds_parse(e->rec.kinds) & kinds;
+    if (listed) return listed;
+    kinds &= ~kinds_parse(e->rec.declined);
+    return kinds & (kinds - 1) ? 0 : kinds;
+}
+
 static void from_record(struct s9x_eng *e)
 {
     struct rk_input *in = &e->kin;
@@ -414,15 +445,25 @@ static void usb_waits_not(struct rk_result *a)
     for (k = 0; k < RK_KIND_COUNT; k++) a->pending |= a->kind_pending[k];
 }
 
-/* Role bits as the record holds them. */
-static unsigned role_bits(const char *p)
-{
-    unsigned bits = 0;
-    while (p && *p >= '0' && *p <= '9') bits = bits * 10 + (unsigned)(*p++ - '0');
-    return bits;
-}
-
 /* ---- the answer ---- */
+
+/* A /untried-* switch asks for its group's connection where the group's box
+   could be ticked: a device of the group is there. */
+static int untried_asked(const struct s9x_eng *e, int role)
+{
+    int g = role == RK_R_USB_TOUCH ? S9X_UNT_PANELS :
+            role == RK_R_USB_TOUCHPAD ? S9X_UNT_APPLE : -1;
+    const struct s9x_comp *c;
+    unsigned i;
+
+    if (g < 0 || (g == S9X_UNT_APPLE ? e->opt->untried_apple : e->opt->untried_touch) != 1 ||
+        !e->untried_offered[g])
+        return 0;
+    c = &e->comp[s9x_untried_comp(g)];
+    for (i = 0; i < e->devs.count; i++)
+        if (e->devs.v[i].present && s9x_dev_matches(&e->devs.v[i], &c->untried)) return c->offered;
+    return 0;
+}
 
 void s9x_solve(struct s9x_eng *e)
 {
@@ -468,12 +509,13 @@ void s9x_solve(struct s9x_eng *e)
         e->rows_read = 1;
     }
     {
-        /* A kind asked for with /ADD: brings its connections back. */
+        /* A kind asked for with /ADD: brings its connections back, and an
+           /untried-* switch its own. */
         unsigned add = e->opt->sw.add_all ? RK_ALL_KINDS & ~e->opt->sw.drop : e->opt->sw.add;
         unsigned off;
         int role;
         for (role = 0; role < RK_ROLE_COUNT && !e->rows_added; role++)
-            if (role_kinds(role) & add) {
+            if ((role_kinds(role) & add) || untried_asked(e, role)) {
                 e->rows_off &= ~RK_BIT(role);
                 e->rows_unticked &= ~RK_BIT(role);
             }
@@ -484,6 +526,17 @@ void s9x_solve(struct s9x_eng *e)
         in->on_roles = e->rows_on;
         for (role = 0; role < RK_ROLE_COUNT; role++)
             if (off & RK_BIT(role)) in->rec_owned[role] = in->rec_live[role] = 0;
+    }
+    /* A device that waited brings the kinds it was asked for back once it
+       is there, in a run that shows no window too: /upgrade starts from the
+       recorded kinds alone. Not for a row the user cleared, nor a kind he
+       declined. */
+    if (in->record && !e->uninstall && e->opt->vxdonly != 1 && e->opt->verify != 1) {
+        unsigned waited = role_bits(e->rec.waiting) & ~e->rows_off & ~RK_BIT(RK_R_SERIAL_TOUCH);
+        int role;
+        for (role = 0; role < RK_ROLE_COUNT; role++)
+            if ((waited & RK_BIT(role)) && in->detect[role] >= RK_POSSIBLE)
+                in->rec_kinds |= wait_kinds(e, role) & ~in->rec_declined;
     }
     if (e->serial < 0) in->rec_owned[RK_R_SERIAL_TOUCH] = in->rec_live[RK_R_SERIAL_TOUCH] = 0;
     if (e->i2c_row < 0 && e->i2c_blind)
@@ -505,6 +558,15 @@ void s9x_solve(struct s9x_eng *e)
     in->upgrade = e->opt->upgrade == 1;
     in->sw = e->opt->sw;
     if (e->serial > 0) in->sw.add |= RK_BIT(RK_K_TOUCH);
+    /* An /untried-* switch asks for its kind as the group's tick does, also
+       where the run starts from the recorded kinds (/upgrade). */
+    /* A kind named with /DROP, or by ALL, stays dropped. */
+    if (untried_asked(e, RK_R_USB_TOUCH) && !e->untried_off[S9X_UNT_PANELS] &&
+        !e->opt->sw.drop_all && !(e->opt->sw.drop & RK_BIT(RK_K_TOUCH)))
+        in->sw.add |= RK_BIT(RK_K_TOUCH);
+    if (untried_asked(e, RK_R_USB_TOUCHPAD) && !e->untried_off[S9X_UNT_APPLE] &&
+        !e->opt->sw.drop_all && !(e->opt->sw.drop & RK_BIT(RK_K_TOUCHPAD)))
+        in->sw.add |= RK_BIT(RK_K_TOUCHPAD);
     in->choice_given = e->choice_given;
     in->choice = e->choice;
     if (e->i2c_row > 0 && e->i2c_blind) {
@@ -779,7 +841,7 @@ void s9x_conn_row(const struct s9x_eng *e, int index, struct s9x_conn *row)
                      e->kin.detect[c->role] == RK_NOT_FOUND ? 0 : -1;
     } else
         row->found = devices || detect >= RK_POSSIBLE;
-    if (!row->found && !row->on) row->usable = 0;
+    if (!row->found && !row->on && !(c->role == RK_R_USB_PAD && e->pads_by_hand)) row->usable = 0;
     if (c->role == RK_R_USB_TOUCH && usb_waits(e)) {
 #ifdef S9X_FAMILY_95
         append_line(row->detail, sizeof(row->detail),
@@ -807,11 +869,10 @@ static const struct {
     int role, kind;
     const char *label, *description;
 } untried_groups[S9X_UNT_COUNT] = {
-    { RK_R_USB_TOUCH, RK_K_TOUCH, "Untried USB touch panels and Wacom tablets",
-      "Drivers for some older USB touch panels and Wacom pen tablets. "
-      "They have never been tried on a real one." },
-    { RK_R_USB_TOUCHPAD, RK_K_TOUCHPAD, "Untried Apple USB trackpads",
-      "A driver for Apple USB trackpads. It has never been tried on a real one." }
+    { RK_R_USB_TOUCH, RK_K_TOUCH, "USB touch panels and Wacom tablets",
+      "Drivers for some older USB touch panels and Wacom pen tablets." },
+    { RK_R_USB_TOUCHPAD, RK_K_TOUCHPAD, "Apple USB trackpads",
+      "A driver for Apple USB trackpads." }
 };
 
 static int group_shown(const struct s9x_eng *e, int g)
@@ -922,9 +983,9 @@ static unsigned roles_installed(struct s9x_eng *e)
 void s9x_conn_start(struct s9x_eng *e)
 {
     const struct conn *c;
-    unsigned owned = 0, off = 0, installed, served = RK_PROGRAM_KINDS, added = 0, waiting = 0;
-    unsigned asked, untried = 0, waited = role_bits(e->rec.waiting);
-    int i, r, switched;
+    unsigned owned = 0, off = 0, installed, served = RK_PROGRAM_KINDS, added = 0;
+    unsigned asked, untried = 0, again = 0, waited = role_bits(e->rec.waiting), routes[RK_ROLE_COUNT];
+    int i, r, switched;     /* waited: for the serial box below */
 
     asked = e->opt->sw.add_all ? RK_ALL_KINDS & ~e->opt->sw.drop : e->opt->sw.add;
     for (i = 0; i < S9X_UNT_COUNT; i++)
@@ -935,6 +996,16 @@ void s9x_conn_start(struct s9x_eng *e)
     for (r = 0; r < RK_ROLE_COUNT; r++)
         if (e->kin.rec_owned[r]) owned |= RK_BIT(r);
     installed = roles_installed(e);
+    /* One the user cleared stays clear while its device is still bound: the
+       run that was to give it back stopped or failed, so the record's routes
+       still name it. One left out and bound since is installed. A row goes as
+       a whole: the I2C bus counts for three connections, and the routes can
+       name one of them. */
+    for (r = 0; r < RK_ROLE_COUNT; r++) routes[r] = 0;
+    if (e->rec.routes) routes_parse(e->rec.routes, routes);
+    for (i = 0; (c = conn_at(e, i)) != 0; i++)
+        for (r = 0; r < RK_ROLE_COUNT; r++)
+            if (routes[r] && (c->roles & RK_BIT(r))) installed &= ~(e->rows_unticked & c->roles);
     owned |= installed;
     /* A recorded kind stays ticked where a connection of it is recorded or
        installed: one that only waits is not installed. What is installed on
@@ -944,23 +1015,26 @@ void s9x_conn_start(struct s9x_eng *e)
         if (owned & RK_BIT(r)) served |= role_kinds(r);
         if ((installed & RK_BIT(r)) && !(role_kinds(r) & e->kin.rec_kinds)) added |= role_kinds(r);
     }
-    /* A recorded kind that nothing serves waits where an install left work
-       undone. The connection that waited starts ticked where its device is
-       found, so that the request is not lost, unless the user left it out;
-       it brings no driver until it is usable. */
-    if (e->rec.unresolved) waiting = e->kin.rec_kinds & ~served;
+    /* A connection that waited starts ticked where its device is found, so
+       that the request is not lost, unless the user left it out or declined
+       its kinds; it brings no driver until it is usable. */
     e->kinds_masked = e->kinds.ticked;
     for (i = 0; (c = conn_at(e, i)) != 0; i++) {
-        unsigned kinds = 0;
+        unsigned kinds = 0, waits = 0;     /* waits: of the routes that waited */
         int found = 0;
         if (c->roles & owned) continue;
         for (r = 0; r < RK_ROLE_COUNT; r++) {
             if (!(c->roles & RK_BIT(r))) continue;
             kinds |= role_kinds(r);
-            if (e->kin.detect[r] >= RK_POSSIBLE) found = 1;
+            if (e->kin.detect[r] >= RK_POSSIBLE) {
+                found = 1;
+                waits |= wait_kinds(e, r);
+            }
         }
-        if (found && !(c->roles & e->rows_unticked) && (c->roles & waited) && (kinds & waiting))
-            served |= kinds & waiting;
+        if (!(c->roles & e->rows_unticked) && (waits & ~e->kin.rec_declined)) {
+            served |= waits & e->kin.rec_kinds;     /* the facts put them there */
+            again |= waits & ~e->kin.rec_declined;
+        }
         else if (!(c->roles & untried) && !(found && (kinds & asked)))
             off |= c->roles;
     }
@@ -972,7 +1046,10 @@ void s9x_conn_start(struct s9x_eng *e)
     /* A switch names the choice itself. Else, on a first install the
        programs go with whatever is ticked. */
     if (!switched) {
-        e->choice = (e->kin.record ? e->kin.rec_kinds & served : RK_PROGRAM_KINDS) | (added & ~e->kinds.greyed);
+        /* With no record of a choice yet, a first install that stopped, the
+           ticks it recorded are all there is. */
+        e->choice = (e->kin.record ? e->kin.rec_kinds & served : RK_PROGRAM_KINDS | (again & ~e->kinds.greyed)) |
+                    (added & ~e->kinds.greyed);
         e->choice_given = 1;
     }
     s9x_solve(e);
@@ -984,17 +1061,26 @@ void s9x_conn_accept(struct s9x_eng *e)
 {
     static struct s9x_conn row;
     const struct conn *c;
-    unsigned owned = 0;
+    unsigned owned = 0, waited = role_bits(e->rec.waiting);
     int i, r;
 
     if (!e->rows_page) return;
     for (r = 0; r < RK_ROLE_COUNT; r++)
         if (e->kin.rec_owned[r]) owned |= RK_BIT(r);
     for (i = 0; (c = conn_at(e, i)) != 0; i++) {
+        int found = 0;
+        for (r = 0; r < RK_ROLE_COUNT; r++)
+            if ((c->roles & RK_BIT(r)) && e->kin.detect[r] >= RK_POSSIBLE) found = 1;
         s9x_conn_row(e, i, &row);
         if (row.on) e->rows_unticked &= ~c->roles;
-        /* An installed row the user cleared is recorded by the click. */
-        else if (row.usable && !(c->roles & owned)) e->rows_unticked |= c->roles;
+        /* A row that waited and shows no device starts clear, which is not
+           the user's doing: the I2C row can still be clicked then. A click,
+           and an installed row the user cleared, are recorded by the
+           toggle. The game pad row with no pad seen asked nothing of the
+           user either: a pad found on a later run is still taken. */
+        else if (row.usable && !(c->roles & owned) && (found || !(c->roles & waited))
+                 && !(c->role == RK_R_USB_PAD && e->pads_by_hand))
+            e->rows_unticked |= c->roles;
     }
 }
 
@@ -1131,13 +1217,95 @@ int s9x_ps2_alone(struct s9x_eng *e)
     return 1;
 }
 
+/* The rows the user cleared, for the record. While the install runs, keep
+   leaves those cleared before in it too: the earlier kinds and routes are
+   still the record's, and a stop must not free a row for them. */
+static int record_off(struct s9x_eng *e, int keep)
+{
+    struct s9x_buf o;
+    s9x_buf_init(&o, e->sys);
+    s9x_buf_dec(&o, (unsigned long)(e->rows_unticked | (keep ? role_bits(e->rec.off) : 0)));
+    return take_text(&o, &e->rec.off);
+}
+
+/* The kinds the user declined, for the record. The page starting clear
+   declines no kind: what the user left clear is recorded by connection, and
+   another connection of the kind is still added by a later run that does not
+   ask. */
+static unsigned declined_now(const struct s9x_eng *e)
+{
+    return e->kinds.rec_declined & ~(e->rows_page ? e->kinds_masked & ~e->kin.rec_declined : 0);
+}
+
+/* The choice as it goes into the record before anything of the run is placed,
+   so that a stop loses none of it. It only ever narrows what the last
+   finished run chose, but for the rows ticked on the page, which wait:
+   - the rows cleared now are left out, beside those cleared before;
+   - a row ticked on the page, with its device there and nothing installed on
+     it yet, is recorded as waiting with the kinds asked of it, and one that
+     waited keeps its kinds by name, as they may be among those left out;
+   - where the choice was made on the page, no kind stays that it leaves out.
+     A run whose switches name the choice keeps the one before it until its
+     end, so that a stop leaves that one. */
+int s9x_record_ahead(struct s9x_eng *e)
+{
+    struct s9x_buf k, d, f, w;
+    unsigned wanted[RK_ROLE_COUNT], old, kept = 0, ticked = 0, freed = 0, waits;
+    int r, kind, ok;
+
+    for (r = 0; r < RK_ROLE_COUNT; r++) {
+        wanted[r] = wait_kinds(e, r);
+        if (!e->rows_page || e->opt->vxdonly == 1 || (e->rows_off & RK_BIT(r))) continue;
+        for (kind = 0, kept = 0; kind < RK_KIND_COUNT; kind++)
+            if ((e->kinds.kind_roles[kind] | e->kinds.kind_pending[kind]) & RK_BIT(r)) kept |= RK_BIT(kind);
+        if (!kept) continue;
+        freed |= RK_BIT(r);         /* ticked on the page, installed or not */
+        /* One that is installed waits too where a stopped run left its kind
+           out of the record. */
+        if (r == RK_R_SERIAL_TOUCH || e->kin.detect[r] < RK_POSSIBLE ||
+            (e->kin.rec_owned[r] && !(kept & ~kinds_parse(e->rec.kinds))))
+            continue;
+        wanted[r] = kept;
+        ticked |= RK_BIT(r);
+    }
+    waits = (role_bits(e->rec.waiting) & ~e->rows_unticked) | ticked;
+
+    s9x_buf_init(&w, e->sys);
+    s9x_buf_init(&f, e->sys);
+    s9x_buf_dec(&w, waits);
+    routes_text(&f, wanted);
+    ok = take_text(&w, &e->rec.waiting);
+    ok = take_text(&f, &e->rec.wait_for) && ok;
+    ok = record_off(e, 1) && ok;
+    /* A tick takes its row back from those cleared before. */
+    if (role_bits(e->rec.off) & freed) {
+        struct s9x_buf o;
+        s9x_buf_init(&o, e->sys);
+        s9x_buf_dec(&o, (unsigned long)(role_bits(e->rec.off) & ~freed));
+        ok = take_text(&o, &e->rec.off) && ok;
+    }
+    if (!e->rows_page) return ok;
+    s9x_buf_init(&d, e->sys);
+    kinds_text(&d, declined_now(e));
+    ok = take_text(&d, &e->rec.declined) && ok;
+    if (!e->rec.kinds) return ok;
+    old = kinds_parse(e->rec.kinds);
+    kept = old & e->kinds.rec_kinds;
+    if (!kept) kept = e->kinds.rec_kinds;
+    if (kept == old) return ok;
+    s9x_buf_init(&k, e->sys);
+    kinds_text(&k, kept);
+    return take_text(&k, &e->rec.kinds) && ok;
+}
+
 /* Kinds, Declined and Routes for the record, at the end of the install
    (record 0011 section 3.5.9). A VxD-only run bound nothing: it keeps the
    routes there are. */
 int s9x_record_choice(struct s9x_eng *e)
 {
-    struct s9x_buf k, d, t;
-    unsigned routes[RK_ROLE_COUNT];
+    struct s9x_buf k, d, t, f;
+    unsigned routes[RK_ROLE_COUNT], wanted[RK_ROLE_COUNT];
+    unsigned declined;
     int r, ok;
 
     for (r = 0; r < RK_ROLE_COUNT; r++) {
@@ -1153,29 +1321,43 @@ int s9x_record_choice(struct s9x_eng *e)
     s9x_buf_init(&d, e->sys);
     s9x_buf_init(&t, e->sys);
     kinds_text(&k, e->kinds.rec_kinds);
-    /* The page starting clear declines no kind: what the user left clear is
-       recorded by connection, and another connection of the kind is still
-       added by a later run that does not ask. */
-    kinds_text(&d, e->kinds.rec_declined & ~(e->rows_page ? e->kinds_masked & ~e->kin.rec_declined : 0));
+    declined = declined_now(e);
+    kinds_text(&d, declined);
     routes_text(&t, routes);
-    {
-        struct s9x_buf o;
-        s9x_buf_init(&o, e->sys);
-        s9x_buf_dec(&o, (unsigned long)e->rows_unticked);
-        ok = take_text(&o, &e->rec.off);
-    }
+    ok = record_off(e, 0);
     {
         struct s9x_buf o;
         unsigned long waits = 0;
         s9x_buf_init(&o, e->sys);
         /* Only what was asked for with its device there: the resolver
            also names a connection of a kind that shows none. */
+        for (r = 0; r < RK_ROLE_COUNT; r++) {
+            int kind;
+            wanted[r] = 0;
+            if (!(e->kinds.pending & RK_BIT(r)) ||
+                !(r == RK_R_SERIAL_TOUCH ? e->serial > 0 : e->kin.detect[r] >= RK_POSSIBLE))
+                continue;
+            waits |= RK_BIT(r);
+            for (kind = 0; kind < RK_KIND_COUNT; kind++)
+                if (e->kinds.kind_pending[kind] & RK_BIT(r)) wanted[r] |= RK_BIT(kind);
+        }
+        /* A device that waited and is away now, or whose route this VxD-only
+           run does not look at or this package has no whole files for, keeps
+           its mark, unless the user cleared it or declined its kinds. One that
+           is installed does too, until its kinds are recorded. */
         for (r = 0; r < RK_ROLE_COUNT; r++)
-            if ((e->kinds.pending & RK_BIT(r)) &&
-                (r == RK_R_SERIAL_TOUCH ? e->serial > 0 : e->kin.detect[r] >= RK_POSSIBLE))
+            if (r != RK_R_SERIAL_TOUCH &&
+                (e->kin.detect[r] < RK_POSSIBLE || e->opt->vxdonly == 1 || e->kin.route[r] == RK_ABSENT) &&
+                (!e->kin.rec_owned[r] || (wait_kinds(e, r) & ~declined & ~e->kinds.rec_kinds)) &&
+                !(e->rows_unticked & RK_BIT(r)) && (wait_kinds(e, r) & ~declined)) {
                 waits |= RK_BIT(r);
+                wanted[r] = wait_kinds(e, r) & ~declined;
+            }
         s9x_buf_dec(&o, waits);
+        s9x_buf_init(&f, e->sys);
+        routes_text(&f, wanted);
         ok = take_text(&o, &e->rec.waiting) && ok;
+        ok = take_text(&f, &e->rec.wait_for) && ok;
     }
     ok = take_text(&k, &e->rec.kinds) && ok;
     ok = take_text(&d, &e->rec.declined) && ok;

@@ -1,12 +1,13 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ;
-; RDCUPAD.VXD (record 0037, section 5): the DDB, the control procedure and
+; RDCUPAD.VXD (record 0037, sections 5 and 8): the DDB, the control procedure and
 ; the routines registered with VJOYD. The work is in pad95.c. Everything is
 ; in locked segments, as VJOYD polls at interrupt time.
         bits 32
 
 extern _Pad95Reset
 extern _Pad95Table
+extern _Pad95HidTable
 extern _Pad95JoyId
 extern _Pad95Poll
 extern _Pad95Caps
@@ -15,6 +16,7 @@ extern _Pad95Caps
 %define SYS_DYNAMIC_DEVICE_INIT 1Bh
 %define SYS_DYNAMIC_DEVICE_EXIT 1Ch
 %define PAD95_MSG               70000837h       ; XP_95_MSG of rdcupv95.h
+%define PAD95_HIDMSG            70000838h       ; XP_95_HIDMSG of rdcuphpt.h
 %define CR_SUCCESS              0
 %define CR_DEFAULT              1
 %define CONFIG_START            1
@@ -45,12 +47,15 @@ PAD95_DDB:
 
 segment _LTEXT
 
-; EAX = message; the private one has the table in ESI.
+; EAX = message; the private ones have the table in ESI, the second one its
+; bytes in EDX.
 Control:
         cmp eax, SYS_DYNAMIC_DEVICE_INIT
         je DeviceInit
         cmp eax, PAD95_MSG
         je TableMessage
+        cmp eax, PAD95_HIDMSG
+        je HidMessage
         clc                     ; nothing to undo at exit: VJOYD unloads
         ret                     ; us and keeps no pointer of ours
 
@@ -76,6 +81,20 @@ TableMessage:
         push esi
         call _Pad95Table
         add esp, 4
+        popfd
+        popad
+        clc
+        ret
+
+HidMessage:
+        pushad
+        pushfd
+        cli
+        cld
+        push edx
+        push esi
+        call _Pad95HidTable
+        add esp, 8
         popfd
         popad
         clc

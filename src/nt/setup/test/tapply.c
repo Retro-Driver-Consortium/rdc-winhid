@@ -340,8 +340,15 @@ static unsigned long new_identity(void *ctx)
     return 303;
 }
 
+static int cut_on_readme;
+
 static void observe(enum fake_call call, const struct setup_object *o)
 {
+    if (cut_on_readme && call == FAKE_WRITE && o->kind == OBJ_FILE &&
+        !strcmp(o->name, "RDCHID\\README.TXT")) {
+        cut_on_readme = 0;
+        longjmp(power, 1);
+    }
     if (competing_on_smb_stage && call == FAKE_FLUSH && o->kind == OBJ_SERVICE &&
         !strcmp(o->name, "RDCSMB")) {
         struct setup_object platform = { OBJ_START, "platsmb", "" };
@@ -1804,6 +1811,63 @@ static void late_agent(void)
     fake.agent = monitor->live;
     CHECK(start().code == EXIT_DONE && fake.agent.presence == STATE_ABSENT);
     CHECK(state(&image) == source[i].live.bytes[0]);
+}
+
+/* A power cut in an upgrade after the status program's file was written: after
+ * the start the program runs again from its Startup entry and keeps its file.
+ * The next run stops it again and finishes, forward or back, instead of
+ * leaving part of the work each time. */
+static void cut_after_agent(void)
+{
+    struct setup_object image = { OBJ_FILE, "RDCHID\\RDCHMON.EXE", "" };
+    struct setup_object readme = { OBJ_FILE, "RDCHID\\README.TXT", "" };
+    struct setup_result result;
+    struct setup_entry *monitor;
+    struct setup_snapshot now;
+    unsigned i, m = 0, n = 0, original;
+    CHECK(finish_install());
+    monitor = inventory(image.kind, image.name, "");
+    CHECK(monitor != NULL);
+    if (!monitor)
+        return;
+    monitor->flags |= ENTRY_LOADED;
+    sys.agent_running = 1;
+    fake.agent = monitor->live;
+    fake.agent_holds = 1;
+    for (i = 0; i < sys.source_count; ++i) {
+        if (!strcmp(source[i].object.name, image.name))
+            m = i;
+        if (!strcmp(source[i].object.name, readme.name))
+            n = i;
+    }
+    original = state(&image);
+    source[m].live.bytes[0] ^= 1;
+    source[n].live.bytes[0] ^= 1;
+    req.operation = SETUP_UPGRADE;
+    display();
+    CHECK(find(OBJ_PROCESS, image.name, "", 0) && find(OBJ_FILE, readme.name, "", 0) &&
+          find(OBJ_FILE, image.name, "", 0)->id < find(OBJ_FILE, readme.name, "", 0)->id);
+    cut_on_readme = 1;
+    if (!setjmp(power)) {
+        start();
+        CHECK(0);
+        return;
+    }
+    lose_power();
+    ports.restart.request(&fake);
+    ports.registry.read(&fake, &image, &now);
+    fake.agent = now;
+    result = next_run(SETUP_INTERACTIVE);
+    if (result.code == EXIT_RESTART) {
+        ports.restart.request(&fake);
+        result = next_run(SETUP_INTERACTIVE);
+    }
+    /* Undone as a whole: nothing is left to go on with. */
+    CHECK(result.code == EXIT_FAILED && result.reason == REASON_RECOVERY);
+    CHECK(state(&image) == original && fake.agent.presence == STATE_PRESENT);
+    memset(&work, 0, sizeof(work));
+    result = setup_inspect(&apply, &work, &resume.displayed);
+    CHECK(!resume.displayed.sequence);
 }
 
 static struct setup_result held;
@@ -8194,6 +8258,7 @@ int APPLY_MAIN(int argc, char **argv)
         arrange();
         fixture = "late_agent";
         late_agent();
+        cut_after_agent();
         fixture = "stop_pending_continues";
         stop_pending_continues();
         fixture = "stop_pending_cancelled";

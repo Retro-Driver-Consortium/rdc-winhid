@@ -16,7 +16,7 @@ typedef struct _SMBF03 {
     wh_u32 Irq;                 /* F03's interrupt bit */
     wh_u16 Query, Data;
     wh_u8 Present, Due;         /* found in the page table; the set-up is due */
-    wh_u8 Pkt[3], N, Skip;      /* Skip: bytes were lost, the next packet goes */
+    wh_u8 Pkt[3], N, Kept;      /* Kept: a button waits for the stick's word */
     wh_u8 PadButtons, StickButtons, NoScroll;
     wh_u8 Keys, PacketButtons;  /* the buttons wired to the pad, and the last packet's */
     wh_u8 NextKeys;             /* the wired level as last read: releases wait for SmbF03Settle */
@@ -27,6 +27,9 @@ typedef struct _SMBF03 {
 
 /* A new session: nothing found, no button down. */
 void SmbF03Reset(SMBF03 *S, SMBF03_OUT Out);
+/* A poll went through whole: nonzero when the stick is to be asked whether it still
+ * reports, with RMIF03_ASK_BYTE to its transmit register (record 0027, section 10.1). */
+int SmbF03Ask(SMBF03 *S);
 /* The page table names F03: the set-up is due, also after a recovery. */
 void SmbF03Found(SMBF03 *S, wh_u16 Query, wh_u16 Data, wh_u32 Irq);
 int SmbF03Due(const SMBF03 *S);

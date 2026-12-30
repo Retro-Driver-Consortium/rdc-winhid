@@ -614,7 +614,12 @@ static void balloon_cases(void)
     balloon_clicks = 0;
     start_save(0);
     end_save(QUICK_SAVED, "C:\\one");
-    check(!strcmp(balloon, "Saved to C:\\one."), "Windows 2000 is told of no click");
+    check(!balloon[0] && mon_pop_window && !strcmp(pop_clicked(5, 30), "C:\\one"),
+          "Windows 2000 gets the notice of our own, which opens the folder");
+    start_save(0);
+    end_save(QUICK_FAILED, "");
+    check(!balloon[0] && mon_pop_window, "a failed save on Windows 2000 shows our notice too");
+    mon_pop_close();
     balloon_clicks = 1;
 
     GetTempPathA(sizeof folder, folder);
@@ -895,7 +900,7 @@ int main(void)
     /* A save whose only missing part is the archive exits 3, and the
      * quick-save fixture checks that the report then ends with the note.  One
      * that names no folder has no report to show. */
-    added = balloons = 1;
+    added = balloons = balloon_clicks = 1;
     notify = fake_notify;
     quick.state = QUICK_DONE;
     quick.result = QUICK_INCOMPLETE;

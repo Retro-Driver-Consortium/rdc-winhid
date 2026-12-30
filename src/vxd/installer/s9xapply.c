@@ -8,15 +8,73 @@
 #include "s9xeng.h"
 
 #define BACKUP_SECTION "RDCHID"
+#define STATIC_INSTALL "RDC.StaticInstall"
+
+/* The two keys the static install writes, as they were before its job. */
+struct static_keys {
+    struct s9x_tree vxd, settings;
+    int read;
+};
+
+/* A device job owes the restart whatever it answers. The static install,
+   which copies nothing, owes it only when one of its keys differs after
+   it. Any other job than the probe owes too. */
+static void owe_job(struct s9x_eng *e, const char *job, const char *device, const char *section,
+                    unsigned flags, struct static_keys *k)
+{
+    k->read = 0;
+    if (s9x_ieq(job, "probe")) return;
+    if (s9x_ieq(job, "section") && s9x_ieq(section, STATIC_INSTALL) && (flags & S9X_JOB_NOCOPY)) {
+        if (s9x_tree_capture(e->sys, S9X_HKLM, S9X_VXD_KEY, &k->vxd) != S9X_OK) {
+            s9x_owe(e, "the driver's registration could not be read", 0);
+            return;
+        }
+        if (s9x_tree_capture(e->sys, S9X_HKLM, S9X_SETTINGS_KEY, &k->settings) != S9X_OK) {
+            s9x_tree_free(e->sys, &k->vxd);
+            s9x_owe(e, "the driver's settings could not be read", 0);
+            return;
+        }
+        k->read = 1;
+        return;
+    }
+    s9x_owe(e, "a device's driver was installed or removed: ", device ? device : section);
+    if (!(flags & S9X_JOB_RESTART)) e->live_job = 1;
+    /* The check at a start has no phase of its own to say it. */
+    if (e->opt->verify == 1) s9x_keep_debt(e);
+}
+
+static int key_changed(struct s9x_eng *e, const char *key, struct s9x_tree *was)
+{
+    struct s9x_tree now;
+    int same = 0;
+    if (s9x_tree_capture(e->sys, S9X_HKLM, key, &now) == S9X_OK) {
+        same = s9x_tree_equal(was, &now);
+        s9x_tree_free(e->sys, &now);
+    }
+    s9x_tree_free(e->sys, was);
+    return !same;
+}
+
+static void owe_registry(struct s9x_eng *e, struct static_keys *k)
+{
+    if (!k->read) return;
+    if (key_changed(e, S9X_VXD_KEY, &k->vxd)) s9x_owe(e, "registry: ", S9X_VXD_KEY);
+    if (key_changed(e, S9X_SETTINGS_KEY, &k->settings)) s9x_owe(e, "registry: ", S9X_SETTINGS_KEY);
+}
 
 int s9x_helper_job(struct s9x_eng *e, const char *job, const char *device, const char *inf,
                    const char *section, unsigned flags, struct s9x_jobres *r)
 {
+    struct static_keys reg;
     int rc;
     r->verdict[0] = r->detail[0] = 0;
     r->complete = 0;
     if (e->helper_pending || (!e->helper_ok && !s9x_ieq(job, "probe"))) return S9X_FAIL;
+    /* Owed from the moment the job is given, whatever it answers. */
+    if (flags & S9X_JOB_RESTART) e->owed = 1;
+    owe_job(e, job, device, section, flags, &reg);
     rc = s9x_job_run(e->sys, e->helper_dir, job, device, inf, section, flags, r);
+    owe_registry(e, &reg);
     if (rc == S9X_PENDING) {
         /* It may still be changing the system: the run stops here, with
            no rollback and no record write, and a later run (after the
@@ -36,7 +94,8 @@ int s9x_write_record(struct s9x_eng *e, const char *phase)
     int first = 1;
 
     if (!s9x_set(e->sys, &e->rec.version, RDCH_PRODUCT_VERSION) ||
-        !s9x_set(e->sys, &e->rec.folder, S9X_FOLDER) || !s9x_set(e->sys, &e->rec.phase, phase))
+        !s9x_set(e->sys, &e->rec.folder, S9X_FOLDER) || !s9x_set(e->sys, &e->rec.phase, phase) ||
+        !s9x_debt_line(e, phase))
         return 0;
     /* /verify neither selects components nor plans: it keeps what the
        install recorded; nor does a VxD-only retry over an install (record
@@ -405,13 +464,81 @@ static const char *live_section(struct s9x_eng *e, const char *instance)
     return 0;
 }
 
+/* How Windows lists a controller that has no driver: the device installer
+   leaves a node without a Class out of the devices it is asked for (read on
+   98 SE), and then neither Setup nor Device Manager has it any more. The
+   other one is its name there. */
+static const struct {
+    const char *value, *plain;
+} smbus_look[] = { { "DeviceDesc", "PCI System Management Bus" }, { "Class", "Unknown" } };
+#define SMBUS_LOOKS (sizeof(smbus_look) / sizeof(smbus_look[0]))
+
+/* The value RDCHSMB.INI holds for the controller. */
+static int saved_look(struct s9x_eng *e, const char *instance, const char *value, char *out, unsigned size)
+{
+    struct s9x_span name, body, k, v;
+    unsigned long off = 0;
+    while (e->smbus_text && s9x_ini_section(e->smbus_text, &off, &name, &body)) {
+        struct s9x_span found = { 0, 0 };
+        unsigned long at = 0;
+        int mine = 0;
+        while (s9x_ini_entry(body, &at, &k, &v)) {
+            if (s9x_span_is(k, "Instance")) mine = s9x_span_is(v, instance);
+            else if (s9x_span_is(k, value)) found = v;
+        }
+        if (mine && found.n && found.n < size) {
+            s9x_mcopy(out, found.p, found.n);
+            out[found.n] = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int s9x_smbus_is_look(const char *value)
+{
+    unsigned i;
+    for (i = 0; i < SMBUS_LOOKS; i++)
+        if (s9x_ieq(value, smbus_look[i].value)) return 1;
+    return 0;
+}
+
+/* A controller without a driver gets its name and class, where it has none
+   or in place of Setup's (over): those saved before Setup's first binding,
+   else as Windows writes them. */
+int s9x_smbus_describe(struct s9x_eng *e, const char *instance, int over)
+{
+    char key[S9X_PATH], v[S9X_PATH];
+    unsigned i;
+    if (!s9x_join(key, sizeof(key), S9X_ENUM, instance)) return 0;
+    for (i = 0; i < SMBUS_LOOKS; i++) {
+        int rc = over ? S9X_ABSENT : s9x_reg_string(e->sys, key, smbus_look[i].value, v, sizeof(v));
+        /* One that is not read whole is there. */
+        if (rc != S9X_ABSENT && (rc != S9X_OK || v[0])) continue;
+        /* The removal has the node in its journal already. */
+        if (!over && !s9x_undo_tree(e, key)) return 0;
+        if (s9x_reg_set_string(e->sys, key, smbus_look[i].value,
+                               saved_look(e, instance, smbus_look[i].value, v, sizeof(v))
+                                   ? v : smbus_look[i].plain) != S9X_OK)
+            return 0;
+    }
+    return 1;
+}
+
+/* One line of the set. A name that is not gets the plain one back. */
+static int one_line(const char *v)
+{
+    while (*v && (unsigned char)*v >= ' ') v++;
+    return !*v;
+}
+
 /* RDCHSMB.INI: the earlier originals as they are, then this run's. */
 int s9x_publish_smbus(struct s9x_eng *e)
 {
     const struct rdchup_plan *p = e->plan;
     struct s9x_buf b;
-    char path[S9X_PATH];
-    unsigned i, n = 0;
+    char path[S9X_PATH], key[S9X_PATH], v[S9X_PATH];
+    unsigned i, j, n = 0;
 
     if (!p->smbus_count) return 1;
     s9x_buf_init(&b, e->sys);
@@ -438,6 +565,20 @@ int s9x_publish_smbus(struct s9x_eng *e)
         if (sec && s->state == RDCHUP_SMBUS_BOUND) {
             s9x_buf_str(&b, "Section=");
             s9x_buf_line(&b, sec);
+        }
+        for (j = 0; s->state == RDCHUP_SMBUS_UNBOUND && j < SMBUS_LOOKS; j++) {
+            const char *value = smbus_look[j].value;
+            if (i < e->smbus_count) {
+                if (!saved_look(e, s->instance, value, v, sizeof(v))) continue;
+            } else {
+                int rc = s9x_join(key, sizeof(key), S9X_ENUM, s->instance)
+                             ? s9x_reg_string(e->sys, key, value, v, sizeof(v)) : S9X_FAIL;
+                /* Too long to be read is as good as none. */
+                if (rc != S9X_OK || !v[0] || !one_line(v)) continue;
+            }
+            s9x_buf_str(&b, value);
+            s9x_buf_str(&b, "=");
+            s9x_buf_line(&b, v);
         }
         s9x_buf_add(&b, "\r\n", 2);
     }
@@ -704,6 +845,8 @@ void s9x_guard_commit(struct s9x_eng *e, struct s9x_jobguard *g)
         e->undo = g->file[i];
     }
     g->committed = 1;
+    /* What the journal does not know stays: the run's undo keeps the debt. */
+    if (g->overflow) e->undo_stuck = 1;
 }
 
 /* Nothing of the job stays: its new class key and files go now. */
@@ -719,7 +862,10 @@ int s9x_guard_rollback(struct s9x_eng *e, struct s9x_jobguard *g)
         if (s9x_file_matches(e, g->file[i]->path, g->file[i]->hex) &&
             !s9x_delete_or_defer(e, g->file[i]->path))
             ok = 0;
-    return ok && !g->overflow;
+    ok = ok && !g->overflow;
+    /* What stays may need the restart: the run's undo keeps the debt. */
+    if (!ok) e->undo_stuck = 1;
+    return ok;
 }
 
 /* The INF and PNF files this job wrote are Setup's, each with the hash
@@ -749,6 +895,8 @@ int s9x_undo_to(struct s9x_eng *e, struct s9x_undo *mark)
         if (u->kind == S9X_U_TREE && s9x_tree_restore(e->sys, &u->tree) != S9X_OK) ok = 0;
         undo_entry_free(e, u);
     }
+    /* Its entries are gone: the run's undo cannot tell later. */
+    if (!ok) e->undo_stuck = 1;
     return ok;
 }
 
@@ -777,6 +925,8 @@ static int record_manual(struct s9x_eng *e, struct s9x_obj **po, int fresh, cons
         return 0;
     o->planner = planner;
     o->run = 1;
+    /* The user binds it later, by hand. */
+    s9x_owe(e, "a device is left to Have Disk: ", enum_path);
     manual_steps(e, enum_path);
     return 1;
 }
@@ -895,11 +1045,18 @@ static unsigned pick_flag(const struct s9x_eng *e, const char *component, const 
    helper is still installing the device, SETUPX.DLL calls DEVMGR32.DLL in
    MSGSRV32, although only the helper has it loaded, and MSGSRV32 ends with a
    page fault (read on 98 SE). So the driver takes over at the restart. On
-   Windows 95 the collections have no nodes. */
+   Windows 95 the collections have no nodes.
+
+   A PS/2 or SMBus device of the pointing part takes over at the restart on
+   every family: bound without this, the PS/2 pad was dead during Setup in
+   the emulator readings (that it came back at the restart was read on 98 SE
+   only). That the devnode is stopped and re-added then, and that a new SMBus
+   binding would load RDCHID.VXD under Setup, is read from the code and was
+   not traced (record 0033 section 6.1). */
 static unsigned restart_flag(const char *component)
 {
+    if (s9x_ieq(component, "pointing")) return S9X_JOB_RESTART;
 #ifdef S9X_FAMILY_95
-    (void)component;
     return 0;
 #else
     return own_sys_of(component) ? S9X_JOB_RESTART : 0U;
@@ -935,11 +1092,11 @@ int s9x_device_install(struct s9x_eng *e, const char *component, const char *enu
 {
     struct s9x_dev d, after;
     struct s9x_jobguard g;
-    struct s9x_undo *mark;
+    struct s9x_undo *mark, *first = e->undo;
     struct s9x_obj *o;
     struct s9x_jobres r;
     char key[S9X_PATH], cls[S9X_PATH], *was_pending = 0;
-    int fresh, rc, restart = 0, ok = 0, installed;
+    int fresh, rc, restart = 0, ok = 0, installed, owed;
 
     if (s9x_dev_reread(e->sys, enum_path, &d) != S9X_OK) return 0;
     {
@@ -947,6 +1104,20 @@ int s9x_device_install(struct s9x_eng *e, const char *component, const char *enu
         const struct s9x_dev *s = snapshot_dev(e, enum_path);
         if (s && !same_binding(s, &d)) {
             s9x_name(e, "Changed since it was read: ", enum_path);
+            s9x_dev_free(e->sys, &d);
+            return 0;
+        }
+        /* Unplugged since the plan: nothing is written, and nothing is left
+           for the user to do. */
+        if (s && s->kind == RDCHUP_SMBUS && s9x_dev_present(e->sys, enum_path) == 0) {
+            s9x_log(e->sys, "Not present, left as it is: ", enum_path, 0);
+            s9x_dev_free(e->sys, &d);
+            return 1;
+        }
+        /* Taken back only where the controller is gone: Have Disk needs them
+           as well. */
+        if (s && s->kind == RDCHUP_SMBUS && !s9x_smbus_describe(e, enum_path, 0)) {
+            s9x_name(e, "Could not write: ", enum_path);
             s9x_dev_free(e->sys, &d);
             return 0;
         }
@@ -973,7 +1144,8 @@ int s9x_device_install(struct s9x_eng *e, const char *component, const char *enu
     if (!write_ahead(e, &o, &d, component, enum_path, inf, section, planner)) goto out;
     /* Once more, as the last thing before the job takes the node. */
     if (!s9x_binding_still(e, enum_path, &d)) {
-        s9x_undo_drop(e, mark);
+        /* Nor does the undo of the name and class take what is new there. */
+        s9x_undo_drop(e, first);
         goto out;
     }
     /* A shared class key: the device installer writes a fresh one once the
@@ -991,23 +1163,29 @@ int s9x_device_install(struct s9x_eng *e, const char *component, const char *enu
         s9x_undo_to(e, mark);
         goto out;
     }
+    owed = e->owed;
     rc = s9x_helper_job(e, "install", enum_path, inf, section, S9X_JOB_NOCOPY | S9X_JOB_QUIET |
                         pick_flag(e, component, &d) | restart_flag(component), &r);
     if (rc == S9X_PENDING) goto out;
     s9x_guard_settle(e, &g, enum_path);
     installed = rc == S9X_OK && s9x_job_installed(&r, &restart);
-    if (rc == S9X_OK && s9x_ieq(r.verdict, "not-present")) {
+    /* One that is there although the device installer does not list it goes
+       to Have Disk below, so that the end of the run names it. */
+    if (rc == S9X_OK && s9x_ieq(r.verdict, "not-present") && s9x_dev_present(e->sys, enum_path) == 0) {
         s9x_log(e->sys, "Not present, left as it is: ", enum_path, 0);
-        ok = s9x_undo_to(e, mark);
+        ok = s9x_undo_to(e, first);
         ok = s9x_guard_rollback(e, &g) && ok;
         ok = unwrite_ahead(e, o, fresh, &was_pending) && ok;
+        if (ok) e->owed = owed;     /* the bind is taken back */
         goto out;
     }
     if (!installed && !(rc == S9X_OK && s9x_ieq(r.verdict, "failed"))) {
         /* A refusal other than "not present", or no helper: nothing of the
            job stays, and the device goes to Have Disk. */
         ok = s9x_undo_to(e, mark);
-        ok = s9x_guard_rollback(e, &g) && ok &&
+        ok = s9x_guard_rollback(e, &g) && ok;
+        if (ok) e->owed = owed;
+        ok = ok &&
              record_manual(e, &o, fresh, &d, component, enum_path, inf, section, planner);
         goto out;
     }
@@ -1217,7 +1395,7 @@ static int step_static(struct s9x_eng *e)
     if (!pkg_path(e, "RDCSMBD.INF", inf, sizeof(inf)) || !s9x_undo_tree(e, S9X_VXD_KEY) ||
         !s9x_undo_tree(e, S9X_SETTINGS_KEY))
         return 0;
-    rc = s9x_helper_job(e, "section", 0, inf, "RDC.StaticInstall", S9X_JOB_NOCOPY, &r);
+    rc = s9x_helper_job(e, "section", 0, inf, STATIC_INSTALL, S9X_JOB_NOCOPY, &r);
     if (rc == S9X_PENDING) return 0;
     if (rc == S9X_OK) {
         if (!s9x_job_installed(&r, &restart)) {
@@ -1230,7 +1408,7 @@ static int step_static(struct s9x_eng *e)
         char *text;
         unsigned long len;
         if (s9x_read(e->sys, inf, &text, &len) != S9X_OK) return 0;
-        rc = s9x_inf_addreg(e->sys, text, "RDC.StaticInstall");
+        rc = s9x_inf_addreg(e->sys, text, STATIC_INSTALL);
         s9x_free(e->sys, text);
         if (rc != S9X_OK) return 0;
     }
@@ -1243,7 +1421,8 @@ static int step_static(struct s9x_eng *e)
         }
     }
     e->out.changed = 1;
-    e->out.restart = 1;
+    /* Whether it changed anything: s9x_helper_job. */
+    if (restart) e->out.restart = 1;
     return 1;
 }
 
@@ -1496,6 +1675,7 @@ static int bus_listed(struct s9x_eng *e, int places)
 static int no_controller(struct s9x_eng *e)
 {
     s9x_name(e, "Setup found no I2C controller that it supports. "
+                "Windows may list one only after a restart: restart and run Setup again. "
                 "The I2C devices were not set up.", 0);
     e->out.pending = e->unresolved = e->bus_waits = 1;
     return 1;
@@ -1633,28 +1813,35 @@ static int step_arp(struct s9x_eng *e)
         return 0;
     if (s9x_len(cmd) + 12 > sizeof(cmd)) return 0;
     s9x_mcopy(cmd + s9x_len(cmd), " /uninstall", 12);
-    if (s9x_reg_set_string(e->sys, S9X_UNINSTALL_KEY, "DisplayName", "RDC WinHID") != S9X_OK ||
+    if (s9x_reg_set_string(e->sys, S9X_UNINSTALL_KEY, "DisplayName",
+                           "RDC WinHID " RDCH_PRODUCT_VERSION) != S9X_OK ||
         s9x_reg_set_string(e->sys, S9X_UNINSTALL_KEY, "UninstallString", cmd) != S9X_OK)
         return 0;
     return 1;
 }
 
-/* The check at the next start. Windows waits for a RunOnce program before
-   it shows the desktop, so /nopause: it shows a window only when it has
-   something to say (s9xmain.c). */
-int s9x_runonce(struct s9x_eng *e)
+/* The check at the next start, under Run. Not RunOnce: Windows 95 to Me work
+   through RunOnce until it is empty before they show the desktop, so a check
+   that wanted another start would run again at once, without end. Run they
+   work through once at each logon. /nopause: it shows a window only when it
+   has something to say (s9xmain.c), and tells it from one run by hand. */
+int s9x_next_check(struct s9x_eng *e)
 {
     static const char tail[] = " /verify /nopause";
     char cmd[S9X_PATH];
+    int rc;
     if (!s9x_join(cmd, sizeof(cmd), e->instdir, "SETUP.EXE") || s9x_len(cmd) + sizeof(tail) > sizeof(cmd))
         return 0;
     s9x_mcopy(cmd + s9x_len(cmd), tail, sizeof(tail));
-    return s9x_reg_set_string(e->sys, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, cmd) == S9X_OK;
+    if (s9x_reg_set_string(e->sys, S9X_RUN_KEY, S9X_RUNONCE_VALUE, cmd) != S9X_OK) return 0;
+    /* The first release's. */
+    rc = e->sys->reg_delete_value(e->sys->ctx, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE);
+    return rc == S9X_OK || rc == S9X_ABSENT;
 }
 
-static int step_runonce(struct s9x_eng *e)
+static int step_check(struct s9x_eng *e)
 {
-    return s9x_undo_tree(e, S9X_RUNONCE_KEY) && s9x_runonce(e);
+    return s9x_undo_tree(e, S9X_RUNONCE_KEY) && s9x_undo_tree(e, S9X_RUN_KEY) && s9x_next_check(e);
 }
 
 /* Components recorded earlier and not selected now come out first. */
@@ -1740,11 +1927,21 @@ static int fail(struct s9x_eng *e, const char *step)
     e->out.restart = 0;
     left = s9x_undo_run(e);
     if (left) e->out.restart |= restart;
+    else if (!e->undo_stuck) {
+        e->owed = 0;
+        if (!e->live_job) e->changes = 0;
+        /* The save of the originals is not undone, and can be queued. */
+        if (s9x_queue_clash(e)) s9x_owe(e, "WININIT.INI still has work of Setup's", 0);
+    }
+    if (e->changes || e->earlier) e->out.restart = 1;
     s9x_app_folders(e);
     e->out.failed = 1;
     if (left) {
         /* What could not be undone stays recorded for a retry. */
         s9x_write_record(e, "failed");
+    } else if (e->out.restart || e->owed) {
+        /* The record that came back may say that none is owed. */
+        s9x_keep_debt(e);
     }
     return 0;
 }
@@ -1754,8 +1951,15 @@ int s9x_install(struct s9x_eng *e)
     const char *phase;
     unsigned i;
 
-    /* Step 2 onwards: the record of a previous run comes back on undo. */
-    if (!s9x_undo_file(e, e->recpath)) return fail(e, "record");
+    /* The choice first, before anything is placed: a run without questions
+       after a stop must not take what the user cleared. An earlier record
+       keeps its phase and what it owes, and with this choice in it it comes
+       back on undo: a failed run does not take back what the user cleared.
+       A first install's goes again. */
+    if (!s9x_record_ahead(e) ||
+        (e->rec.phase && (!s9x_debt_line(e, "done") || s9x_rec_write(e->sys, e->recpath, &e->rec) != S9X_OK)) ||
+        !s9x_undo_file(e, e->recpath) || (!e->rec.phase && !s9x_write_record(e, "applying")))
+        return fail(e, "record");
     if (!step_pkg(e)) return fail(e, "install directory");
     s9x_probe(e);
     if (e->helper_pending) return fail(e, "helper probe");
@@ -1802,7 +2006,8 @@ int s9x_install(struct s9x_eng *e)
     name_missing(e);
     if (!step_arp(e)) return fail(e, "Add/Remove entry");
     if (!s9x_check_installed(e, 1)) return fail(e, "post-install check");
-    if (e->out.restart && !step_runonce(e)) return fail(e, "restart check");
+    if (s9x_debt(e)) e->out.restart = 1;
+    if (e->out.restart && !step_check(e)) return fail(e, "restart check");
     /* A VxD-only run looks at no component, so it settles none: what an
        earlier run left undone is still to do. */
     if (vxd_only(e) && e->rec.unresolved) {
@@ -1811,7 +2016,7 @@ int s9x_install(struct s9x_eng *e)
     }
     phase = e->out.pending ? "pending" : e->out.restart ? "restart" : "done";
     if (!s9x_set(e->sys, &e->rec.unresolved, e->unresolved ? "1" : 0) ||
-        !s9x_set(e->sys, &e->rec.unserved, 0)) return fail(e, "record");
+        !s9x_set(e->sys, &e->rec.unserved, 0) || !s9x_set(e->sys, &e->rec.checked, 0)) return fail(e, "record");
     s9x_drop_gone(e);
     /* The record of the end names the value Setup set alone, once that is
        what is there: a run that left an earlier one's write undone keeps the

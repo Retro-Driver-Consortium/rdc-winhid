@@ -119,7 +119,7 @@ for restart, then 0. With no changes and nothing pending, use 5, then
 Defaults and Draft display names (existing approved labels retain their wording):
 
 - On 9x, application files, installed Setup and its records go under the system drive's RDCHID directory. On NT these go under the running installation's %SystemRoot%\RDCHID. DOS defaults to RDCHID on the boot drive. Driver files and applets go to their system-defined destinations. Keep the same install directory on upgrade. Keep the extracted release available for repair.
-- Draft Add/Remove Programs entry: "RDC WinHID", where Windows provides the list (95 through Me and NT 4.0 through 7). From Vista it is under Programs and Features. One entry covers the components of the installed family. Draft Start menu group and Program Manager group: "RDC WinHID". Items are "RDC WinHID Settings", "Read Me" (Draft) and "Uninstall RDC WinHID" (Draft). Windows 3.x and NT 3.x use Program Manager. DOS and Windows 1.x/2.x use the command line and the release guide. No desktop shortcuts.
+- Draft Add/Remove Programs entry: "RDC WinHID <version>", where Windows provides the list (95 through Me and NT 4.0 through 7). Windows 95 to 2000 show the name only, so the name carries the version. An upgrade renames the entry under its existing key, so one entry stays. From Vista it is under Programs and Features. One entry covers the components of the installed family. Draft Start menu group and Program Manager group: "RDC WinHID". Items are "RDC WinHID Settings", "Read Me" (Draft) and "Uninstall RDC WinHID" (Draft). Windows 3.x and NT 3.x use Program Manager. DOS and Windows 1.x/2.x use the command line and the release guide. No desktop shortcuts.
 - Open RDC WinHID Settings from the group or by running RDCHCF32.EXE on supported Win32 clients. The Control Panel applet opens the same program on supported builds. DOS and Windows 1.x/2.x use RDCHCFG.EXE from DOS. Windows 3.x uses RDCHCFGW.EXE from Program Manager or its Win16 applet where supported. For early NT use the supported program group entry or command-line test/calibration and documented registry settings until the full settings build for that version is available. See record 0001, sections 11.2, 11.6 and 12.2, and roadmap 5.7.
 - Root readme.txt gives folder selection, prerequisite and restart order, shortcuts, repair and removal. Keep it and SETTINGS.TXT readable without Setup and place copies beside installed tools. SETTINGS.TXT gives each key, storage and precedence by family, range, default, meaning and when it takes effect.
 - Under Q100(a), keep settings and calibration on uninstall. Offer the Draft "Remove settings" checkbox and /PURGE for exact restore of owned changes (sections 3.3 and 7.1). New auxiliary touch API and serial COM bindings start off. Resolve a COM port or destructive purge explicitly. The command tables govern component defaults.
@@ -1301,7 +1301,40 @@ record 0008, section 3).
 Upgrade runs from the new package over the installed one. Keep existing
 machine and per-user settings using section 3.3 default migration,
 and keep the original handback record. Update owned bindings and replace loaded files
-at restart as needed. Repeat runs must leave one agent entry and one
+at restart as needed. On NT 3.1 to 4.0 no replacement at the next start is
+qualified, so Setup puts the new RDCPS2.SYS, RDCSMB.SYS or RDCHIDI.SYS at
+the name during the run, over a file it recorded as its own, and asks for the
+restart that loads it. A file that is not the recorded one stays and holds its
+component. The old file is never deleted first:
+
+1. The new file is written under a temporary name in the drivers folder,
+   flushed and read back.
+2. A second copy is written, and Session Manager is told (MoveFileEx, delayed
+   until the next start; the list flushed and read back) to move that copy to
+   the driver's name, which it does only where nothing has the name. Where this
+   cannot be recorded the old file is not touched and the component is held.
+3. One rename replaces the file at the name. Where Windows refuses that, the
+   old file is deleted, or renamed aside where it cannot be deleted either,
+   and the new one takes the name.
+4. The name is flushed and the copy deleted, so the entry moves nothing. Setup
+   does this at every end of the step that leaves a file at the name, also a
+   refused or failed one. NT 3.x keeps the list as a key with one value for each
+   source: there only the move is recorded, and Setup removes its own value.
+
+A power cut can leave no file at the driver's name only on FAT, where the
+replacing rename is not one step on the disk, or on the fallback way. What the
+user sees then is in the good case one start without the keyboard, while Session
+Manager puts the driver in place; switch off and on once more. That is not
+certain on FAT: the cut can leave the name with damaged contents, which the
+recorded move does not replace, or the power can fail again before the move is
+on the disk. The keyboard then stays dead until the driver is copied to the
+drivers folder from a DOS disk. A cut can leave a temporary or a
+renamed file in the drivers folder that nothing loads. A bus driver that Setup
+put there stays through an upgrade. Both releases so far carry the same platform commit. A release whose bus driver
+really changes has to replace it the way the other loaded drivers go, at the
+next start by the recorded move; this Setup does not do that. The I2C driver
+takes the bus driver's table only at its exact version and at no less than its
+own size, so a pair that does not fit serves no I2C device. Repeat runs must leave one agent entry and one
 copy of each filter. On failure restore the pre-run state or keep
 enough of the record and files to finish recovery. On uninstall, stop
 the agent, remove its owned logon entry and the package's shell entries,
@@ -3912,7 +3945,11 @@ host fixtures as production evidence.
    the driver after a yes, is the maintainers' decision. The same holds
    for a maker's driver that came after a completed installation of
    ours: a repeated run asks, an unattended one refuses, and after a yes
-   the record holds that driver as the one to bring back. The same
+   the record holds that driver as the one to bring back. When ours then
+   cannot be installed, that driver goes back with its filters. Where
+   Windows still has the mouse on it, only the filters are written back:
+   it is not installed again, which its missing files could refuse. A filter
+   whose service has gone stays out. The same
    holds for a filter that a maker's program put beside ours while the
    mouse stayed on our INF. The record gets the filter as well, also
    when a removal is the next run, and it comes back with the earlier
@@ -4010,6 +4047,36 @@ host fixtures as production evidence.
      allow list, checked by the build as for the x86 images.
      SetupAPI, NewDev, CfgMgr32 and WinTrust names are resolved at
      run time.
+11. The record and what the window shows. An entry under Devices says
+    that Setup meant to take the device, not that it did. A device whose
+    entry is there and whose driver is not ours is not installed where
+    State is not installed, or where it is on Windows' own driver or on
+    the driver the entry names:
+    its row keeps the tick, which can be cleared, and does not say
+    "Installed already". The record keeps its form, so a record that
+    0.0.1.0 wrote is read by the same rule. The entry itself stays for
+    the removal.
+12. A maker's driver that could not be put back. Before Setup installs a
+    maker's driver again it writes Owed in the device's entry, and takes
+    it away when that driver is in. While it is there the record is not
+    deleted by a first installation that failed, and a later removal
+    tries that driver again, also where State is installed. A record
+    without the value is read as before.
+13. Two devices with the same name and hardware ID. Their rows on the
+    Devices page also show the instance ID, which the plan and the log
+    already show. No new text.
+14. The ELAN touch screen in one run. Windows lists the panel's ACPI
+    node only once its controller has had a driver, so a node that is
+    not there yet is also looked for by its _HID string ELAN0001 in the
+    DSDT that Windows keeps under HKLM\HARDWARE\ACPI\DSDT. A panel
+    named only in an SSDT is not seen this way and is offered by the
+    next run, as before. Where no I2C controller runs our bus driver
+    yet, I2cProtocolNodes is written after the bus driver's service is
+    there and before the first controller gets it, with the earlier value
+    in the record first: the bus driver reads the setting when it loads,
+    so the panel is bound in the same run and no restart is owed for the
+    setting. Where the bus driver already runs, the setting takes effect
+    at the next start, as before.
 
 #### 7.6.8a Legacy HID over I2C and the K8 NT 4.0 Setup leg
 

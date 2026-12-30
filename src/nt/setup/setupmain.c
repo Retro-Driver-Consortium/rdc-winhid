@@ -63,7 +63,9 @@ static const struct setup_provider_entry *provider_entry;
 static OSVERSIONINFOW diagnostic_version;
 static DWORD run_began;
 static int run_logged;                  /* what was found is in the log */
-static const char newer_notice[] = "This system is newer than the supported range\r\n";
+static const char newer_notice[] =
+    "RDC WinHID is not tested much on this version of Windows. "
+    "If a device stops working, remove RDC WinHID.\r\n";
 
 static int valid_handle(HANDLE handle)
 {
@@ -443,6 +445,7 @@ static void component_list(const char *heading, unsigned components)
 
 /* The switch that only RDCHCMD.EXE takes, where SETUP.EXE got it. */
 static const char *console_switch;
+static struct setup_args console_args;
 
 static const char *console_only(const char *line)
 {
@@ -733,7 +736,7 @@ static void render_result(enum setup_exit code, enum setup_reason reason,
 /* Replaces render_result's text once that is in the log. */
 /* The report already says why Setup stopped: the package's files were not
  * used, or no device was found. */
-static int source_explained;
+static int source_explained, keep_test_mode;
 
 static void render_plain_result(enum setup_exit code, enum setup_reason reason,
                                 const struct setup_result *applied)
@@ -767,6 +770,8 @@ static void render_plain_result(enum setup_exit code, enum setup_reason reason,
         if (reason == REASON_CALIBRATION_CAPACITY)
             append("Too many calibration steps are pending. Complete a pending step before installing another producer.\r\n");
     }
+    if (keep_test_mode)
+        append(SETUP_TEST_MODE_KEEP "\r\n");
     if (applied) {
         render_result_advice(reason, applied);
         for (i = 0; i < applied->target_count; ++i)
@@ -1390,6 +1395,8 @@ static struct setup_result finish_recorded(struct setup_workspace *work, struct 
 
 static int finished_earlier;           /* run_setup is to plan again */
 static int finish_tried;               /* once in a run */
+static int finished_now;               /* the next page is the first after it */
+static int has_ticks;                  /* a box was clicked: see ticked below */
 static int finished_at_logon = 1;
 /* The retry lets the RunOnce run of the same logon do the work first. */
 #define RETRY_WAIT 60000
@@ -1410,8 +1417,10 @@ static void clear_folder(struct setup_result *result)
     lstrcpyA(path, system_adapter.install_dir);
     lstrcatA(path, "\\SETUP.EXE");
     /* Only NT 3.1 leaves one behind: elsewhere a SETUP.EXE that stays is
-     * one the removal kept or put back. */
+     * one the removal kept or put back. While the items are still to be
+     * cleared away, "Uninstall RDC WinHID" starts the installed one. */
     if (system_adapter.os == OS_NT31 && GetFileAttributesA(path) != (DWORD)-1 &&
+        !(result->unresolved & CMP_COMMON) &&
         lstrcmpiA(system_adapter.package_dir, system_adapter.install_dir)) {
         lstrcpyA(package, system_adapter.package_dir);
         lstrcatA(package, "\\SETUP.EXE");
@@ -1501,7 +1510,7 @@ static struct setup_result resume_setup(struct setup_workspace *work, struct set
     if (!internal_shown()) {
         render_plain_plan(p, undo || args.recover);
         append(undo ? "Setup is undoing a change that it could not complete.\r\n" :
-                      "This change was started earlier and is not finished.\r\n");
+                      "This change was started earlier.\r\n");
     }
     render_plan_notice();
     if (provider_entry) {
@@ -1533,16 +1542,16 @@ static struct setup_result resume_setup(struct setup_workspace *work, struct set
         /* Another change is asked for: the recorded one is finished first. */
         if (FAMILY == SETUP_NT34 && !finish_tried && setup_finishable(work)) {
             struct setup_result done = finish_recorded(work, &r);
-            finish_tried = 1;
+            finish_tried = finished_now = 1;
             /* A closed record leaves a blocked part for the next plan. */
             finished_earlier = done.code == EXIT_DONE || setup_closed(work);
             /* A person who runs Setup again after a removal, asking for
              * nothing else, is told its result, and the run ends as that
-             * removal. */
+             * removal. A box ticked meanwhile is asking. */
             if (finished_earlier && interactive && !done.undone &&
                 p->request.operation == SETUP_UNINSTALL &&
                 args.request.operation == SETUP_INSTALL && !args.usb && !args.serial &&
-                !args.i2c && !args.pad && !args.touchpad) {
+                !args.i2c && !args.pad && !args.touchpad && !has_ticks) {
                 args.request.operation = SETUP_UNINSTALL;
                 finished_earlier = 0;
             }
@@ -1708,7 +1717,6 @@ static int host_commands(void)
  * starts from it. Where the installed parts changed since, it means
  * something else, and the run ends. */
 static unsigned ticked, ticked_over;
-static int has_ticks;
 
 static void log_chosen(const struct setup_plan *p)
 {
@@ -1765,6 +1773,10 @@ static struct setup_result run_setup(struct setup_workspace *work, struct setup_
         setup_plan(&facts, &args.request, p);
         return resume_setup(work, p);
     }
+    /* Whether /purge still has a removal to go with is asked again below,
+     * of what is left installed. */
+    if (choice && finished_now)
+        args.request.purge = 0;
     if (!(provider_entry ? provider_select() :
           setup_select(&args, facts.recorded_components, facts.record_present)) &&
         !facts.pending && !facts.pending_owner[0] && !facts.peer_invalid)
@@ -1781,12 +1793,23 @@ static struct setup_result run_setup(struct setup_workspace *work, struct setup_
     /* A part whose box can be ticked stays so when it starts unticked. */
     offered = args.request.selected;
     if (choice) {
-        if (has_ticks && ticked_over != facts.recorded_components)
-            return outcome(EXIT_REFUSED, REASON_STALE);
+        if (has_ticks && ticked_over != facts.recorded_components) {
+            if (!finished_now)
+                return outcome(EXIT_REFUSED, REASON_STALE);
+            /* This run finished the removal that changed them: the page
+             * opens afresh and is answered again. */
+            has_ticks = 0;
+        }
         if (has_ticks)
             args.request.selected = ticked;
         else
             setup_window_ticks(&args, facts.record_present);
+        if (finished_now) {
+            args.request.purge =
+                purge && (facts.recorded_components & ~args.request.selected);
+            purge_taken = purge && !args.request.purge;
+        }
+        finished_now = 0;
     }
     /* A change still recorded is gone on with first, as it was asked for. */
     take_out = !provider_entry && !facts.pending && args.request.operation != SETUP_UNINSTALL ?
@@ -2345,11 +2368,16 @@ static int modern_choose(int question, struct inf_setup_choice *c)
     return 2;
 }
 
+static void modern_asks(int installs)
+{
+    setup_ui_asks = installs ? SETUP_ASKS_INSTALL : SETUP_ASKS_OTHER;
+}
+
 /* Windows 2000 to 7: its own engine, which does not use PLAN and APPLY. */
 static struct setup_result modern_setup(void)
 {
     static struct inf_setup_ui ui = { clear_text, append, modern_log, modern_show, modern_choose,
-                                      NULL, setup_log_describe };
+                                      NULL, setup_log_describe, modern_asks };
     struct setup_result result;
     if (display.console)
         ui.choose = NULL;
@@ -2364,6 +2392,7 @@ static struct setup_result modern_setup(void)
     result = outcome(modern.code, modern.reason);
     result.restart = modern.restart;
     source_explained = modern.explained;
+    keep_test_mode = modern.keep_test_mode && args.request.mode != SETUP_PREVIEW;
     return result;
 }
 
@@ -2394,7 +2423,7 @@ static void setup_entry(const struct setup_provider_entry *entry)
 
     provider_entry = entry;
     purge_taken = 0;
-    has_ticks = 0;
+    has_ticks = finish_tried = finished_now = 0;
     run_logged = 0;
     run_began = GetTickCount();
 #if SETUP_NATIVE_WORKER
@@ -2409,7 +2438,10 @@ static void setup_entry(const struct setup_provider_entry *entry)
                     entry->role == PROVIDER_LIST_CHILD, &args);
     else
         parsed = setup_parse_args(GetCommandLineA(), FAMILY, SETUP_CONSOLE, &args);
-    console_switch = !parsed && !entry && !SETUP_CONSOLE ? console_only(GetCommandLineA()) : NULL;
+    /* The console program is named only for a line it would take. */
+    console_switch = !parsed && !entry && !SETUP_CONSOLE &&
+                     setup_parse_args(GetCommandLineA(), FAMILY, 1, &console_args) ?
+                     console_only(GetCommandLineA()) : NULL;
 #endif
     if (entry && entry->role == PROVIDER_LIST_CHILD)
         args.nopause = 1;

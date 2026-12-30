@@ -14,7 +14,8 @@ static int same(const char *a, const char *b)
 
 int mon_start_system(unsigned major, unsigned minor)
 {
-    return major == 5 || (major == 6 && minor <= 1);
+    (void)minor;
+    return major >= 5;
 }
 
 /* The USB drivers in services[] of src/nt/setup/infsetup.c. */
@@ -23,11 +24,11 @@ int mon_start_ours(const char *service)
     return same(service, "RDCUTPAD") || same(service, "RDCTOUCH") || same(service, "RDCUPAD");
 }
 
-/* The codes of start_failed() there. */
+/* The codes start_failed() there takes for /restore. */
 static int failed(const struct mon_start_device *d)
 {
     unsigned long p = d->problem;
-    return p == 10 || p == 31 || p == 37 || p == 39 || p == 52;
+    return p == 10 || p == 31 || p == 37 || p == 39 || p == 48 || p == 52;
 }
 
 /* The device as it is now: START_SHOWN when it is to be shown. */

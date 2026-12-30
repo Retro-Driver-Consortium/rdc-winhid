@@ -263,35 +263,6 @@ static void evidence_text(struct cf_output *o, struct rdch_evidence e, rdch_u32 
 
 #define CF_LIST_BYTES (RDCH_EV_MAX * RDCH_EV_SIZE)
 
-static int read_devices(struct cf_output *o, struct report_context *ctx)
-{
-    BYTE *buf;
-    struct rdch_evidence e;
-    DWORD got, i;
-    int ok = cf_windows_devices(o);
-    buf = (app.caps & RDCHCAP_LIST_DEVICES) ? GlobalAlloc(GMEM_FIXED, CF_LIST_BYTES) : NULL;
-    if (!buf ||
-        !cf_ioctl(RDCHCTL_LIST_DEVICES, NULL, buf, CF_LIST_BYTES, &got) ||
-        got > CF_LIST_BYTES || got % RDCH_EV_SIZE) {
-        if (buf) GlobalFree(buf);
-        cf_text(o, CF_UNAVAILABLE);
-        return 0;
-    }
-    for (i = 0; i < got; i += RDCH_EV_SIZE) {
-        if (rdch_evidence_read(&e, buf + i, RDCH_EV_SIZE) != RDCH_READ_OK) {
-            ok = 0;
-            continue;
-        }
-        if (ctx) {
-            CopyMemory(&ctx->devices[ctx->device_count], &e, sizeof(e));
-            ++ctx->device_count;
-        }
-        evidence_text(o, e, RDCH_DRV_VXD);
-    }
-    if (buf) GlobalFree(buf);
-    return ok;
-}
-
 static const struct {
     rdch_u32 driver;
     const char *path;
@@ -613,15 +584,11 @@ static void note_capture(const struct rdch_st_row *row)
         cf_devices_capture |= bit;
 }
 
-static int status_rows(struct cf_output *o, const struct cal_status *status,
-                       enum cal_source source, int settings)
+static int status_rows(struct cf_output *o, const struct cal_status *status)
 {
     /* Report tokens; the Devices page adds the labels (record 0013, section 14.6). */
     static const char *const kinds[RDCH_ST_KIND_LAST + 1] = {
         NULL, "pad", "screen", "pen", "refusal", "stick"
-    };
-    static const char *const labels[RDCH_ST_KIND_LAST + 1] = {
-        NULL, "Touch pad", "Touch screen", "Pen", NULL, "TrackPoint"
     };
     static const char *const states[] = {
         "Present", "Enabled", "Touching", "Pen in range", "Calibrating",
@@ -640,12 +607,6 @@ static int status_rows(struct cf_output *o, const struct cal_status *status,
             "Activity withheld.\r\n" : "Activity available to this caller.\r\n");
     for (i = 0; i < status->count; ++i) {
         const struct rdch_st_row *row = &status->rows[i];
-        if (settings && labels[row->kind]) {
-            note_capture(row);
-            cf_text(o, "Type: ");
-            cf_text(o, labels[row->kind]);
-            cf_text(o, "\r\n");
-        }
         value(o, "Status id: ", row->id);
         cf_text(o, "Kind: ");
         cf_text(o, kinds[row->kind]);
@@ -656,8 +617,7 @@ static int status_rows(struct cf_output *o, const struct cal_status *status,
         value(o, "Calibration valid: ", row->cal_valid);
         bit_names(o, "Capabilities: ", row->caps, capabilities,
                   sizeof capabilities / sizeof capabilities[0]);
-        if (cal_needed(row, NULL, RDCH_CAL_UNBOUND) || (settings &&
-            cal_rotation_needed(source, row)))
+        if (cal_needed(row, NULL, RDCH_CAL_UNBOUND))
             cf_text(o, "Needs calibration\r\n");
     }
     /* A newer driver's kinds: listed, never interpreted (section 14.2). */
@@ -669,8 +629,7 @@ static int status_rows(struct cf_output *o, const struct cal_status *status,
     return !(flags & RDCH_ST_F_OVERFLOW);
 }
 
-static int status_source(struct cf_output *o, const struct report_source *src,
-                         enum cal_source source, int settings)
+static int status_source(struct cf_output *o, const struct report_source *src)
 {
     BYTE bytes[RDCH_ST_MAX_BLOCK];
     struct cal_status status;
@@ -687,14 +646,12 @@ static int status_source(struct cf_output *o, const struct report_source *src,
         cf_text(o, "Status could not be read.\r\n");
         return 0;
     }
-    /* cal_status_read takes capture away on these terms. */
-    source_captures = (status.flags & RDCH_ST_F_CAPTURE_ABI) && (src->caps & RDCHCAP_CALIB);
-    return status_rows(o, &status, source, settings);
+    return status_rows(o, &status);
 }
 
 /* On 2000 to 7 RDCHMON reads the serial screen and answers its Status
  * (record 0013, section 14.4). Its pipe is absent when no reader runs. */
-static int serial_status(struct cf_output *o, int settings, int *unread)
+static int serial_status(struct cf_output *o, int *unread)
 {
     struct cal_status status;
     HANDLE handle;
@@ -708,17 +665,14 @@ static int serial_status(struct cf_output *o, int settings, int *unread)
         cf_text(o, "RDCHMON.EXE\r\n");
         value(o, "Status unavailable, error: ", error);
         *unread = 1;
-        /* The page notes the census; the report marks its part incomplete. */
-        return settings;
+        return 0;
     }
     cf_text(o, "RDCHMON.EXE\r\n");
     ok = cal_status_read(&status, CAL_SERIAL, &handle);
     /* The reader serves one connection, and a row's fit check opens its own. */
     cal_device_close(CAL_SERIAL, handle);
-    /* This read has already taken away what the reader cannot do. */
-    source_captures = 1;
     if (!ok) cf_text(o, "Status could not be read.\r\n");
-    else ok = status_rows(o, &status, CAL_SERIAL, settings);
+    else ok = status_rows(o, &status);
     if (!ok) *unread = 1;
     return ok;
 }
@@ -742,8 +696,8 @@ static int report_devices(struct cf_output *o, struct report_context *ctx)
     cf_text(o, "Status\r\n");
     for (i = 0; i < CF_SOURCE_COUNT && cf_output_room(o); ++i)
         if ((i == 0 && app.vxd) || ctx->source[i].caps || ctx->source[i].error)
-            if (!status_source(o, &ctx->source[i], (enum cal_source)i, 0)) ok = 0;
-    if (cf_output_room(o) && !serial_status(o, 0, &unread)) ok = 0;
+            if (!status_source(o, &ctx->source[i])) ok = 0;
+    if (cf_output_room(o) && !serial_status(o, &unread)) ok = 0;
     if (ctx->budget.early_cut || ctx->budget.cut) {
         cf_text(o, "Stopped at the read limit.\r\n");
         ok = 0;
@@ -2004,20 +1958,248 @@ static int refusals(struct cf_output *o, struct report_context *ctx, refusal_fn 
     return ok;
 }
 
+/* The window's Devices list: two lines for each device, in plain words. */
 int cf_devices_incomplete;
+int cf_devices_row[RDCH_ST_KIND_LAST + 1];
 
-int cf_read_devices(struct cf_output *o)
+#define VIEW_DEVICES 40
+#define VIEW_ROWS 48
+#define VIEW_NAME 61            /* 60 characters of a name at most */
+/* Past every source a Status row can come from. */
+#define NO_STATUS CAL_SOURCE_COUNT  /* a driver of ours that sends no row */
+#define NO_SOURCE (NO_STATUS + 1)   /* not a driver of ours */
+/* Two more states of a device in the list. */
+#define VIEW_OFF (-3)               /* a setting switched its input off */
+
+struct view_device {
+    char name[VIEW_NAME];
+    const char *who;
+    int state;
+    unsigned source;            /* of our drivers; NO_SOURCE for none */
+    int pointer, keyboard;
+    int from_row;               /* it is a Status row's own, no node of Windows */
+    rdch_u32 row_id, generation; /* of that row */
+    unsigned number;
+};
+
+struct view {
+    struct view_device device[VIEW_DEVICES];
+    struct { unsigned source; struct rdch_st_row row; int calibrate, say; } row[VIEW_ROWS];
+    unsigned devices, rows;
+    int cut;                    /* a device or a row found no room */
+};
+
+static struct view *viewing;
+
+static const char ours_words[] = "RDC WinHID driver";
+
+/* name begins with start, in any case. */
+static int starts_with(const char *name, const char *start)
 {
-    struct report_context *ctx = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, sizeof *ctx);
+    char text[24];
+    unsigned i, n = lstrlenA(start);
+    for (i = 0; i < n && name[i]; ++i) text[i] = name[i];
+    text[i] = 0;
+    return !lstrcmpiA(text, start);
+}
+
+/* The source of a driver of ours by its whole name, with or without .sys or
+ * .vxd; NO_SOURCE else. */
+static unsigned source_of(const char *name)
+{
+    static const struct { const char *name; unsigned char source; } list[] = {
+        { "rdchid", 0 }, { "plat", 0 }, { "rdcps2", 1 }, { "platps2", 1 }, { "rdcsmb", 2 },
+        { "platsmb", 2 }, { "rdchidi", 3 }, { "rdchidc", 3 }, { "plathidi", 3 },
+        { "rdctouch", 4 }, { "rdctser", 5 }, { "rdcupad", NO_STATUS }, { "rdcutpad", NO_STATUS },
+        { "plati2c", NO_STATUS }
+    };
+    char text[24];
+    unsigned i, n;
+    for (n = 0; n + 1 < sizeof text && name[n]; ++n) text[n] = name[n];
+    text[n] = 0;
+    if (name[n]) return NO_SOURCE;
+    if (n > 4 && (!lstrcmpiA(text + n - 4, ".sys") || !lstrcmpiA(text + n - 4, ".vxd")))
+        text[n - 4] = 0;
+    for (i = 0; i < sizeof list / sizeof list[0]; ++i)
+        if (!lstrcmpiA(text, list[i].name)) return list[i].source;
+    return NO_SOURCE;
+}
+
+/* The loaders and minidrivers Windows 95 to Me bring. A name with "*" is a
+ * driver built into VMM32. */
+static int windows_loader(const char *name)
+{
+    static const char *const stock[] = {
+        "*vkd", "*vmouse", "*ntkern", "*ios", "*configmg", "*vcomm", "*pci", "*acpi",
+        "vcomm.vxd", "ntkern.vxd", "mmdevldr.vxd", "ios.vxd", "serenum.vxd", "isapnp.vxd",
+        "bios.vxd", "hidusb.sys", "usbhub.sys", "uhcd.sys", "openhci.sys"
+    };
     unsigned i;
-    int ok;
-    DWORD error;
-    cf_devices_incomplete = 1;
-    cf_devices_capture = kinds_listed = 0;
-    if (!ctx) return 0;
-    ok = read_devices(o, NULL);
-    open_sources(ctx);
-    cf_text(o, "Status\r\n");
+    if (!name || !*name) return 1;
+    for (i = 0; i < sizeof stock / sizeof stock[0]; ++i)
+        if (!lstrcmpiA(name, stock[i])) return 1;
+    return 0;
+}
+
+/* Windows' name as the list shows it: cut to 60 characters with "...",
+ * between two of them, without blanks around it. 0 where nothing is left. */
+static int view_name(const char *from, char out[VIEW_NAME])
+{
+    unsigned i = 0, n, cut = 0, wide;
+    while (*from && (unsigned char)*from <= ' ') ++from;
+    while (from[i]) {
+        wide = from[i + 1] && IsDBCSLeadByte((BYTE)from[i]) ? 2 : 1;
+        if (i + wide <= VIEW_NAME - 4) cut = i + wide;
+        i += wide;
+    }
+    while (i && (unsigned char)from[i - 1] <= ' ') --i;
+    if (i < VIEW_NAME) {
+        unsigned at = 0;
+        /* A first byte with nothing after it is no character. */
+        while (at < i) at += IsDBCSLeadByte((BYTE)from[at]) ? 2 : 1;
+        cut = at > i ? i - 1 : i;
+    }
+    for (n = 0; n < cut; ++n) out[n] = (unsigned char)from[n] < ' ' ? ' ' : from[n];
+    if (i >= VIEW_NAME) {
+        out[n++] = '.';
+        out[n++] = '.';
+        out[n++] = '.';
+    }
+    out[n] = 0;
+    return n != 0;
+}
+
+static struct view_device *view_add(const char *name, const char *other)
+{
+    struct view_device *d;
+    if (viewing->devices == VIEW_DEVICES) {
+        viewing->cut = 1;
+        return NULL;
+    }
+    d = &viewing->device[viewing->devices++];
+    if (!view_name(name, d->name) && !view_name(other, d->name)) view_name("Device", d->name);
+    d->source = NO_SOURCE;
+    return d;
+}
+
+static void view_seen(const struct cf_seen *seen)
+{
+    static const char *const stock[] = {
+        "i8042prt", "kbdclass", "mouclass", "sermouse", "inport", "busmouse"
+    };
+    struct view_device *d = view_add(seen->name, seen->cls);
+    const char *filter;
+    unsigned i;
+    if (!d) return;
+    d->state = seen->state;
+    d->keyboard = !lstrcmpiA(seen->cls, "Keyboard");
+    d->pointer = !lstrcmpiA(seen->cls, "Mouse");
+    /* Ours is what names a driver of ours as this device's: its service, its
+     * loader or minidriver, or a filter it has. */
+    d->source = source_of(seen->service);
+    for (i = 0; i < 2; ++i) {
+        const char *name = i ? seen->minidriver : seen->loader;
+        if (d->source >= NO_STATUS && name && source_of(name) != NO_SOURCE)
+            d->source = source_of(name);
+    }
+    for (filter = seen->filters; *filter; filter += lstrlenA(filter) + 1)
+        if (d->source >= NO_STATUS && source_of(filter) != NO_SOURCE)
+            d->source = source_of(filter);
+    if (d->source != NO_SOURCE) {
+        d->who = ours_words;
+    } else if (!seen->service[0] && (!seen->keyed || seen->state == 28 || seen->state == 1)) {
+        d->who = "No driver";
+    } else if (!lstrcmpiA(seen->provider, "Retro Driver Consortium")) {
+        /* We make other drivers too: this names none of them. */
+    } else if (seen->provider[0]) {
+        d->who = starts_with(seen->provider, "Microsoft") || seen->provider[0] == '(' ?
+                 "Windows driver" : "Other driver";
+    } else if (app.vxd) {
+        if ((seen->loader && seen->loader[0]) || (seen->minidriver && seen->minidriver[0]))
+            d->who = windows_loader(seen->loader) && windows_loader(seen->minidriver) ?
+                     "Windows driver" : "Other driver";
+    } else {
+        for (i = 0; i < sizeof stock / sizeof stock[0]; ++i)
+            if (!lstrcmpiA(seen->service, stock[i])) d->who = "Windows driver";
+        /* NT 3.x and 4.0 name no provider: a service Windows does not ship
+         * is another maker's. */
+        if (!d->who && seen->service[0] && app.os.dwMajorVersion < 5) d->who = "Other driver";
+    }
+}
+
+static int view_discard(void *context, const void *bytes, unsigned length)
+{
+    (void)context;
+    (void)bytes;
+    (void)length;
+    return 1;
+}
+
+/* RDCHID.VXD's own list has the devices Windows 95 to Me does not: those of
+ * the SMBus and I2C. A PS/2 device is in Windows' list. */
+static void view_vxd(void)
+{
+    static const char *const kinds[] = {
+        "SMBus touch pad", "SMBus touch pad", "I2C HID touch pad", "I2C HID mouse",
+        "I2C HID keyboard", "I2C HID touch screen", "I2C HID pen"
+    };
+    struct rdch_evidence e;
+    struct view_device *d;
+    DWORD got, i;
+    BYTE *buf;
+    if (!app.vxd || !(app.caps & RDCHCAP_LIST_DEVICES)) return;
+    buf = GlobalAlloc(GMEM_FIXED, CF_LIST_BYTES);
+    if (!buf) {
+        viewing->cut = 1;
+        return;
+    }
+    if (!cf_ioctl(RDCHCTL_LIST_DEVICES, NULL, buf, CF_LIST_BYTES, &got) || got > CF_LIST_BYTES ||
+        got % RDCH_EV_SIZE)
+        viewing->cut = 1;
+    else
+        for (i = 0; i < got; i += RDCH_EV_SIZE) {
+            if (rdch_evidence_read(&e, buf + i, RDCH_EV_SIZE) != RDCH_READ_OK ||
+                e.protocol < 8 || e.protocol > 14 || e.state == RDCH_STATE_OTHER_DRIVER ||
+                e.state == RDCH_STATE_LEFT_TO_WINDOWS)
+                continue;
+            d = view_add(kinds[e.protocol - 8], "");
+            if (!d) break;
+            d->who = ours_words;
+            d->source = 0;
+            d->keyboard = e.protocol == 12;
+            d->pointer = e.protocol < 12;
+            d->state = e.state == RDCH_STATE_SERVED || e.state == RDCH_STATE_FALLBACK ?
+                       CF_WORKING : CF_NOT_WORKING;
+        }
+    GlobalFree(buf);
+}
+
+static void view_status(const struct cal_status *status, enum cal_source source)
+{
+    unsigned i;
+    for (i = 0; i < status->count; ++i) {
+        const struct rdch_st_row *row = &status->rows[i];
+        if (viewing->rows == VIEW_ROWS) {
+            viewing->cut = 1;
+            break;
+        }
+        if (row->kind != RDCH_ST_KIND_REFUSAL) note_capture(row);
+        viewing->row[viewing->rows].source = (unsigned)source;
+        viewing->row[viewing->rows].row = *row;
+        viewing->row[viewing->rows++].calibrate = row->kind != RDCH_ST_KIND_REFUSAL &&
+            (cal_needed(row, NULL, RDCH_CAL_UNBOUND) || cal_rotation_needed(source, row));
+    }
+}
+
+/* The Status of every source, the serial screen of RDCHMON among them
+ * (record 0013, section 14.4). */
+static void view_sources(struct report_context *ctx)
+{
+    BYTE bytes[RDCH_ST_MAX_BLOCK];
+    struct cal_status status;
+    HANDLE handle;
+    unsigned i;
+    DWORD n, error;
     cf_devices_incomplete = 0;
     for (i = 0; i < CF_SOURCE_COUNT; ++i) {
         error = ctx->source[i].error;
@@ -2026,45 +2208,208 @@ int cf_read_devices(struct cf_output *o)
             !(ctx->source[i].caps & RDCHCAP_STATUS))
             cf_devices_incomplete = 1;
         if (ctx->source[i].caps & RDCHCAP_STATUS) {
-            if (!status_source(o, &ctx->source[i], (enum cal_source)i, 1)) {
-                ok = 0;
+            if (!source_call(&ctx->source[i], RDCHCTL_STATUS, NULL, bytes, sizeof bytes, &n) ||
+                !cal_status_decode(&status, bytes, n)) {
                 cf_devices_incomplete = 1;
+                continue;
             }
+            /* cal_status_read takes capture away on these terms. */
+            source_captures = (status.flags & RDCH_ST_F_CAPTURE_ABI) &&
+                              (ctx->source[i].caps & RDCHCAP_CALIB);
+            view_status(&status, (enum cal_source)i);
+            if (status.flags & RDCH_ST_F_OVERFLOW) cf_devices_incomplete = 1;
         } else if (error && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) {
             /* An endpoint that exists but cannot be read leaves a type unknown. */
             cf_devices_incomplete = 1;
         }
     }
-    if (!serial_status(o, 1, &cf_devices_incomplete)) ok = 0;
-    close_sources(ctx);
-    GlobalFree(ctx);
-    return ok;
+    if (app.vxd || app.os.dwMajorVersion < 5) return;
+    handle = cal_device_open(CAL_SERIAL, 0);
+    if (handle == INVALID_HANDLE_VALUE) {
+        error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+            cf_devices_incomplete = 1;
+        return;
+    }
+    n = cal_status_read(&status, CAL_SERIAL, &handle);
+    /* The reader serves one connection, and a row's fit check opens its own. */
+    cal_device_close(CAL_SERIAL, handle);
+    /* This read has already taken away what the reader cannot do. */
+    source_captures = 1;
+    if (!n) cf_devices_incomplete = 1;
+    else view_status(&status, CAL_SERIAL);
 }
 
-int cf_read_refusals(struct cf_output *o)
+/* The first device of source that a row of kind can be about, and in *count
+ * how many there are. */
+static int view_of(unsigned source, const struct rdch_st_row *row, unsigned *count)
 {
-    struct report_context *ctx;
-    int ok;
-    ctx = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, sizeof *ctx);
-    if (!ctx) return 0;
-    if (app.vxd && (app.caps & RDCHCAP_LIST_DEVICES)) {
-        /* Read the current list for matching without repeating it in the view. */
-        BYTE *buf = GlobalAlloc(GMEM_FIXED, CF_LIST_BYTES);
-        DWORD got, i;
-        if (!buf) {
-            GlobalFree(ctx);
-            return 0;
+    unsigned kind = row->kind;
+    int pad = kind == RDCH_ST_KIND_PAD || kind == RDCH_ST_KIND_STICK, pass, at = -1;
+    /* A mouse or pad of Windows is no screen. */
+    int screen = kind == RDCH_ST_KIND_SCREEN || kind == RDCH_ST_KIND_PEN;
+    unsigned i;
+    *count = 0;
+    for (pass = pad ? 0 : 1; pass < 2 && at < 0; ++pass)
+        for (i = 0; i < viewing->devices; ++i) {
+            const struct view_device *d = &viewing->device[i];
+            if (d->source != source || d->keyboard || (!pass && !d->pointer) ||
+                (screen && d->pointer) ||
+                /* Another row's own entry is another device. */
+                (d->from_row && (d->row_id != row->id || d->generation != row->generation)))
+                continue;
+            if (at < 0) at = (int)i;
+            ++*count;
         }
-        if (cf_ioctl(RDCHCTL_LIST_DEVICES, NULL, buf, CF_LIST_BYTES, &got) &&
-            got <= CF_LIST_BYTES && got % RDCH_EV_SIZE == 0) {
-            for (i = 0; i < got; i += RDCH_EV_SIZE) {
-                if (rdch_evidence_read(&ctx->devices[ctx->device_count], buf + i,
-                                       RDCH_EV_SIZE) == RDCH_READ_OK) ++ctx->device_count;
-            }
+    return at;
+}
+
+/* Each row finds its device, or adds one: the serial screen has none in
+ * Windows' list. A row names no node of Windows, so it speaks of a device
+ * only where it is that device's own: one it added, or the one pad of the
+ * PS/2 port or the SMBus. What else it says goes to the Status part. */
+static void view_join(void)
+{
+    static const char *const types[RDCH_ST_KIND_LAST + 1] = {
+        NULL, "Touch pad", "Touch screen", "Pen", NULL, "TrackPoint"
+    };
+    unsigned i, j, count;
+    for (i = 0; i < viewing->rows; ++i) {
+        const struct rdch_st_row *row = &viewing->row[i].row;
+        unsigned source = viewing->row[i].source;
+        struct view_device *d = NULL;
+        int say = 0, at, tied;
+        if (row->state & RDCH_ST_S_FAULT_OR_REFUSED)
+            say = CF_NOT_WORKING;
+        else if ((row->state & RDCH_ST_S_PRESENT) && !(row->state & RDCH_ST_S_ENABLED) &&
+                 (row->reason & (RDCH_ST_R_MANUAL_OFF | RDCH_ST_R_EXTERNAL_MOUSE)))
+            say = VIEW_OFF;
+        if (row->kind == RDCH_ST_KIND_REFUSAL) {
+            viewing->row[i].say = say == CF_NOT_WORKING ? say : 0;
+            continue;
         }
-        GlobalFree(buf);
+        at = view_of(source, row, &count);
+        tied = count == 1 && (viewing->device[at].from_row ||
+               ((source == CAL_PS2 || source == CAL_SMB) && viewing->device[at].pointer &&
+                (row->kind == RDCH_ST_KIND_PAD || row->kind == RDCH_ST_KIND_STICK)));
+        if (at < 0 && (row->state & RDCH_ST_S_PRESENT) &&
+            (d = view_add(types[row->kind], "")) != NULL) {
+            d->who = ours_words;
+            d->source = source;
+            d->from_row = 1;
+            d->row_id = row->id;
+            d->generation = row->generation;
+            d->pointer = row->kind == RDCH_ST_KIND_PAD || row->kind == RDCH_ST_KIND_STICK;
+            d->state = row->state & RDCH_ST_S_ENABLED ? CF_WORKING : CF_STATE_UNKNOWN;
+            at = (int)viewing->devices - 1;
+            tied = 1;
+        }
+        if (at >= 0 && tied && say) {
+            d = &viewing->device[at];
+            /* A problem Windows reports stays the word. */
+            if (d->state <= CF_WORKING && d->state != CF_NOT_WORKING) d->state = say;
+            say = 0;
+        }
+        viewing->row[i].say = say;
+        /* A device that this could be about is not said to work. */
+        for (j = 0; say && at >= 0 && j < viewing->devices; ++j) {
+            d = &viewing->device[j];
+            if (d->source == source && !d->keyboard && !d->from_row &&
+                d->pointer == viewing->device[at].pointer && d->state == CF_WORKING)
+                d->state = CF_STATE_UNKNOWN;
+        }
+        if (at >= 0 && cf_devices_row[row->kind] < 0) cf_devices_row[row->kind] = 2 * at;
     }
-    ok = refusals(o, ctx, cf_refusal_summary);
+}
+
+/* A line of the Status part, once. */
+static void view_say(struct cf_output *o, unsigned *said, unsigned kind, unsigned what,
+                     const char *type, const char *words)
+{
+    if (said[kind] & what) return;
+    if (!said[0]) cf_text(o, "Status\r\n");
+    said[0] = 1;
+    said[kind] |= what;
+    cf_text(o, type);
+    cf_text(o, words);
+    cf_text(o, "\r\n");
+}
+
+static void view_write(struct cf_output *o)
+{
+    static const char *const types[RDCH_ST_KIND_LAST + 1] = {
+        NULL, "Touch pad", "Touch screen", "Pen", "A device", "TrackPoint"
+    };
+    unsigned i, j, same, at, said[RDCH_ST_KIND_LAST + 1];
+    char text[VIEW_NAME + 64];
+    for (i = 0; i < viewing->devices; ++i) {
+        const struct view_device *d = &viewing->device[i];
+        const char *state = d->state == CF_WORKING ? "working" :
+                            d->state == CF_NOT_WORKING ? "not working" :
+                            d->state == VIEW_OFF ? "switched off" : NULL;
+        for (j = 0, same = 0, at = 0; j < viewing->devices; ++j)
+            if (!lstrcmpiA(viewing->device[j].name, d->name)) {
+                ++same;
+                if (j <= i) at = same;
+            }
+        cf_text(o, d->name);
+        if (same > 1) {
+            wsprintfA(text, " (%u)", at);
+            cf_text(o, text);
+        }
+        /* Two lines a device, with what is known of it on the second. */
+        cf_text(o, "\r\n     ");
+        if (d->state > 0) {
+            wsprintfA(text, "not working (problem %u)", (unsigned)d->state);
+            state = text;
+        }
+        if (d->who) cf_text(o, d->who);
+        if (d->who && state) cf_text(o, ", ");
+        if (state) cf_text(o, state);
+        cf_text(o, "\r\n");
+    }
+    /* Only what the user can act on. */
+    cf_zero(said, sizeof said);
+    for (i = 0; i < viewing->rows; ++i) {
+        unsigned kind = viewing->row[i].row.kind;
+        if (viewing->row[i].say)
+            view_say(o, said, kind, viewing->row[i].say == VIEW_OFF ? 2 : 1, types[kind],
+                     kind == RDCH_ST_KIND_REFUSAL ? ": refused by the driver" :
+                     viewing->row[i].say == VIEW_OFF ? ": switched off" : ": not working");
+        if (viewing->row[i].calibrate)
+            view_say(o, said, kind, 4, types[kind], ": needs calibration");
+    }
+}
+
+int cf_view_devices(struct cf_output *o)
+{
+    struct report_context *ctx = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, sizeof *ctx);
+    struct cf_output discard = { view_discard, NULL, 0 };
+    unsigned i;
+    int ok;
+    cf_devices_incomplete = 1;
+    cf_devices_capture = kinds_listed = 0;
+    for (i = 0; i <= RDCH_ST_KIND_LAST; ++i) cf_devices_row[i] = -1;
+    viewing = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, sizeof *viewing);
+    if (!ctx || !viewing) {
+        if (ctx) GlobalFree(ctx);
+        if (viewing) GlobalFree(viewing);
+        viewing = NULL;
+        return 0;
+    }
+    cf_device_seen = view_seen;
+    ok = cf_windows_devices(&discard);
+    cf_device_seen = NULL;
+    view_vxd();
+    open_sources(ctx);
+    view_sources(ctx);
+    close_sources(ctx);
+    view_join();
+    view_write(o);
+    if (viewing->cut) ok = 0;
+    if (!ok) cf_text(o, "Some Windows device information could not be read.\r\n");
+    GlobalFree(viewing);
+    viewing = NULL;
     GlobalFree(ctx);
     return ok;
 }
@@ -2456,6 +2801,25 @@ static int system_log_levels(struct cf_output *o, struct report_context *ctx)
     return ok;
 }
 
+/* Windows 8.1 and later name 6.2 to a program without their entry in its
+ * manifest; RtlGetVersion names the running one. */
+static void real_version(OSVERSIONINFOW *version)
+{
+    typedef LONG (WINAPI *version_query)(OSVERSIONINFOW *);
+    version_query query;
+    OSVERSIONINFOW wide = {0};
+
+    version->dwMajorVersion = app.os.dwMajorVersion;
+    version->dwMinorVersion = app.os.dwMinorVersion;
+    version->dwBuildNumber = app.os.dwBuildNumber;
+    if (app.vxd || app.os.dwMajorVersion * 256 + app.os.dwMinorVersion < 0x602)
+        return;
+    query = (version_query)GetProcAddress(GetModuleHandleA("NTDLL.DLL"), "RtlGetVersion");
+    wide.dwOSVersionInfoSize = sizeof(wide);
+    if (query && query(&wide) == 0)
+        *version = wide;
+}
+
 static int system_part(struct cf_output *o, struct report_context *ctx)
 {
     struct system_fields fields = {0};
@@ -2466,12 +2830,14 @@ static int system_part(struct cf_output *o, struct report_context *ctx)
                                                           "GetNativeSystemInfo");
     int ok, failed = 0;
     LONG rc = ERROR_SUCCESS;
+    OSVERSIONINFOW version;
+    real_version(&version);
     cf_text(o, "RDCHCF32 1.0\r\nWindows ");
-    cf_number(o, app.os.dwMajorVersion);
+    cf_number(o, version.dwMajorVersion);
     cf_text(o, ".");
-    cf_number(o, app.os.dwMinorVersion);
+    cf_number(o, version.dwMinorVersion);
     cf_text(o, ", build ");
-    cf_number(o, app.vxd ? LOWORD(app.os.dwBuildNumber) : app.os.dwBuildNumber);
+    cf_number(o, app.vxd ? LOWORD(version.dwBuildNumber) : version.dwBuildNumber);
     if (app.os.szCSDVersion[0]) {
         cf_text(o, " ");
         cf_text(o, app.os.szCSDVersion);
@@ -3492,11 +3858,273 @@ static int coexistence(struct cf_output *o)
     return ok;
 }
 
+/* The newest bytes of each Setup log that a report holds, and how many logs:
+ * 256 KB in all (record 0007, 10.3). */
+#define SETUP_LOG_MAX 0x10000UL
+#define SETUP_LOGS 4
+
+/* The newest logs there are, the oldest first. */
+struct setup_logs {
+    unsigned count;
+    FILETIME when[SETUP_LOGS];
+    char path[SETUP_LOGS][CF_PATH];
+};
+
+static int older(const FILETIME *a, const FILETIME *b)
+{
+    return a->dwHighDateTime < b->dwHighDateTime ||
+           (a->dwHighDateTime == b->dwHighDateTime && a->dwLowDateTime < b->dwLowDateTime);
+}
+
+static void add_setup_log(struct setup_logs *logs, const char *path, const FILETIME *when)
+{
+    unsigned at, i;
+
+    for (i = 0; i < logs->count; ++i)
+        if (!lstrcmpiA(logs->path[i], path)) return;
+    if (logs->count == SETUP_LOGS) {
+        if (!older(&logs->when[0], when)) return;
+        for (i = 1; i < SETUP_LOGS; ++i) {
+            logs->when[i - 1] = logs->when[i];
+            lstrcpyA(logs->path[i - 1], logs->path[i]);
+        }
+        --logs->count;
+    }
+    for (at = logs->count; at && older(when, &logs->when[at - 1]); --at) {
+        logs->when[at] = logs->when[at - 1];
+        lstrcpyA(logs->path[at], logs->path[at - 1]);
+    }
+    logs->when[at] = *when;
+    lstrcpyA(logs->path[at], path);
+    ++logs->count;
+}
+
+/* Adds what path or its pattern finds. A file that may not be looked for
+ * counts as there, oldest, so that the report names it. */
+static void find_logs(const char *path, struct setup_logs *logs)
+{
+    WIN32_FIND_DATAA found;
+    HANDLE find = FindFirstFileA(path, &found);
+    FILETIME time;
+    char name[CF_PATH];
+    unsigned at;
+
+    if (find == INVALID_HANDLE_VALUE) {
+        time.dwLowDateTime = time.dwHighDateTime = 0;
+        if (GetLastError() == ERROR_ACCESS_DENIED) add_setup_log(logs, path, &time);
+        return;
+    }
+    do {
+        if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        /* The pattern of the numbered logs, RDCH00nn.LOG, takes letters too. */
+        if (path[lstrlenA(path) - 5] == '?' &&
+            (lstrlenA(found.cFileName) != 12 || found.cFileName[6] < '0' || found.cFileName[6] > '9' ||
+             found.cFileName[7] < '0' || found.cFileName[7] > '9')) continue;
+        lstrcpyA(name, path);
+        for (at = (unsigned)lstrlenA(name); at && name[at - 1] != '\\'; --at) {}
+        if (at + lstrlenA(found.cFileName) >= sizeof name) continue;
+        lstrcpyA(name + at, found.cFileName);
+        time = found.ftLastWriteTime;
+        add_setup_log(logs, name, &time);
+    } while (FindNextFileA(find, &found));
+    FindClose(find);
+}
+
+/* Where Setup writes its logs: the root of the system drive, else a temporary
+ * folder; on NT also numbered names in Windows' own. */
+static void find_setup_logs(struct setup_logs *logs)
+{
+    char path[CF_PATH], temp[CF_PATH];
+    DWORD n;
+
+    logs->count = 0;
+    if (!app.windows[0] || app.windows[1] != ':') return;
+    path[0] = app.windows[0];
+    lstrcpyA(path + 1, ":\\RDCHINST.LOG");
+    find_logs(path, logs);
+    if (!app.vxd) {
+        if (cf_join(path, app.windows, "Temp\\RDCHINST.LOG")) find_logs(path, logs);
+        if (cf_join(path, app.windows, "Temp\\RDCH00??.LOG")) find_logs(path, logs);
+        return;
+    }
+    n = GetEnvironmentVariableA("TMP", temp, sizeof temp);
+    if (!n || n >= sizeof temp) n = GetEnvironmentVariableA("TEMP", temp, sizeof temp);
+    if (n && n < sizeof temp && cf_join(path, temp, "RDCHINST.LOG")) find_logs(path, logs);
+}
+
+/* NT 3.1 has no CompareStringA. */
+static int under_folder(const char *path, const char *folder)
+{
+    char head[CF_PATH];
+    unsigned i, n = (unsigned)lstrlenA(folder);
+
+    if (!n || n >= sizeof head || (unsigned)lstrlenA(path) <= n || path[n] != '\\') return 0;
+    for (i = 0; i < n; ++i) head[i] = path[i];
+    head[n] = 0;
+    return !lstrcmpiA(head, folder);
+}
+
+static void setup_log_file(struct cf_output *o, const char *path)
+{
+    cf_text(o, "File: ");
+    /* The root's file has only Setup's own name. */
+    if (lstrlenA(path) == 15) cf_text(o, path);
+    else if (under_folder(path, app.windows)) {
+        cf_text(o, "%SystemRoot%");
+        cf_text(o, path + lstrlenA(app.windows));
+    } else cf_private_text(o, path, (unsigned)lstrlenA(path), &app.privacy);
+    cf_text(o, "\r\n");
+}
+
+/* A run Setup starts by itself after one of the user's: the check after a
+ * restart on 95 to Me, the run at logon on NT 3.x and 4.0. */
+static int follow_up_run(const char *run, unsigned n)
+{
+    static const char head[] = "Start: switches ";
+    static const char *const own[] = { "/verify", "/shellitems" };
+    unsigned at, end, i, j, k;
+
+    for (at = 0; at < n; at = end + 1) {
+        for (end = at; end < n && run[end] != '\n'; ++end) {}
+        for (j = 0; head[j] && at + j < end && run[at + j] == head[j]; ++j) {}
+        if (head[j]) continue;
+        for (i = 0; i < 2; ++i)
+            for (k = at + j; k < end; ++k) {
+                unsigned m;
+                for (m = 0; own[i][m] && k + m < end && run[k + m] == own[i][m]; ++m) {}
+                if (!own[i][m]) return 1;
+            }
+    }
+    return 0;
+}
+
+/* Where the last run the user started begins: its heading, as the Setup of
+ * either line writes it. NT's Setup writes its own heading and then the
+ * detail's, one run, so the first of the two that a file has decides.
+ * Returns n where no line is one. */
+static unsigned last_setup_run(const char *text, unsigned n)
+{
+    static const char *const headings[] = { "RDC WinHID Setup\r", "---- RDC WinHID Setup run ----" };
+    unsigned at, i, j, start = n;
+
+    for (i = 0; i < 2 && start == n; ++i)
+        for (at = n; at-- > 0;) {
+            if (at && text[at - 1] != '\n') continue;
+            for (j = 0; headings[i][j] && at + j < n && text[at + j] == headings[i][j]; ++j) {}
+            if (headings[i][j]) continue;
+            j = start;
+            start = at;
+            if (!follow_up_run(text + at, j - at)) break;
+        }
+    return start;
+}
+
+/* A run longer than what is read: the file's own start says whose it is. */
+static int setup_file_begins(const char *path)
+{
+    char head[64];
+    DWORD got = 0;
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                              OPEN_EXISTING, 0, NULL);
+    int ours;
+
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    ours = ReadFile(file, head, sizeof head, &got, NULL) && last_setup_run(head, got) == 0;
+    CloseHandle(file);
+    return ours;
+}
+
+/* Setup's own line of the switches it was given, names alone: the filter
+ * would take "/uninstall" for a path. */
+static int switch_line(const char *line, unsigned n)
+{
+    static const char head[] = "Start: switches ";
+    unsigned i;
+
+    for (i = 0; head[i]; ++i)
+        if (i >= n || line[i] != head[i]) return 0;
+    for (; i < n; ++i) {
+        char c = line[i];
+        if (!((c >= 'a' && c <= 'z') || c == '-' || c == ':' || c == '=' || c == ' ' ||
+              (c == '/' && line[i - 1] == ' ') || c == '\r'))
+            return 0;
+    }
+    return 1;
+}
+
+/* A run's lines, masked as the rest of the report is. */
+static void setup_lines(struct cf_output *o, const char *text, unsigned n)
+{
+    unsigned from = 0, at, end;
+
+    for (at = 0; at < n; at = end) {
+        for (end = at; end < n && text[end] != '\n'; ++end) {}
+        if (end < n) ++end;
+        if (!switch_line(text + at, end - at - (end > at && text[end - 1] == '\n'))) continue;
+        cf_private_text(o, text + from, at - from, &app.privacy);
+        cf_bytes(o, text + at, end - at);
+        from = end;
+    }
+    cf_private_text(o, text + from, n - from, &app.privacy);
+    if (n && text[n - 1] != '\n') cf_text(o, "\r\n");
+}
+
+/* One log: its name, then the lines of its last run. */
+static int one_setup_log(struct cf_output *o, const char *path)
+{
+    char *text;
+    HANDLE file;
+    DWORD size, got = 0, error;
+    unsigned from = 0, run;
+    int clipped;
+
+    setup_log_file(o, path);
+    file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                       OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        error = GetLastError();
+        cf_text(o, "Setup log unavailable.\r\n");
+        /* Setup lets only administrators read it on NT: that is an answer. */
+        return error == ERROR_ACCESS_DENIED && !o->failed;
+    }
+    size = GetFileSize(file, NULL);
+    text = size == 0xffffffffUL ? NULL : GlobalAlloc(GMEM_FIXED, SETUP_LOG_MAX);
+    clipped = size != 0xffffffffUL && size > SETUP_LOG_MAX;
+    if (!text || (clipped && SetFilePointer(file, -(LONG)SETUP_LOG_MAX, NULL, FILE_END) == 0xffffffffUL) ||
+        !ReadFile(file, text, clipped ? SETUP_LOG_MAX : size, &got, NULL)) {
+        if (text) GlobalFree(text);
+        CloseHandle(file);
+        cf_text(o, "Setup log unavailable.\r\n");
+        return 0;
+    }
+    CloseHandle(file);
+    if (clipped) {
+        /* The line the cut goes through is left out. */
+        while (from < got && text[from] != '\n') ++from;
+        if (from < got) ++from;
+    }
+    run = last_setup_run(text + from, got - from);
+    if (run < got - from) from += run;
+    else if (!clipped || !setup_file_begins(path)) from = got;    /* not a log of Setup */
+    if (from == got) cf_text(o, "No setup log.\r\n");
+    else setup_lines(o, text + from, got - from);
+    GlobalFree(text);
+    return !o->failed;
+}
+
+/* The last run of each Setup log: the logon run that NT 3.x and 4.0 add after
+ * an installation must not stand for the installation. */
 static int setup_log(struct cf_output *o)
 {
-    /* Keep Setup text private until its message table is available. */
-    cf_text(o, "Setup log unavailable.\r\n");
-    return !o->failed;
+    struct setup_logs logs;
+    unsigned i;
+    int ok = 1;
+
+    find_setup_logs(&logs);
+    if (!logs.count) cf_text(o, "No setup log.\r\n");
+    for (i = 0; i < logs.count; ++i)
+        if (!one_setup_log(o, logs.path[i])) ok = 0;
+    return ok && !o->failed;
 }
 
 static int report_logs(struct cf_output *o, const struct report_context *ctx)
@@ -3581,13 +4209,17 @@ int cf_export_report(const char *name, const char *origin, DWORD creation,
     struct report_context *ctx;
     struct cf_output o;
     HANDLE file;
+    char temp[CF_PATH];
     int result;
     ctx = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, sizeof *ctx);
     if (!ctx) return CF_FAILED;
-    file = cf_output_file(name, creation);
+    temp[0] = 0;
+    /* A save over a file leaves that one whole until the report is. */
+    file = creation == CREATE_ALWAYS && !cf_save_beside(name, temp) ? INVALID_HANDLE_VALUE :
+           cf_output_file(temp[0] ? temp : name, creation);
     if (file == INVALID_HANDLE_VALUE) {
         GlobalFree(ctx);
-        return CF_FAILED;
+        return cf_save_place(temp, name, CF_FAILED);
     }
     ctx->origin = origin;
     ctx->mode = mode;
@@ -3601,12 +4233,13 @@ int cf_export_report(const char *name, const char *origin, DWORD creation,
     if (ctx->image_revert_failed) {
         GlobalFree(ctx);
         CloseHandle(file);
+        if (temp[0]) DeleteFileA(temp);
         if (creation == CREATE_NEW) DeleteFileA(name);
         ExitProcess(CF_FAILED);
         return CF_FAILED;
     }
     GlobalFree(ctx);
-    result = cf_finish(file, result);
+    result = cf_save_place(temp, name, cf_finish(file, result));
     if (result == CF_FAILED && creation == CREATE_NEW) DeleteFileA(name);
     return result;
 }

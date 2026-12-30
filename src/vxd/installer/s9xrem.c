@@ -174,6 +174,12 @@ int s9x_settle_jobs(struct s9x_eng *e)
         next = o->next;
         if (o->kind != S9X_OBJ_DEVICE || !job_row(o)) continue;
         if (s9x_dev_reread(e->sys, o->path, &d) != S9X_OK) continue;
+        /* Only this row says whose the part is: it stays until the next job
+           has written its own. */
+        if (s9x_bind_was_cut(e, &d)) {
+            s9x_dev_free(e->sys, &d);
+            continue;
+        }
         ours = loaders_are(e, o->inf, &d);
         if (ours > 0 && adopt_job(e, o, &d)) {
             if (!s9x_set(e->sys, &o->pending, 0)) {
@@ -318,12 +324,23 @@ static int purge_pad(struct s9x_eng *e, const struct s9x_obj *o)
    Windows detects it again at the next start (record 0033 section 8).
    1 settled, 2 settled as another driver has it by now, 0 failed, -1 stays
    for later (named, result 4). */
+static int class_in_use(struct s9x_eng *e, const char *cls, const char *except);
+
+/* RDCTOUCH.SYS's value out of the screen's key; 0 it stays there. */
+static int drop_refusal(struct s9x_eng *e, const char *cls)
+{
+    int rc = cls[0] ? e->sys->reg_delete_value(e->sys->ctx, cls, "RdcHidRefusal") : S9X_ABSENT;
+    if (rc == S9X_OK || rc == S9X_ABSENT) return 1;
+    s9x_name(e, "Could not write: ", cls);
+    return 0;
+}
+
 static int handback(struct s9x_eng *e, struct s9x_obj *o)
 {
     struct s9x_dev d;
     struct s9x_jobres r;
     struct s9x_jobguard g;
-    char inf[S9X_PATH];
+    char inf[S9X_PATH], cls[S9X_PATH];
     struct s9x_undo *mark;
     int restart = 0, rc, ours, done = 0, prior;
 
@@ -390,6 +407,10 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
         return -1;
     }
     mark = e->undo;
+    cls[0] = 0;
+    if (d.driver && d.ntmpdriver && s9x_ieq(d.ntmpdriver, S9X_TOUCH_SYS) &&
+        !class_in_use(e, d.driver, o->path) && !s9x_join(cls, sizeof(cls), S9X_CLASS, d.driver))
+        cls[0] = 0;
     if (!journal_dev(e, o->path, d.driver) || !s9x_guard_begin(e, &g, d.driver, prior ? inf : 0)) {
         s9x_dev_free(e->sys, &d);
         return 0;
@@ -403,6 +424,13 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
         return 0;
     }
     s9x_dev_free(e->sys, &d);
+    /* What RDCTOUCH.SYS wrote there goes with it (record 0006), before the
+       jobs: a stopped run does not come back to it. */
+    if (!drop_refusal(e, cls)) {
+        if (!s9x_undo_to(e, mark)) s9x_name(e, "Not put back as it was: ", o->path);
+        s9x_guard_free(e, &g);
+        return 0;
+    }
     /* Before the job: the driver it had shows its collections at once, and
        Windows goes by what their names say then. */
     if (s9x_istarts(o->path, "USB\\") && !s9x_hid_parts(e, o->path, 0)) {
@@ -413,7 +441,6 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
     if (prior) {
         rc = s9x_helper_job(e, "install", o->path, inf, o->prior[3], S9X_JOB_QUIET | back_flag(e, o), &r);
         done = rc == S9X_OK && s9x_job_installed(&r, &restart);
-        if (done && back_flag(e, o)) e->given_back = 1;
         if (!e->helper_pending && !done && prior_gone(e, o)) {
             /* It would fail at every run, and Setup's files stay as long: the
                node goes, and Windows looks for a driver again. What the job
@@ -456,6 +483,7 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
             s9x_guard_free(e, &g);
             return 0;
         }
+        drop_refusal(e, cls);      /* the undo above may have brought it back */
         rc = s9x_helper_job(e, "remove", o->path, 0, 0, 0, &r);
         done = rc == S9X_OK && (s9x_job_removed(&r, &restart) || s9x_ieq(r.verdict, "not-found"));
     }
@@ -467,6 +495,9 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
         s9x_name(e, "Could not hand back: ", o->path);
         return 0;
     }
+    /* Once more: a failed prior install puts the key back as it was. One that
+       stays now is named: the device is handed back. */
+    drop_refusal(e, cls);
     e->out.changed = 1;
     e->out.restart = 1;
     return 1;
@@ -1050,7 +1081,7 @@ static int restore_ps2(struct s9x_eng *e)
                     ok = e->sys->reg_delete_tree(e->sys->ctx, key) == S9X_OK;
             }
         }
-        e->out.changed = 1;
+        e->out.changed = e->owed = 1;
         s9x_dev_free(e->sys, &d);
     }
     for (i = 0; ok && i < p->ps2_count; i++) {
@@ -1062,6 +1093,139 @@ static int restore_ps2(struct s9x_eng *e)
     return ok;
 }
 
+/* The binding's values out of a class key no node names any more, DevLoader,
+   the first of them, last: a stopped removal's next one knows the key by it.
+   One left with nothing in it was the binding's own. */
+static int clear_class(struct s9x_eng *e, const char *driver, const char *const *values)
+{
+    char cls[S9X_PATH];
+    unsigned n;
+    if (!values[0]) return 1;
+    if (!s9x_join(cls, sizeof(cls), S9X_CLASS, driver)) return 0;
+    for (n = 0; values[n]; n++) {}
+    while (n--) {
+        int rc = e->sys->reg_delete_value(e->sys->ctx, cls, values[n]);
+        if (rc != S9X_OK && rc != S9X_ABSENT) return 0;
+    }
+    return !key_empty(e, cls) || e->sys->reg_delete_tree(e->sys->ctx, cls) == S9X_OK;
+}
+
+/* The INF a node names is the file at path, under its own name or a copy of
+   Windows' (OEMn.INF). */
+static int same_inf(struct s9x_eng *e, const char *name, const char *path)
+{
+    char live[S9X_PATH], a[65], b[65];
+    if (s9x_ieq(s9x_base(name), s9x_base(path))) return 1;
+    return s9x_find_inf(e, name, live, sizeof(live)) == 1 &&
+           s9x_hash_file(e->sys, live, a) == S9X_OK && s9x_hash_file(e->sys, path, b) == S9X_OK &&
+           s9x_ieq(a, b);
+}
+
+/* The write-ahead row says the job may have run; the loader, the INF's name
+   or both are not there, and what is there is ours. */
+int s9x_bind_was_cut(struct s9x_eng *e, const struct s9x_dev *d)
+{
+    const struct s9x_obj *o = s9x_rec_find(&e->rec, S9X_OBJ_DEVICE, d->path);
+    char inf[S9X_PATH];
+    int loader = d->devloader && *d->devloader, named = d->infpath && *d->infpath;
+    return o && o->planner && job_row(o) && d->driver && !(loader && named) &&
+           (!loader || s9x_ieq(s9x_base(d->devloader), OWN_LOADER)) &&
+           (!named || (s9x_join(inf, sizeof(inf), e->pkgdir, "RDCSMBD.INF") && same_inf(e, d->infpath, inf)));
+}
+
+/* The controller has its saved bound original, whole. A saved binding
+   without a loader takes the one its INF gives. */
+static int bound_as(struct s9x_eng *e, const struct s9x_dev *d,
+                    const struct rdchup_smbus_binding *b, const char *section)
+{
+    char inf[S9X_PATH];
+    if (!d->infpath || (section && !s9x_str_eq_null(d->infsection, section)) ||
+        (d->devloader && s9x_ieq(s9x_base(d->devloader), OWN_LOADER)) ||
+        (b->driver && !(d->devloader && s9x_ieq(s9x_base(d->devloader), s9x_base(b->driver)))))
+        return 0;
+    return s9x_ieq(s9x_base(d->infpath), s9x_base(b->inf)) ||
+           (s9x_find_inf(e, b->inf, inf, sizeof(inf)) == 1 && same_inf(e, d->infpath, inf));
+}
+
+/* A loader or INF that neither the job for the saved original nor the
+   removal before it wrote, or another section of that INF: someone else's
+   driver. */
+static int another_on(struct s9x_eng *e, const struct s9x_dev *d,
+                      const struct rdchup_smbus_binding *b, const char *section)
+{
+    char inf[S9X_PATH], ours[S9X_PATH];
+    if (b->driver && d->devloader && !s9x_ieq(s9x_base(d->devloader), OWN_LOADER) &&
+        !s9x_ieq(s9x_base(d->devloader), s9x_base(b->driver)))
+        return 1;
+    /* A driver names its INF: a loader alone is a binding written in part. */
+    if (!d->infpath || !*d->infpath) return 0;
+    /* Under its own INF only: a clearing cut short leaves our section name
+       behind the INF's. */
+    if (s9x_ieq(s9x_base(d->infpath), s9x_base(b->inf)) ||
+        (s9x_find_inf(e, b->inf, inf, sizeof(inf)) == 1 && same_inf(e, d->infpath, inf)))
+        return section && d->infsection && *d->infsection && !s9x_ieq(d->infsection, section);
+    return !s9x_ieq(s9x_base(d->infpath), "RDCSMBD.INF") &&
+           !(s9x_join(ours, sizeof(ours), e->pkgdir, "RDCSMBD.INF") && same_inf(e, d->infpath, ours));
+}
+
+/* The controller, read again after the job, has the original: a job's
+   "installed" alone is not the registry. */
+static int took_original(struct s9x_eng *e, const char *path,
+                         const struct rdchup_smbus_binding *b, const char *section)
+{
+    struct s9x_dev d;
+    int ok;
+    if (s9x_dev_reread(e->sys, path, &d) != S9X_OK) return 0;
+    ok = d.driver && bound_as(e, &d, b, section);
+    s9x_dev_free(e->sys, &d);
+    return ok;
+}
+
+/* The hand-back of a controller is seen done. */
+static int unmark(struct s9x_eng *e, const char *key)
+{
+    int rc = e->sys->reg_delete_value(e->sys->ctx, key, RDCHUP_HANDBACK);
+    if (rc == S9X_OK || rc == S9X_ABSENT) return 1;
+    s9x_name(e, "Could not write: ", key);
+    return 0;
+}
+
+/* The job asks for the saved SMBus driver to take over at the restart, which
+   the removal asks for (record 0033 section 8). */
+#define SMBUS_BACK_FLAGS (S9X_JOB_QUIET | S9X_JOB_RESTART)
+
+/* The class key's value is the one Setup read back, or gone. */
+static int still_said(struct s9x_eng *e, const char *key, const char *value, const char *was)
+{
+    char v[S9X_PATH];
+    int rc = s9x_reg_string(e->sys, key, value, v, sizeof(v));
+    return rc == S9X_ABSENT || (rc == S9X_OK && was && s9x_ieq(v, was));
+}
+
+/* A stopped removal took a controller off its class key and left the key. */
+static int drop_left_class(struct s9x_eng *e)
+{
+    static const char *const values[] = { "DevLoader", "DriverDesc", "InfPath", "InfSection", "ProviderName",
+                                          "DriverDate", "MatchingDeviceId", 0 };
+    const struct s9x_obj *o;
+    char key[S9X_PATH], v[S9X_PATH];
+    for (o = e->rec.objs; o; o = o->next) {
+        if (o->kind != S9X_OBJ_DEVICE || !o->planner || !o->inf || !s9x_ieq(s9x_base(o->inf), "RDCSMBD.INF") ||
+            !S9X_APPLIED_CLASS(o) || !s9x_join(key, sizeof(key), S9X_ENUM, o->path) ||
+            s9x_reg_string(e->sys, key, "Driver", v, sizeof(v)) != S9X_ABSENT ||
+            !s9x_join(key, sizeof(key), S9X_CLASS, S9X_APPLIED_CLASS(o)) ||
+            (!key_empty(e, key) && (s9x_reg_string(e->sys, key, "DevLoader", v, sizeof(v)) != S9X_OK ||
+                                    !s9x_ieq(s9x_base(v), OWN_LOADER))) ||
+            !still_said(e, key, "InfPath", S9X_APPLIED_INF(o)) ||
+            !still_said(e, key, "InfSection", S9X_APPLIED_SECTION(o)) ||
+            class_in_use(e, S9X_APPLIED_CLASS(o), o->path))
+            continue;
+        if (!s9x_undo_tree(e, key) || !clear_class(e, S9X_APPLIED_CLASS(o), values)) return 0;
+        e->out.changed = 1;
+    }
+    return 1;
+}
+
 /* 1 done, 0 failed, -1 a controller keeps its binding until its saved
    original can be bound (the helper did not run): nothing of it changed,
    and the remover, the record and the originals stay. */
@@ -1071,17 +1235,35 @@ static int restore_smbus(struct s9x_eng *e)
     unsigned i, j;
     int held = 0;
 
+    if (!drop_left_class(e)) return 0;
     for (i = 0; i < p->smbus_count; i++) {
         const struct rdchup_smbus_binding *b = &p->smbus[i];
         const struct rdchup_smbus_target *t = &p->smbus_targets[i];
         struct s9x_dev d;
         struct s9x_jobguard g;
-        char key[S9X_PATH], cls[S9X_PATH], inf[S9X_PATH];
-        const char *section = 0;
-        int own = owned_now(e, t->instance, &d), ok, rebind;
+        char key[S9X_PATH], inf[S9X_PATH], mark[8];
+        const char *section = 0, *const *ours = p->smbus_delete[i].enum_values;
+        int own, ok, rebind, back, shared, marked = S9X_ABSENT;
+        unsigned n;
 
-        if (own < 0) return 0;
-        if (!own) {
+        if (s9x_dev_reread(e->sys, t->instance, &d) != S9X_OK) return 0;
+        own = (d.devloader && s9x_ieq(s9x_base(d.devloader), OWN_LOADER)) || s9x_bind_was_cut(e, &d);
+        /* A stopped removal cleared it and its saved original is not bound
+           yet: that is still to do. */
+        if (!s9x_join(key, sizeof(key), S9X_ENUM, t->instance)) {
+            s9x_dev_free(e->sys, &d);
+            return 0;
+        }
+        /* One marked by a stopped removal still waits for its original. */
+        if (!own && b->state == RDCHUP_SMBUS_BOUND)
+            marked = s9x_reg_string(e->sys, key, RDCHUP_HANDBACK, mark, sizeof(mark));
+        if (marked != S9X_OK && marked != S9X_ABSENT) {
+            s9x_name(e, "Could not read: ", key);
+            s9x_dev_free(e->sys, &d);
+            return 0;
+        }
+        if (!own && marked != S9X_OK) {
+            s9x_name(e, "Kept (no longer bound to RDCHID.VXD): ", t->instance);
             s9x_dev_free(e->sys, &d);
             continue;
         }
@@ -1103,6 +1285,16 @@ static int restore_smbus(struct s9x_eng *e)
             s9x_dev_free(e->sys, &d);
             continue;
         }
+        /* The stop came after the original was bound, another driver was put
+           on since, or the INF is gone: what the controller has is left. */
+        back = marked == S9X_OK && rebind && bound_as(e, &d, b, section);
+        if (marked == S9X_OK && (!rebind || back || another_on(e, &d, b, section))) {
+            /* Bound by the stopped run: it takes over at the restart. */
+            if (back) e->out.changed = e->owed = 1;
+            s9x_dev_free(e->sys, &d);
+            if (!unmark(e, key)) return 0;
+            continue;
+        }
         if (rebind && !e->helper_ok) {
             s9x_buf_str(&e->manual, "  ");
             s9x_buf_str(&e->manual, t->instance);
@@ -1115,26 +1307,31 @@ static int restore_smbus(struct s9x_eng *e)
             s9x_dev_free(e->sys, &d);
             continue;
         }
-        ok = journal_dev(e, t->instance, d.driver) && s9x_join(key, sizeof(key), S9X_ENUM, t->instance);
-        if (ok && d.driver) {
-            /* Another node names the key now: it is that one's too and
-               stays whole, and this node gets a fresh one. */
-            int shared = class_in_use(e, d.driver, t->instance);
-            ok = shared >= 0 && s9x_join(cls, sizeof(cls), S9X_CLASS, d.driver);
-            if (ok && shared) {
-                ok = e->sys->reg_delete_value(e->sys->ctx, key, "Driver") == S9X_OK;
-            } else if (ok) {
-                ok = delete_values(e, cls, p->smbus_delete[i].class_values);
-                /* One left with nothing in it was the binding's own. */
-                if (ok && p->smbus_delete[i].class_values[0] && key_empty(e, cls))
-                    ok = e->sys->reg_delete_tree(e->sys->ctx, cls) == S9X_OK;
-            }
+        ok = journal_dev(e, t->instance, d.driver) &&
+             (!rebind || (s9x_reg_set_string(e->sys, key, RDCHUP_HANDBACK, "1") == S9X_OK &&
+                          /* on the disk before anything is cleared; a cache that
+                             cannot be written is as for every other change */
+                          e->sys->reg_flush(e->sys->ctx) == S9X_OK &&
+                          (!e->sys->disk_flush || (e->sys->disk_flush(e->sys->ctx), 1))));
+        /* The name and class are written over Setup's, never deleted: the
+           device installer, the job below too, does not find a node without
+           them. Driver goes last, so that a stopped removal still knows the
+           controller as Setup's until its node is whole. */
+        ok = ok && s9x_smbus_describe(e, t->instance, 1);
+        for (n = 0; ours[n]; n++) {}
+        while (ok && n--) {
+            int rc = s9x_smbus_is_look(ours[n]) ? S9X_ABSENT : e->sys->reg_delete_value(e->sys->ctx, key, ours[n]);
+            ok = rc == S9X_OK || rc == S9X_ABSENT;
         }
-        if (ok) ok = delete_values(e, key, p->smbus_delete[i].enum_values);
+        /* Another node names the key now: it is that one's too and stays
+           whole, and this node gets a fresh one. */
+        shared = ok && d.driver ? class_in_use(e, d.driver, t->instance) : 1;
+        ok = ok && shared >= 0;
+        if (ok && !shared) ok = clear_class(e, d.driver, p->smbus_delete[i].class_values);
         if (ok && rebind) ok = s9x_guard_begin(e, &g, d.driver, inf);
         s9x_dev_free(e->sys, &d);
         if (!ok) return 0;
-        e->out.changed = 1;
+        e->out.changed = e->owed = 1;
         if (rebind) {
             struct s9x_jobres r;
             int restart = 0, rc;
@@ -1142,7 +1339,7 @@ static int restore_smbus(struct s9x_eng *e)
                 s9x_guard_free(e, &g);
                 return 0;
             }
-            rc = s9x_helper_job(e, "install", t->instance, inf, section, S9X_JOB_QUIET, &r);
+            rc = s9x_helper_job(e, "install", t->instance, inf, section, SMBUS_BACK_FLAGS, &r);
             if (rc == S9X_PENDING) {
                 s9x_guard_free(e, &g);
                 return 0;
@@ -1152,12 +1349,14 @@ static int restore_smbus(struct s9x_eng *e)
             /* A controller that is not there (another board, a BIOS setting)
                keeps no binding: Windows detects it when it is back. */
             ok = !g.overflow && rc == S9X_OK &&
-                 (s9x_job_installed(&r, &restart) || s9x_ieq(r.verdict, "not-present"));
+                 ((s9x_ieq(r.verdict, "not-present") && s9x_dev_present(e->sys, t->instance) == 0) ||
+                  (s9x_job_installed(&r, &restart) && took_original(e, t->instance, b, section)));
             s9x_guard_free(e, &g);
             if (!ok) {
                 s9x_name(e, "Could not restore the SMBus controller: ", t->instance);
                 return 0;
             }
+            if (!unmark(e, key)) return 0;
         }
         /* With the saved INF gone the cleared binding is redetected. */
     }
@@ -1382,7 +1581,12 @@ static int rem_fail(struct s9x_eng *e, const char *step)
     }
     /* A complete undo puts the record back as it was; otherwise it names
        what this run left, for the retry. */
-    if (s9x_undo_run(e)) {
+    if (!s9x_undo_run(e)) {
+        if (!e->undo_stuck) e->owed = 0;        /* the binds went with the rest */
+        if (e->undo_stuck || e->live_job) s9x_keep_debt(e);
+        else e->changes = 0;
+        if (e->earlier) e->out.restart = 1;     /* still to come */
+    } else {
         s9x_log(e->sys, "Some changes of the failed step stay", 0, 0);
         s9x_write_record(e, "removing");
     }
@@ -1445,6 +1649,7 @@ int s9x_uninstall(struct s9x_eng *e)
     rc = e->sys->reg_delete_tree(e->sys->ctx, S9X_UNINSTALL_KEY);
     if (rc != S9X_OK && rc != S9X_ABSENT) return rem_fail(e, "Add/Remove entry");
     e->sys->reg_delete_value(e->sys->ctx, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE);
+    e->sys->reg_delete_value(e->sys->ctx, S9X_RUN_KEY, S9X_RUNONCE_VALUE);
     if (s9x_remove_component(e, "setup") <= 0) return rem_fail(e, "install directory");
     s9x_undo_forget(e);
     /* The install directory last; the running copy goes at the restart. */
@@ -1616,7 +1821,10 @@ int s9x_failed_starts(struct s9x_eng *e)
         for (i = 0; i < devs.count && !s9x_ieq(devs.v[i].path, o->path); i++) {}
         if (i == devs.count || !devs.v[i].present || loaders_are(e, o->inf, &devs.v[i]) <= 0) continue;
         /* Windows starts it at the restart: looked at again then. */
-        if (devs.v[i].problem == 14 && e->opt->verify == 1) e->out.pending = 1;
+        if (devs.v[i].problem == 14 && e->opt->verify == 1) {
+            e->out.pending = 1;
+            s9x_owe(e, "Windows waits to start a device (code 14): ", o->path);
+        }
         if (!not_started(devs.v[i].problem)) continue;
         s9x_name(e, "The driver did not start: ", o->path);
         if (!e->helper_ok && !probed) {
@@ -1646,14 +1854,33 @@ int s9x_failed_starts(struct s9x_eng *e)
     return ok;
 }
 
-/* No check at the next start any more. */
-static int no_next_check(struct s9x_eng *e)
+/* No check at the next start any more. One run by hand before the start that
+   is still owed leaves that start its own. */
+int s9x_no_next_check(struct s9x_eng *e)
 {
-    int rc = e->sys->reg_delete_value(e->sys->ctx, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE);
+    int rc = S9X_OK;
+    if (e->earlier && e->by_hand) return 1;
+    /* Windows may still be going through the Run values by their number, and
+       one that goes meanwhile makes it pass over the next. */
+    if (!e->by_hand) e->sys->wait_ms(e->sys->ctx, S9X_CHECK_WAIT_MS);
+    rc = e->sys->reg_delete_value(e->sys->ctx, S9X_RUN_KEY, S9X_RUNONCE_VALUE);
     if (rc == S9X_OK || rc == S9X_ABSENT) return 1;
     s9x_name(e, "Could not write: ", S9X_RUNONCE_VALUE);
     e->out.failed = 1;
     return 0;
+}
+
+/* This check wants the next start's too. Only one has that: whatever is still
+   waiting at the second, the user has read it twice, and it comes no more.
+   Before the record is written. */
+static int one_more(struct s9x_eng *e)
+{
+    if (e->by_hand) return 1;
+    if (e->rec.checked) {
+        (void)s9x_set(e->sys, &e->rec.checked, 0);
+        return s9x_no_next_check(e);
+    }
+    return s9x_set(e->sys, &e->rec.checked, "1");
 }
 
 /* What the driver serves, once it had the time to find a pointer. */
@@ -1667,27 +1894,48 @@ static void wait_for_pointer(struct s9x_eng *e)
     }
 }
 
-static void say_no_pointer(struct s9x_eng *e)
+/* No pointer was found. back: a check is still to come that gives the device
+   back by itself. */
+static void say_no_pointer(struct s9x_eng *e, int back)
 {
-    if (!s9x_no_pointer(e)) return;
     s9x_buf_str(&e->named, S9X_TEXT_NO_POINTER);
-    s9x_buf_str(&e->named, s9x_ps2_alone(e) ? S9X_TEXT_NO_POINTER_BACK : S9X_TEXT_NO_POINTER_KEPT);
+    s9x_buf_str(&e->named, back ? S9X_TEXT_NO_POINTER_BACK : S9X_TEXT_NO_POINTER_KEPT);
     s9x_buf_str(&e->named, S9X_TEXT_NO_POINTER_END);
     s9x_buf_str(&e->named, e->instdir);
     s9x_buf_line(&e->named, S9X_TEXT_NO_POINTER_RUN);
     e->out.pending = 1;                 /* result 4: the user has to act */
 }
 
+/* The hand-back failed: the next start tries once more, and only that one.
+   Counted in the record on the disk, which the undoing left as it was. */
+static int hand_back_again(struct s9x_eng *e)
+{
+    struct s9x_rec r;
+    int more = s9x_rec_read(e->sys, e->recpath, &r) == S9X_OK && !r.checked &&
+               s9x_set(e->sys, &r.checked, "1") && s9x_rec_write(e->sys, e->recpath, &r) == S9X_OK;
+    s9x_rec_free(e->sys, &r);
+    if (!more) s9x_no_next_check(e);
+    return more;
+}
+
+/* The record's phase, for a record written again with the same one. */
+static const char *was_phase(const struct s9x_eng *e, char *out, unsigned size)
+{
+    s9x_copy(out, size, e->rec.phase);
+    return out;
+}
+
 int s9x_verify(struct s9x_eng *e, int after_restart)
 {
-    int ok, owed, renames, lost, again, fresh;
-    char ran[S9X_PATH];
+    char phase[32];
+    int ok, owed, renames, lost, again;
     (void)after_restart;
-    /* Windows takes a RunOnce value away before it runs it. */
-    fresh = s9x_reg_string(e->sys, S9X_RUNONCE_KEY, S9X_RUNONCE_VALUE, ran, sizeof(ran)) != S9X_OK;
+    /* Its Run value says /nopause; s9x_run has seen to it that this is the
+       first such check since Windows started. */
+    e->by_hand = e->opt->nopause != 1;
     /* Before anything else: when a job does not end, nothing may be written,
        and what this check changes needs the next one to finish it. */
-    if (!s9x_runonce(e)) {
+    if (!s9x_next_check(e)) {
         s9x_name(e, "Could not write: ", S9X_RUNONCE_VALUE);
         e->out.failed = 1;
         return 0;
@@ -1704,6 +1952,7 @@ int s9x_verify(struct s9x_eng *e, int after_restart)
     e->out.pending = 0;
     if (!s9x_check_installed(e, 0)) ok = 0;
     renames = e->out.pending;
+    if (renames) s9x_owe(e, "WININIT.INI still has work of Setup's", 0);
     e->out.pending = owed || renames;
     /* The next check stays registered as long as one is owed. */
     if (!ok) {
@@ -1711,12 +1960,14 @@ int s9x_verify(struct s9x_eng *e, int after_restart)
         s9x_buf_line(&e->named, "Run Setup again to repair, or remove RDC WinHID with /uninstall.");
         /* A device not handed back yet and a rename still to run come again
            all the same. */
-        if (!e->out.pending) no_next_check(e);
+        if (!e->out.pending) s9x_no_next_check(e);
+        else if (!one_more(e) || !e->rec.phase || !s9x_write_record(e, was_phase(e, phase, sizeof(phase))))
+            s9x_name(e, "Could not write: ", e->recpath);
         return 0;
     }
     if (e->out.pending) {
         /* A rename still to run: the check comes again at the next start. */
-        if (!s9x_write_record(e, "restart")) {
+        if (!one_more(e) || !s9x_write_record(e, "restart")) {
             e->out.failed = 1;
             s9x_name(e, "Could not write: ", e->recpath);
         }
@@ -1724,7 +1975,7 @@ int s9x_verify(struct s9x_eng *e, int after_restart)
            the user may have no pointer until then. */
         if (!renames) {
             wait_for_pointer(e);
-            say_no_pointer(e);
+            if (s9x_no_pointer(e)) say_no_pointer(e, s9x_ps2_alone(e));
         }
         return 0;
     }
@@ -1733,11 +1984,12 @@ int s9x_verify(struct s9x_eng *e, int after_restart)
            run can, so this check neither says done nor comes again. */
         s9x_buf_line(&e->named, S9X_TEXT_UNRESOLVED);
         e->out.pending = 1;
+        (void)s9x_set(e->sys, &e->rec.checked, 0);
         if (!s9x_write_record(e, "pending")) {
             e->out.failed = 1;
             s9x_name(e, "Could not write: ", e->recpath);
         }
-        no_next_check(e);
+        s9x_no_next_check(e);
         return 0;
     }
     /* After the restart the driver says what it found: the Start menu
@@ -1749,13 +2001,19 @@ int s9x_verify(struct s9x_eng *e, int after_restart)
        PS/2 device back to Windows. */
     lost = s9x_no_pointer(e);
     again = lost && s9x_ps2_alone(e);
-    if (again && e->rec.unserved && fresh) {
+    (void)s9x_set(e->sys, &e->rec.checked, 0);
+    if (again && e->rec.unserved && !e->by_hand) {
         again = 0;
         e->retire = S9X_P_PS2 | S9X_P_MOUSE | S9X_P_WHEEL;
-        if (s9x_retire_pointing(e) <= 0) {
+        /* The restart is owed from the first change on, also where this
+           check is stopped. */
+        if (!s9x_keep_debt(e) || s9x_retire_pointing(e) <= 0) {
             (void)s9x_undo_run(e);
             e->out.failed = 1;
             s9x_buf_line(&e->named, "Run Setup again to repair, or remove RDC WinHID with /uninstall.");
+            /* With a job still running nothing is written, and the check
+               comes again. */
+            say_no_pointer(e, e->helper_pending || hand_back_again(e));
             return 0;
         }
         /* The files that went are no longer this installation's. */
@@ -1763,14 +2021,13 @@ int s9x_verify(struct s9x_eng *e, int after_restart)
         s9x_buf_line(&e->named, S9X_TEXT_HANDED_BACK);
         lost = 0;
     }
-    /* A check that was not started by its RunOnce value (run by hand in the
-       same start) does not count. */
-    if (!s9x_set(e->sys, &e->rec.unserved, again && (fresh || e->rec.unserved) ? "1" : 0) ||
+    /* A check run by hand does not count. */
+    if (!s9x_set(e->sys, &e->rec.unserved, again && (!e->by_hand || e->rec.unserved) ? "1" : 0) ||
         !s9x_write_record(e, "done")) {
         e->out.failed = 1;
         s9x_name(e, "Could not write: ", e->recpath);
     }
-    if (!again) no_next_check(e);
-    if (lost) say_no_pointer(e);
+    if (!again) s9x_no_next_check(e);
+    if (lost) say_no_pointer(e, s9x_ps2_alone(e));
     return !e->out.failed;
 }

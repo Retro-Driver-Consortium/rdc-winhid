@@ -17,6 +17,7 @@
 #define XP_JOY_HASR 0x0002UL
 #define XP_JOY_HASU 0x0004UL
 #define XP_JOY_HASV 0x0008UL
+#define XP_JOY_HASPOV 0x0010UL          /* set by the merge (rdcupmrg.h) */
 #define XP_JOY_CENTRED 0xFFFFUL         /* JOY_POVCENTERED */
 
 /* One pad in WinMM's terms: axes 0..65535, the point of view in hundredths

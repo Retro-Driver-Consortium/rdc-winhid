@@ -708,6 +708,61 @@ static enum setup_status host_file(void *context, const struct setup_object *o,
     return PORT_OK;
 }
 
+static int stand_in_pads;
+
+/* Keys with nothing below them: no device record, no other host entry. */
+static enum setup_status no_keys(void *context, const struct setup_object *o, unsigned index,
+                                 char *name, unsigned size)
+{
+    (void)context;
+    (void)o;
+    (void)index;
+    (void)name;
+    (void)size;
+    return PORT_NO_CHANGE;
+}
+
+static int host_pads(void *context)
+{
+    (void)context;
+    return stand_in_pads;
+}
+
+/* HID game pads, as the class stand-in tells of them: found and ticked where
+ * it shows one, to be ticked by hand where it shows none, untold without it. */
+static unsigned hid_pad_facts(struct real_system *r, const struct setup_ports *q)
+{
+    static struct setup_system s;
+    static struct setup_entry entries[SETUP_LIMIT];
+    unsigned failed = 0;
+
+    r->fact_hid_pads = host_pads;
+    r->fact_subkey = no_keys;
+    r->fact_group_early = early_group;
+    early_answer = 1;
+    early_status = PORT_OK;
+    for (stand_in_pads = -1; stand_in_pads < 2; ++stand_in_pads) {
+        memset(&s, 0, sizeof(s));
+        memset(entries, 0, sizeof(entries));
+        s.root = "C:\\WINNT";
+        drivers_present = 1;
+        s.touch_route = 1;
+        hosted_facts(r, &s, entries, q);
+        if (setup_hosted_reason(&s) != REASON_NONE ||
+            !!(s.device_found & CMP_PAD) != (stand_in_pads == 1) ||
+            !!(s.hosted_found & CMP_PAD) != (stand_in_pads == 1) ||
+            !!(s.pad_by_hand & CMP_PAD) != (stand_in_pads == 0)) {
+            printf("FAIL HID pads at %d: found %u, by hand %u, reason %d\n", stand_in_pads,
+                   s.device_found, s.pad_by_hand, setup_hosted_reason(&s));
+            ++failed;
+        }
+    }
+    r->fact_hid_pads = NULL;
+    r->fact_subkey = NULL;
+    r->fact_group_early = NULL;
+    return failed;
+}
+
 static unsigned host_ready_facts(struct real_system *r, const struct setup_ports *p)
 {
     static struct setup_system s;
@@ -727,7 +782,7 @@ static unsigned host_ready_facts(struct real_system *r, const struct setup_ports
             ++failed;
         }
     }
-    return failed;
+    return failed + hid_pad_facts(r, &q);
 }
 
 /* SERIALCOMM rows, serial controllers by bus, and BOOT.INI. */
@@ -924,6 +979,15 @@ static unsigned device_rows_checks(void)
     failed += !rows.row[5].found || !rows.row[5].selected || rows.row[5].instance[0];
     setup_device_rows(&facts, CMP_PS2, &rows);
     failed += !rows.row[5].found || rows.row[5].selected || !rows.row[5].can_leave;
+    /* No game pad found, but one could be served: the row can be ticked. */
+    failed += rows.row[3].kind != DEVICE_USB_PAD || rows.row[3].found || rows.row[3].by_hand ||
+              rows.row[3].can_leave;
+    facts.pad_by_hand = CMP_PAD;
+    setup_device_rows(&facts, CMP_PS2, &rows);
+    failed += rows.row[3].found || !rows.row[3].by_hand || !rows.row[3].can_leave ||
+              rows.row[3].selected || rows.row[5].by_hand;
+    setup_device_rows(&facts, CMP_PAD, &rows);
+    failed += rows.row[3].found || !rows.row[3].selected;
     if (failed)
         printf("FAIL device rows: %u\n", failed);
     return failed;

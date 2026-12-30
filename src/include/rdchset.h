@@ -213,6 +213,11 @@
 #define RDC_SET_StickMiddleScroll_MIN 0UL
 #define RDC_SET_StickMiddleScroll_MAX 1UL
 
+#define RDC_SET_StickResetCheck "StickResetCheck"
+#define RDC_SET_StickResetCheck_DEFAULT 1UL
+#define RDC_SET_StickResetCheck_MIN 0UL
+#define RDC_SET_StickResetCheck_MAX 1UL
+
 #define RDC_SET_StickSensitivity "StickSensitivity"
 #define RDC_SET_StickSensitivity_DEFAULT 0xFFFFFFFFUL
 #define RDC_SET_StickSensitivity_MIN 0UL
@@ -632,6 +637,7 @@ static const RDC_SET_ROW RdcSetTable[] = {
 #endif
     { RDC_SET_StickPressSelect, L"StickPressSelect", RDC_SET_StickPressSelect_MIN, RDC_SET_StickPressSelect_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
     { RDC_SET_StickMiddleScroll, L"StickMiddleScroll", RDC_SET_StickMiddleScroll_MIN, RDC_SET_StickMiddleScroll_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB },
+    { RDC_SET_StickResetCheck, L"StickResetCheck", RDC_SET_StickResetCheck_MIN, RDC_SET_StickResetCheck_MAX, RDC_SET_IMAGE_SMB },
     { RDC_SET_StickSensitivity, L"StickSensitivity", RDC_SET_StickSensitivity_MIN, RDC_SET_StickSensitivity_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
     { RDC_SET_StickSpeed, L"StickSpeed", RDC_SET_StickSpeed_MIN, RDC_SET_StickSpeed_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
     { RDC_SET_StickInertia, L"StickInertia", RDC_SET_StickInertia_MIN, RDC_SET_StickInertia_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },

@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The SETUP.EXE in the top folder of the package: it starts the Setup of
    the running Windows with the same switches and ends with its result. One
-   image for Windows 95 and NT 3.1 up to 7 x64, so it imports only names that
+   image for Windows 95 and NT 3.1 up to 64-bit Windows, so it imports only names that
    both have, and looks every later one up. */
 #include <windows.h>
 #include "pick.h"
+#include "../../nt/setup/setupargs.h"
 
 #define TITLE "RDC WinHID Setup"
 #define UNSUPPORTED "RDC WinHID Setup does not support this version of Windows or this processor."
@@ -16,6 +17,7 @@
 
 /* Not on the stack: a large frame needs the compiler's probe helper. */
 static char directory[MAX_PATH], program[MAX_PATH], line[LONGEST_LINE];
+static struct setup_args parsed;
 
 static FARPROC late(const char *module, const char *name)
 {
@@ -64,7 +66,7 @@ static void say(const char *text)
 
 /* The same rules as the NT Setup's own (realsys.c): a 32-bit program on a
    64-bit processor has to ask for the processor behind its view. */
-static enum launch_arch processor(unsigned major)
+static enum launch_arch view_processor(unsigned major)
 {
     typedef void (WINAPI *info_query)(SYSTEM_INFO *);
     typedef BOOL (WINAPI *wow64_query)(HANDLE, BOOL *);
@@ -91,6 +93,20 @@ static enum launch_arch processor(unsigned major)
     }
     return info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL ? LAUNCH_X86
                                                                       : LAUNCH_ARCH_OTHER;
+}
+
+static enum launch_arch processor(unsigned major)
+{
+    typedef BOOL (WINAPI *machine_query)(HANDLE, USHORT *, USHORT *);
+    typedef HANDLE (WINAPI *self_query)(void);
+    machine_query machines = (machine_query)late("kernel32.dll", "IsWow64Process2");
+    self_query self = (self_query)late("kernel32.dll", "GetCurrentProcess");
+    USHORT process, machine;
+    enum launch_arch seen = view_processor(major);
+
+    if (!machines || !self)
+        return seen;
+    return machines(self(), &process, &machine) ? launch_machine(machine, seen) : LAUNCH_ARCH_OTHER;
 }
 
 static const char *system_folder(int *nt)
@@ -226,21 +242,32 @@ static BOOL use_callers_console(void)
     typedef BOOL (WINAPI *attach_query)(DWORD);
     attach_query attach = (attach_query)late("kernel32.dll", "AttachConsole");
 
+#ifdef LAUNCH_TEST
+    /* As on a system that has no AttachConsole. */
+    if (GetEnvironmentVariableA("RDC_LAUNCH_NO_ATTACH", NULL, 0))
+        return FALSE;
+#endif
     return attach && attach((DWORD)-1);    /* ATTACH_PARENT_PROCESS */
 }
 
-/* Whether output was sent elsewhere. A character device that is no console,
-   as NUL, can only be told apart with the console attached: without one, as
-   on Windows 2000, NUL and an unused console handle look alike, and output
-   sent to NUL may show in the child's own window, which does no harm. */
-static int redirected(HANDLE handle, BOOL attached)
+/* Whether a standard handle was sent elsewhere. With the console attached, a
+   character device that is no console, as NUL, is one GetConsoleMode refuses.
+   Without one, as on Windows NT 4.0 and 2000, a console's handle reaches
+   nothing and a transfer of no bytes through it fails, while a device's
+   succeeds. */
+static int redirected(HANDLE handle, int input, int nt, BOOL attached)
 {
     typedef BOOL (WINAPI *mode_query)(HANDLE, DWORD *);
     mode_query mode_of = (mode_query)late("kernel32.dll", "GetConsoleMode");
-    DWORD type = GetFileType(handle), mode;
+    DWORD type = GetFileType(handle), mode, moved;
+    char none = 0;
 
-    return type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE ||
-           (type == FILE_TYPE_CHAR && attached && mode_of && !mode_of(handle, &mode));
+    if (type != FILE_TYPE_CHAR)
+        return type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE;
+    if (attached)
+        return mode_of && !mode_of(handle, &mode);
+    return nt && (input ? ReadFile(handle, &none, 0, &moved, NULL)
+                        : WriteFile(handle, &none, 0, &moved, NULL));
 }
 
 static unsigned run(void)
@@ -268,7 +295,14 @@ static unsigned run(void)
         say_not_started(error);
         return REFUSED;
     }
-    console = nt && launch_console(GetCommandLineA());
+    /* A line the NT Setup refuses goes to the windowed SETUP.EXE, which says
+       so in a window: a console of RDCHCMD.EXE's own would close at once. */
+    console = nt && !launch_unnamed(GetCommandLineA()) && launch_console(GetCommandLineA()) &&
+              setup_parse_args(GetCommandLineA(),
+                               /* "nt3-4", "nt-x86" or "nt-x64". */
+                               folder[2] == '3' ? SETUP_NT34 :
+                               folder[4] == '8' ? SETUP_NT_X86 : SETUP_NT_X64,
+                               1, &parsed);
     built = launch_command(directory, folder, console ? "RDCHCMD.EXE" : "SETUP.EXE",
                            tail, program, sizeof(program), line, sizeof(line));
     if (!built || (built == 2 && !nt)) {
@@ -296,10 +330,10 @@ static unsigned run(void)
     startup.cb = sizeof(startup);
     /* Output sent to a file or a pipe stays there: RDCHCMD.EXE would
        otherwise write into a console of its own. */
-    if (redirected(given[0], attached) || redirected(given[1], attached) ||
-        redirected(given[2], attached)) {
+    if (redirected(given[0], 1, nt, attached) || redirected(given[1], 0, nt, attached) ||
+        redirected(given[2], 0, nt, attached)) {
         for (i = 0; i < 3; ++i)
-            if (!redirected(given[i], attached))
+            if (!redirected(given[i], !i, nt, attached))
                 given[i] = GetStdHandle(standard[i]);
         startup.dwFlags = STARTF_USESTDHANDLES;
         startup.hStdInput = given[0];
@@ -313,7 +347,8 @@ static unsigned run(void)
        first word is that quoted path. */
     /* A line near Windows' limit can pass it with the longer path in front;
        NT has the program's name apart and takes the line as it came. */
-    if (built == 2)
+    /* An empty name stays empty, so that the Setup refuses it. */
+    if (built == 2 || (nt && launch_unnamed(GetCommandLineA())))
         given_line = GetCommandLineA();
     if (!CreateProcessA(nt ? program : NULL, (char *)given_line, NULL, NULL, TRUE, 0, NULL, NULL, &startup,
                         &process)) {

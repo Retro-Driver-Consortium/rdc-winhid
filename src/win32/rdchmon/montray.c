@@ -329,8 +329,8 @@ static void answer_queued_clicks(void)
     if (menu) PostMessageA(owner, TRAY_EVENT, wp, menu);
 }
 
-/* A balloon where one can be shown, else the program's own notice at the tray
- * corner, else (a system without a tray) the small window.  balloon is the
+/* A balloon where one can be shown and reports its click, else the program's
+ * own notice at the tray corner, else (a system without a tray) the small window.  balloon is the
  * text for the shell, NULL where it cannot hold it; plain is the text for the
  * window, which takes no click. */
 static void show_notice(const char *balloon, const char *text, const char *plain,
@@ -343,7 +343,7 @@ static void show_notice(const char *balloon, const char *text, const char *plain
     answer_queued_clicks();
     /* A folder is a quick save's path, which fits. */
     lstrcpyA(notice_folder, folder ? folder : "");
-    if (balloon && !balloons_off() && balloon_set(balloon)) return;
+    if (balloon && balloon_clicks && !balloons_off() && balloon_set(balloon)) return;
     if (tray_system && mon_pop_show(instance, owner, TRAY_EVENT, notice_title, text)) return;
     result_detail(plain);
 }
@@ -364,14 +364,12 @@ static void save_text(char *out, const char *folder, int click)
  * notice whole. */
 static void save_notice(const char *folder)
 {
-    char text[QUICK_TEXT_SIZE], balloon[QUICK_TEXT_SIZE], plain[QUICK_TEXT_SIZE];
+    char text[QUICK_TEXT_SIZE], plain[QUICK_TEXT_SIZE];
 
-    /* Windows 2000's shell reports no click on a balloon. */
-    save_text(balloon, folder, balloon_clicks);
-    /* Our own notice takes a click; the small window does not. */
+    /* A balloon and our own notice take a click; the small window does not. */
     save_text(text, folder, 1);
     save_text(plain, folder, 0);
-    show_notice(lstrlenA(balloon) < BALLOON_SIZE ? balloon : NULL, text, plain, folder);
+    show_notice(lstrlenA(text) < BALLOON_SIZE ? text : NULL, text, plain, folder);
 }
 
 static void quick_menu(void)
@@ -811,6 +809,7 @@ void mon_tray_start(HWND wnd, HINSTANCE inst, unsigned major, unsigned minor,
     modern = major >= 4 || (major == 3 && minor >= 51);
     tray_system = major >= 4;
     balloons = !MON_9X && major >= 5;
+    /* The shell of Windows 2000 reports no click on a balloon. */
     balloon_clicks = !(!MON_9X && major == 5 && minor == 0);
     have_uac = !MON_9X && major >= 6;
     shell = LoadLibraryA("shell32.dll");

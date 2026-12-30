@@ -54,15 +54,36 @@ int cf_file_write(void *, const void *, unsigned);
 int cf_file_flush(void *);
 int cf_finish(HANDLE, int);
 HANDLE cf_output_file(const char *, DWORD);
+int cf_save_beside(const char *, char [CF_PATH]);
+int cf_save_place(const char *, const char *, int);
 int cf_message(void *, const void *, unsigned);
 
 int cf_read_log(struct cf_output *);
 int cf_view_log(struct cf_output *);
 int cf_one_output(const char *, int (*)(struct cf_output *));
 int cf_read_settings(struct cf_output *);
-int cf_read_devices(struct cf_output *);
-int cf_read_refusals(struct cf_output *);
 int cf_windows_devices(struct cf_output *);
+
+/* What the Devices list learns of one device Windows has. */
+struct cf_seen {
+    const char *name, *cls, *service, *provider;
+    const char *filters;            /* upper filters, one after another */
+    /* Windows 95 to Me: DevLoader and NTMPDriver of the class key. NULL or
+     * empty elsewhere. */
+    const char *loader, *minidriver;
+    /* 1 it has a driver key, or is no node of Windows; 0 it has none; -1
+     * that could not be read. */
+    int keyed;
+    int state;                      /* CF_WORKING, a problem code, or one of the two below */
+};
+#define CF_WORKING 0
+#define CF_STATE_UNKNOWN (-1)
+#define CF_NOT_WORKING (-2)
+/* Where set, cf_windows_devices gives each device here and writes no line for
+ * it: the report's lines stay as they are. */
+extern void (*cf_device_seen)(const struct cf_seen *);
+/* The Devices list of the window. */
+int cf_view_devices(struct cf_output *);
 int cf_save_report(const char *, const char *, DWORD);
 typedef int (*cf_detail_fn)(void *, unsigned, rdch_u32, rdch_u32,
                             const struct rdch_evidence *, const BYTE *, unsigned, rdch_u32,
@@ -83,9 +104,12 @@ int cf_window_select(unsigned kind);
 /* The Status kind of /touchpad, /trackpoint, /touchscreen or /pen, zero for
  * another option. */
 unsigned cf_type_switch(const char *option);
-/* Set by cf_read_devices when a Status source could not be read. */
+/* The list line of the first device of each Status kind, -1 for none, set by
+ * cf_view_devices. */
+extern int cf_devices_row[];
+/* Set by cf_view_devices when a Status source could not be read. */
 extern int cf_devices_incomplete;
-/* A bit per Status kind, set by cf_read_devices where the first entry of the
+/* A bit per Status kind, set by cf_view_devices where the first entry of the
  * kind can be calibrated. */
 extern unsigned cf_devices_capture;
 #endif

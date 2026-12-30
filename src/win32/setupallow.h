@@ -62,7 +62,7 @@ static const char *const setup_settings[] = {
     "ReportWheel", "SerialTouch", "Smbus", "SmbusTouchpad", "StickDragHyst",
     "StickDriftTime", "StickEnable", "StickExtDevice", "StickGain", "StickInertia",
     "StickJenks", "StickMiddleButton", "StickMiddleScroll", "StickMinDrag",
-    "StickPressSelect", "StickReach", "StickSensitivity", "StickSkipBack", "StickSpeed",
+    "StickPressSelect", "StickReach", "StickResetCheck", "StickSensitivity", "StickSkipBack", "StickSpeed",
     "StickThresh", "StickTwoHand", "StickUpThresh", "StickZTime", "Swipe3Left",
     "Swipe3Right", "Tap1", "Tap2", "Tap3", "TimerResolution", "TouchDoubleTapSlop", "TouchDoubleTapSnap",
     "TouchDoubleTapTime", "TouchEnable", "TouchFeedback", "TouchFourFingerDown",

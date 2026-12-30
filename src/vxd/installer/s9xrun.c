@@ -45,28 +45,211 @@ static int settle_reg(void *ctx)
     return 1;
 }
 
+/* ---- the restart owed (record 0033 section 6.1) ----
+
+   Every change passes the table below. One that is not known to be harmless
+   owes a restart: Windows and the drivers read files, INI files and the
+   registry when they start. So a step added later owes without a word. */
+static struct s9x_eng *payer;
+
+void s9x_owe(struct s9x_eng *e, const char *why, const char *what)
+{
+    if (!e->why[0]) {
+        s9x_copy(e->why, sizeof(e->why), why);
+        if (what) s9x_copy(e->why + s9x_len(e->why), (unsigned)(sizeof(e->why) - s9x_len(e->why)), what);
+    }
+    e->changes = 1;
+}
+
+static void owe(const char *why, const char *what)
+{
+    if (payer) s9x_owe(payer, why, what);
+}
+
+/* name is want, or the copy of it that Setup stages beside it (NAME.~XT,
+   NAME.~00); gens: or a generation of s9x_write_safe. */
+static int is_name(const char *name, const char *want, int gens)
+{
+    unsigned long n = 0;
+    if (s9x_ieq(name, want)) return 1;
+    while (want[n] && want[n] != '.') n++;
+    return s9x_ieqn(name, want, n) && name[n] == '.' &&
+           (name[n + 1] == '~' || (gens && (s9x_ieq(name + n, ".NEW") || s9x_ieq(name + n, ".OLD"))));
+}
+
+/* What only Setup or a program the user starts reads: neither Windows nor a
+   driver loads it at a start. Not here: RDCHMON.EXE and its item, as Windows
+   starts it from the Startup folder, and what is written only beside a change
+   that owes by itself (SAVE, the older RDCHPS files, the touch pads' INF text). */
+static int harmless_file(const char *path)
+{
+    static const struct { const char *name; int gens; } own[] = {
+        { S9X_RECORD, 1 },          /* Setup */
+        { S9X_RDCHPS_SET, 1 },      /* Setup: the saved PS/2 bindings */
+        { S9X_SMBUS_SET, 1 },       /* Setup: the saved SMBus bindings */
+        { "SETUP.EXE", 0 },         /* the user, Add/Remove, the check */
+        { "RDCHDI.EXE", 0 },        /* Setup */
+        { "RDCHCF32.EXE", 0 }       /* the user: the settings program */
+    };
+    const struct s9x_eng *e = payer;
+    unsigned long n, fl = s9x_len(S9X_FOLDER);
+    unsigned i;
+
+    if (s9x_app_item(path)) return 1;
+    n = s9x_len(e->instdir);
+    if (!n || !s9x_ieqn(path, e->instdir, n) || path[n] != '\\') return 0;
+    path += n + 1;
+    /* The package's copy, which Setup and Have Disk read. */
+    if (s9x_istarts(path, "PKG\\")) {
+        for (i = 0; i < e->kit.count; i++) {
+            const char *rel = e->kit.v[i].rel;
+            if (s9x_ieqn(rel, S9X_FOLDER, fl) && (rel[fl] == '/' || rel[fl] == '\\') &&
+                is_name(path + 4, rel + fl + 1, 0))
+                return 1;
+        }
+        return 0;
+    }
+    for (i = 0; i < sizeof(own) / sizeof(own[0]); i++)
+        if (is_name(path, own[i].name, own[i].gens)) return 1;
+    return 0;
+}
+
+static void owe_file(const char *path)
+{
+    if (payer && !harmless_file(path)) owe("file: ", path);
+}
+
+/* Only Windows' list of programs and the check itself read these. */
+static int harmless_value(const char *key, const char *value)
+{
+    return s9x_ieq(key, S9X_UNINSTALL_KEY) ||
+           (value && s9x_ieq(value, S9X_RUNONCE_VALUE) && (s9x_ieq(key, S9X_RUN_KEY) || s9x_ieq(key, S9X_RUNONCE_KEY))) ||
+           (value && s9x_ieq(value, S9X_RMDIR_VALUE) && s9x_ieq(key, S9X_RUNONCE_KEY));
+}
+
+/* The value there has this type and these bytes already. */
+static int same_value(void *ctx, const char *key, const char *value, unsigned long type,
+                      const unsigned char *data, unsigned long size)
+{
+    unsigned char now[1024];
+    unsigned long t = 0, n = sizeof(now);
+    return size <= sizeof(now) && under->reg_get(ctx, S9X_HKLM, key, value, &t, now, &n) == S9X_OK &&
+           t == type && n == size && s9x_meq((const char *)now, (const char *)data, size);
+}
+
+/* The restart an earlier run owed is not known to have come: its record says
+   so, or says nothing (an older one), and the mark of that start is still
+   there or was never made. */
+int s9x_owed_earlier(struct s9x_eng *e)
+{
+    const char *p = e->rec.restart, *phase = e->rec.phase;
+
+    if (!e->rec.exists) return 0;
+    if (!p || !phase || s9x_ieq(phase, "applying") || s9x_ieq(phase, "removing") || s9x_ieq(phase, "failed"))
+        return 1;
+    return !s9x_ieq(p, "none") && (e->marked || !s9x_ieq(p, "owed"));
+}
+
+/* A restart owed from here on: the mark first, then what the record says. */
+static int owed_now(struct s9x_eng *e, char **field)
+{
+    int marked = e->sys->start_mark && e->sys->start_mark(e->sys->ctx, 1);
+    return s9x_set(e->sys, field, marked ? "owed" : "unmarked");
+}
+
+/* The record's line for a record of this phase. */
+int s9x_debt_line(struct s9x_eng *e, const char *phase)
+{
+    if (e->uninstall || e->changes || e->owed || e->out.restart || e->earlier ||
+        (!s9x_ieq(phase, "done") && !s9x_ieq(phase, "pending")))
+        return owed_now(e, &e->rec.restart);
+    return s9x_set(e->sys, &e->rec.restart, "none");
+}
+
+/* The record on the disk, whatever else it says, names a restart owed now.
+   1 also where there is no record: the next run is a first install then. */
+int s9x_keep_debt(struct s9x_eng *e)
+{
+    struct s9x_rec r;
+    int rc = s9x_rec_read(e->sys, e->recpath, &r), ok;
+    ok = rc == S9X_ABSENT ||
+         (rc == S9X_OK && owed_now(e, &r.restart) && s9x_rec_write(e->sys, e->recpath, &r) == S9X_OK);
+    s9x_rec_free(e->sys, &r);
+    if (!ok) s9x_name(e, "Could not write: ", e->recpath);
+    return ok;
+}
+
+/* At the end of an install: 1 when something waits for the next start, of
+   this run, an earlier one, another program or Windows itself. */
+int s9x_debt(struct s9x_eng *e)
+{
+    char dst[S9X_PATH], src[S9X_PATH];
+    unsigned long off = 0;
+    struct s9x_devs now;
+    unsigned i;
+    int rc = s9x_wininit_next(e->sys, e->env->windir, &off, dst, src, sizeof(dst));
+
+    if (rc) s9x_owe(e, rc > 0 ? "WININIT.INI still has work for: " : "WININIT.INI could not be read",
+                    rc < 0 ? 0 : s9x_ieq(dst, "NUL") ? src : dst);
+    /* As they are now: one can have come while Setup ran. */
+    if (s9x_devs_read(e->sys, &e->ps2_ids, &now) == S9X_OK) {
+        for (i = 0; i < now.count; i++)
+            if (now.v[i].present && now.v[i].problem == 14)
+                s9x_owe(e, "Windows waits to start a device (code 14): ", now.v[i].path);
+        s9x_devs_free(e->sys, &now);
+    } else {
+        s9x_owe(e, "the devices could not be read", 0);
+    }
+    return e->changes || e->owed || e->out.restart || e->earlier;
+}
+
+/* One line in the log on every run that got as far as a result. */
+static void log_restart(struct s9x_eng *e)
+{
+    if (e->asks)
+        s9x_logf(e->sys, "Restart: needed: ",
+                 e->uninstall && e->out.changed && !e->out.failed ? "a removal ends with one" : e->changes ? e->why :
+                 e->earlier ? "an earlier run's restart is not known to have come" :
+                 "a file or a device takes its change at the next start", 0);
+    else if (e->helper_pending)
+        s9x_logf(e->sys, "Restart: not asked: a device job may still run, and its message says what to do", 0, 0);
+    else if (e->earlier)
+        s9x_logf(e->sys, "Restart: not asked by this run: an earlier run's restart is not known to have come", 0, 0);
+    else
+        s9x_logf(e->sys, "Restart: not needed: ", e->why[0] ? "what was changed was undone" :
+                 "nothing that waits for one was changed or found", 0);
+}
+
 static int o_reg_set(void *ctx, const char *key, const char *value, unsigned long type,
                      const unsigned char *data, unsigned long size)
 {
     reg_dirty = 1;
+    if (!harmless_value(key, value) && !same_value(ctx, key, value, type, data, size)) owe("registry: ", key);
     return under->reg_set(ctx, key, value, type, data, size);
 }
 
 static int o_reg_delete_value(void *ctx, const char *key, const char *value)
 {
+    int rc;
     reg_dirty = 1;
-    return under->reg_delete_value(ctx, key, value);
+    rc = under->reg_delete_value(ctx, key, value);
+    if (rc != S9X_ABSENT && !harmless_value(key, value)) owe("registry: ", key);
+    return rc;
 }
 
 static int o_reg_delete_tree(void *ctx, const char *key)
 {
+    int rc;
     reg_dirty = 1;
-    return under->reg_delete_tree(ctx, key);
+    rc = under->reg_delete_tree(ctx, key);
+    if (rc != S9X_ABSENT && !harmless_value(key, 0)) owe("registry: ", key);
+    return rc;
 }
 
 static int o_reg_create_key(void *ctx, const char *key)
 {
     reg_dirty = 1;
+    if (!harmless_value(key, 0) && !s9x_key_exists(under, key)) owe("registry: ", key);
     return under->reg_create_key(ctx, key);
 }
 
@@ -79,32 +262,49 @@ static int o_helper(void *ctx, const char *helper_dir, const char *job, char *re
 
 static int o_file_write(void *ctx, const char *path, const void *data, unsigned long len)
 {
-    return settle_reg(ctx) ? under->file_write(ctx, path, data, len) : S9X_FAIL;
+    if (!settle_reg(ctx)) return S9X_FAIL;
+    owe_file(path);
+    return under->file_write(ctx, path, data, len);
 }
 
 static int o_file_copy(void *ctx, const char *src, const char *dst)
 {
-    return settle_reg(ctx) ? under->file_copy(ctx, src, dst) : S9X_FAIL;
+    if (!settle_reg(ctx)) return S9X_FAIL;
+    owe_file(dst);
+    return under->file_copy(ctx, src, dst);
 }
 
 static int o_file_rename(void *ctx, const char *src, const char *dst)
 {
-    return settle_reg(ctx) ? under->file_rename(ctx, src, dst) : S9X_FAIL;
+    if (!settle_reg(ctx)) return S9X_FAIL;
+    owe_file(src);
+    owe_file(dst);
+    return under->file_rename(ctx, src, dst);
 }
 
 static int o_file_delete(void *ctx, const char *path)
 {
-    return settle_reg(ctx) ? under->file_delete(ctx, path) : S9X_FAIL;
+    int rc;
+    if (!settle_reg(ctx)) return S9X_FAIL;
+    rc = under->file_delete(ctx, path);
+    if (rc != S9X_ABSENT) owe_file(path);
+    return rc;
 }
 
 static int o_file_create_new(void *ctx, const char *path)
 {
-    return settle_reg(ctx) ? under->file_create_new(ctx, path) : S9X_FAIL;
+    int rc;
+    if (!settle_reg(ctx)) return S9X_FAIL;
+    rc = under->file_create_new(ctx, path);
+    if (rc != S9X_EXISTS) owe_file(path);
+    return rc;
 }
 
 static int o_file_patch(void *ctx, const char *path, const void *data, unsigned long len)
 {
-    return settle_reg(ctx) ? under->file_patch(ctx, path, data, len) : S9X_FAIL;
+    if (!settle_reg(ctx)) return S9X_FAIL;
+    owe_file(path);
+    return under->file_patch(ctx, path, data, len);
 }
 
 static int o_make_dir(void *ctx, const char *path)
@@ -115,7 +315,9 @@ static int o_make_dir(void *ctx, const char *path)
 static int o_shortcut_create(void *ctx, const char *link, const char *target, const char *args,
                              const char *workdir, const char *desc)
 {
-    return settle_reg(ctx) ? under->shortcut_create(ctx, link, target, args, workdir, desc) : S9X_FAIL;
+    if (!settle_reg(ctx)) return S9X_FAIL;
+    owe_file(link);
+    return under->shortcut_create(ctx, link, target, args, workdir, desc);
 }
 
 static void in_order(const struct s9x_sys *sys, struct s9x_sys *o)
@@ -160,6 +362,25 @@ int s9x_result(const struct s9x_outcome *o)
 static void say(const struct s9x_ui *ui, const char *text)
 {
     if (ui && ui->out && text && *text) ui->out(ui->ctx, text);
+}
+
+/* The plan for a page or a console: said, or asked about where ask is set.
+   The window gets it with the devices' names. */
+static int plan_out(struct s9x_eng *e, int ask)
+{
+    struct s9x_buf page;
+    const char *text = e->plan_text.data;
+    int answer = 0;
+    s9x_buf_init(&page, e->sys);
+    if (text && s9x_windowed(e)) {
+        s9x_describe_page(e, &page);
+        if (!page.failed && page.data) text = page.data;
+    }
+    if (!ask) say(e->ui, text);
+    else if (e->ui && e->ui->asks) e->ui->asks(e->ui->ctx, !e->uninstall && !e->takes_back);
+    if (ask && e->ui && e->ui->confirm) answer = e->ui->confirm(e->ui->ctx, text);
+    s9x_buf_free(&page);
+    return answer;
 }
 
 static int conflicting(const struct s9x_options *o)
@@ -312,34 +533,53 @@ static int nothing_on(struct s9x_eng *e)
 
 static int refuse_plan(struct s9x_eng *e)
 {
-    say(e->ui, e->plan_text.data);
+    plan_out(e, 0);
     return refuse(e, e->plan->message ? e->plan->message :
                      "A saved original is missing or does not match; nothing was changed.",
                   e->plan_result == RDCHUP_REFUSE_OLD_PLATFORM ? 5 : 1);
+}
+
+/* The check of a start has nothing it can check: it says so once and comes no
+   more, or it would at every logon. */
+static int no_check(struct s9x_eng *e, int by_start, const char *text)
+{
+    if (by_start) s9x_no_next_check(e);
+    return refuse(e, text, 1);
 }
 
 static int run(struct s9x_eng *e)
 {
     const struct s9x_options *opt = e->opt;
     const char *why;
-    int code, ask, verify = opt->verify == 1;
+    int code, ask, verify = opt->verify == 1, by_start = verify && opt->nopause == 1 && opt->list != 1;
     int returns = 0, agreed_rows = 0; /* agreed_rows: straight to the Summary */
     char shown_facts[65], facts[65];
 
     if (conflicting(opt)) return refuse(e, "These switches cannot be used together.", 1);
-    if (!s9x_folder_ok(e->env->version_number, &e->edition)) return refuse(e, WRONG_FOLDER, 1);
+    /* The check of a start, at a logon in the start in which Setup or a
+       check has run already: it waits for the next one, and says nothing.
+       Without a mark a second check would not know the start either. */
+    if (by_start && (e->marked || !e->sys->start_mark || !e->sys->start_mark(e->sys->ctx, 1))) {
+        s9x_logf(e->sys, "Check: left to the next start of Windows", 0, 0);
+        return 0;
+    }
+    if (!s9x_folder_ok(e->env->version_number, &e->edition)) return no_check(e, by_start, WRONG_FOLDER);
     e->uninstall = opt->uninstall == 1;
-    if (!s9x_facts(e)) return refuse(e, "Setup could not read this system's settings.", 1);
+    /* One more look, as this check comes no more then. */
+    if (!s9x_facts(e) && !(by_start && (e->sys->wait_ms(e->sys->ctx, S9X_CHECK_WAIT_MS), s9x_refacts(e))))
+        return no_check(e, by_start, "Setup could not read this system's settings.");
     s9x_logf(e->sys, "Start: ", e->rec.exists ? "installed version " : "no earlier installation",
              e->rec.exists ? (e->rec.version ? e->rec.version : "unknown") : 0);
     if ((e->uninstall || verify || opt->upgrade == 1) && !e->rec.exists)
-        return refuse(e, "No RDC WinHID installation was found.", 1);
+        return no_check(e, by_start, "No RDC WinHID installation was found.");
     /* A reduced retry has no choice of its own (record 0011 3.5.8). */
     if (opt->vxdonly == 1 && e->rec.exists && (opt->sw.seen_add || opt->sw.seen_drop))
         return refuse(e, "These switches cannot be used together.", 1);
 
     if (verify) {
         if (opt->list == 1) return 0;
+        /* Refused from here on, another Setup is at work: the check comes
+           again at the next start. */
         code = take_lock(e);
         if (code != S9X_OK) return refuse_lock(e, code);
         /* The record as it is under the lock (record 0033 section 4). */
@@ -348,17 +588,27 @@ static int run(struct s9x_eng *e)
             return refuse(e, CHANGED, 1);
         }
         s9x_verify(e, 1);
+        /* What it changed, also where it ended before its record. */
+        if (!e->helper_pending && (e->changes || e->owed || e->out.restart)) s9x_keep_debt(e);
+        if (e->changes) e->out.restart = 1;
         drop_lock(e);
         code = s9x_result(&e->out);
         report(e, code);
         /* What the check changed can take effect at the next start only. */
-        if (e->out.restart && !e->helper_pending && code >= 2 && code <= 4) say(e->ui, S9X_TEXT_RESTART);
+        e->asks = e->out.restart && code >= 2 && code <= 4;
+        /* With a job still running its own notice says to restart. */
+        if (e->asks && !e->helper_pending) say(e->ui, S9X_TEXT_RESTART);
+        e->asks |= code == 3;
         return code;
     }
 
     code = s9x_queue_clash(e);
     if (code < 0) return refuse(e, "Setup could not read this system's settings.", 1);
-    if (code) return refuse(e, S9X_TEXT_QUEUED, 1);
+    if (code) {
+        s9x_owe(e, "WININIT.INI still has work of an earlier change", 0);
+        e->asks = 1;        /* the message says it, no question is put */
+        return refuse(e, S9X_TEXT_QUEUED, 1);
+    }
     if (!choose_and_plan(e)) return refuse(e, "Setup could not read this system's settings.", 1);
     if (!e->uninstall && (!e->kit.readable || !e->comp[S9X_C_POINTING].available)) {
         /* The window says no file name; the log names the first one. */
@@ -371,7 +621,11 @@ static int run(struct s9x_eng *e)
                      e->kit.readable ? e->kit_failure : "SHA256.TXT");
             e->sys->log(e->sys->ctx, line);
         }
-        say(e->ui, e->plan_text.data);
+        /* The installed copy has no package beside it: it only removes and checks. */
+        if (e->env->installed_copy)
+            return refuse(e, "This copy of Setup only removes RDC WinHID (/uninstall) and checks it (/verify). "
+                             "To install or change it, run SETUP.EXE from the package.", 1);
+        plan_out(e, 0);
         return refuse(e, "The package is incomplete or damaged; extract the whole package again.", 1);
     }
     if (e->plan_result != RDCHUP_OK) return refuse_plan(e);
@@ -399,7 +653,7 @@ again:
             }
             agreed_rows = 0;
             if ((why = s9x_choice_refusal(e)) != 0) {
-                say(e->ui, e->plan_text.data);
+                plan_out(e, 0);
                 return refuse(e, why, 1);
             }
             /* No row left over an install is its removal (record 0011 3.5.9). */
@@ -411,14 +665,14 @@ again:
             if (e->plan_result != RDCHUP_OK) return refuse_plan(e);
         }
         if (opt->list == 1) {
-            say(e->ui, e->plan_text.data);
+            plan_out(e, 0);
             return 0;
         }
         if (!s9x_fingerprint(e, shown_facts)) return refuse(e, "Setup could not read this system's settings.", 1);
         /* Unattended runs still show what they apply (record 0011 3.1). */
-        if (opt->yes == 1) say(e->ui, e->plan_text.data);
+        if (opt->yes == 1) plan_out(e, 0);
         if (opt->yes != 1)
-            answer = e->ui && e->ui->confirm ? e->ui->confirm(e->ui->ctx, e->plan_text.data) : 0;
+            answer = plan_out(e, 1);
         /* Once, for the answer that stands: going back adds nothing. */
         if (answer != S9X_BACK) {
             if (!e->uninstall)
@@ -466,8 +720,12 @@ again:
         if (!e->uninstall && (!e->kit.readable || !e->comp[S9X_C_POINTING].available)) planned = 0;
         /* A reduced retry has no choice of its own (record 0011 3.5.8). */
         if (opt->vxdonly == 1 && e->rec.exists && (opt->sw.seen_add || opt->sw.seen_drop)) planned = 0;
-        /* Unattended: the text written is the plan there is now. */
-        if (!same && planned && written && opt->yes == 1 && (e->uninstall || !s9x_choice_refusal(e))) {
+        /* Unattended: the text written is the plan there is now. A removal,
+           of the whole or of a part (/DROP), restores saved values the text does not
+           show, so it goes on only where nothing changed. */
+        if (!same && planned && written && opt->yes == 1 && !e->uninstall && !e->retire &&
+            !opt->sw.seen_drop &&
+            !s9x_choice_refusal(e)) {
             s9x_logf(e->sys, "Again: the plan is the one written; going on", 0, 0);
             same = 1;
         }
@@ -509,13 +767,17 @@ again:
     /* Nothing is left in memory when Setup says it is done. */
     if (!e->helper_pending && !settle_reg(e->sys->ctx)) e->out.failed = 1;
     drop_lock(e);
+    /* A removal that did not end keeps what it did do. */
+    if (e->owed || (e->uninstall && e->changes)) e->out.restart = 1;
     code = s9x_result(&e->out);
     report(e, code);
     /* A run that failed or left something over (2, 4) keeps what it did do,
        and that takes effect at the restart as after any other run.  A failed
-       step that was undone completely has taken its own mark back.  A device
-       given back has its old driver take over at the restart. */
-    if (code == 3 || ((e->given_back || e->out.restart) && (code == 2 || code == 4) && !e->helper_pending)) {
+       step that was undone completely has taken its own mark back. */
+    /* With a job still running its own notice says to restart, and no
+       question is put. */
+    e->asks = code == 3 || (e->out.restart && (code == 2 || code == 4));
+    if (e->asks && (code == 3 || !e->helper_pending)) {
         if (code != 3) say(e->ui, S9X_TEXT_RESTART);
         if (opt->yes != 1 && e->ui && e->ui->ask_restart) e->ui->ask_restart(e->ui->ctx, S9X_TEXT_RESTART);
     }
@@ -588,10 +850,13 @@ int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
     s9x_buf_init(&e->retire_text, sys);
     s9x_buf_init(&e->manual, sys);
     s9x_buf_init(&e->named, sys);
+    payer = e;
+    e->marked = sys->start_mark && sys->start_mark(sys->ctx, 0);
     log_start(e);
     s9x_log(sys, "RDC WinHID Setup " RDCH_PRODUCT_VERSION " (" S9X_FOLDER ") on ", env->version_number, 0);
     code = run(e);
     drop_lock(e);
+    log_restart(e);
     {
         char took[24], d[12];
         unsigned long s = sys->ticks ? (sys->ticks(sys->ctx) - began) / 1000UL : 0;
@@ -604,10 +869,11 @@ int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
         s9x_copy(took, sizeof(took), d + k);
         d[0] = (char)('0' + code % 10);
         d[1] = 0;
-        s9x_logf(sys, "End: result ", d, e->out.restart ? ", restart needed" : ", no restart needed");
+        s9x_logf(sys, "End: result ", d, e->asks ? ", restart needed" : e->earlier ? "" : ", no restart needed");
         s9x_logf(sys, "End: seconds taken ", took, 0);
     }
     s9x_log_end();
+    payer = 0;
     s9x_eng_free(e);
     s9x_free(sys, e);
     return code;

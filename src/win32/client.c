@@ -273,14 +273,17 @@ int cf_one_output(const char *path, int (*render)(struct cf_output *))
     struct cf_output o;
     struct cf_box *box = NULL;
     HANDLE file = INVALID_HANDLE_VALUE, std = GetStdHandle(STD_OUTPUT_HANDLE);
+    char temp[CF_PATH];
     int valid = std != NULL && std != INVALID_HANDLE_VALUE;
     int result;
 
     o.failed = 0;
     o.write = cf_file_write;
+    temp[0] = 0;
     if (path) {
-        file = cf_output_file(path, CREATE_ALWAYS);
-        if (file == INVALID_HANDLE_VALUE) return CF_FAILED;
+        if (!cf_save_beside(path, temp)) return CF_FAILED;
+        file = cf_output_file(temp[0] ? temp : path, CREATE_ALWAYS);
+        if (file == INVALID_HANDLE_VALUE) return cf_save_place(temp, path, CF_FAILED);
         o.context = file;
     } else if (cf_redirected(valid, valid ? GetFileType(std) : 0)) {
         o.context = std;
@@ -292,7 +295,7 @@ int cf_one_output(const char *path, int (*render)(struct cf_output *))
     }
     result = render(&o) ? CF_DONE : CF_INCOMPLETE;
     if (o.failed) result = CF_FAILED;
-    if (file != INVALID_HANDLE_VALUE) result = cf_finish(file, result);
+    if (file != INVALID_HANDLE_VALUE) result = cf_save_place(temp, path, cf_finish(file, result));
     if (box) {
         if (o.failed) lstrcpyA(box->text, "The output is too large for a message. Specify an output file.");
         if (!MessageBoxA(NULL, box->text, CF_TITLE, MB_OK)) result = CF_FAILED;

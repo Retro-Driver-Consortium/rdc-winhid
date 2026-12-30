@@ -16,6 +16,7 @@ void Ps2DosReport(const UCHAR *bytes, unsigned count) {}
 void Ps2DosElanIdentify(PS2PAD *pad) {}
 void Ps2DosAlpsIdentify(UCHAR version, const UCHAR *e6, const UCHAR *e7, const UCHAR *ec) {}
 void Ps2DosReleaseEngine(PS2PAD *pad) {}
+void Ps2DosCancelTap(PS2PAD *pad) {}
 void Ps2DosAlpsRelative(PS2PAD *pad, const UCHAR *bytes, LONG dx, LONG dy, BOOLEAN buttons) {}
 void Ps2DosSynIdentify(ULONG ident) {}
 void Ps2DosSynQuery(UCHAR query, const UCHAR *reply) {}

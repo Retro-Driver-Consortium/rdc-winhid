@@ -51,6 +51,9 @@ static enum setup_status write_object(void *ctx, const struct setup_object *o,
 {
     struct fake_system *f = ctx;
     struct fake_slot *p = slot(f, o);
+    if (f->agent_holds && o->kind == OBJ_FILE && f->agent.presence == STATE_PRESENT &&
+        !strcmp(o->name, "RDCHID\\RDCHMON.EXE"))
+        return PORT_PENDING;
     if (f->observe)
         f->observe(FAKE_WRITE, o);
     trace(f, FAKE_WRITE, o->kind);

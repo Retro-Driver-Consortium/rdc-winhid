@@ -508,7 +508,9 @@ void *real_resolve(const char *module, const char *name, enum setup_os min_os)
     return NULL;
 }
 
-static const char target_file[] = "C:\\WIN\\System32\\Drivers\\RDCHIDI.SYS";
+/* A driver that nothing keeps loaded: the loaded ones go by one rename under
+ * the net, which tportfile.c covers. */
+static const char target_file[] = "C:\\WIN\\System32\\Drivers\\RDCTOUCH.SYS";
 static struct setup_files_port files;
 static struct setup_apply_port stores;
 static struct setup_object image_object;
@@ -554,7 +556,7 @@ static int arrange(enum setup_os os, int move_ex_present)
     have_move_ex = os != OS_NT31;
     ZeroMemory(&image_object, sizeof(image_object));
     image_object.kind = OBJ_FILE;
-    lstrcpyA(image_object.name, SETUP_HIDI_IMAGE);
+    lstrcpyA(image_object.name, "System32\\Drivers\\RDCTOUCH.SYS");
     absent_image.presence = STATE_ABSENT;
     real_fill_files(&sys, &files);
     real_fill_stores(&sys, &stores);

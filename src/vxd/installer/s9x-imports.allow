@@ -41,6 +41,8 @@
 # SetDlgItemTextA, SetForegroundWindow, SetWindowTextA) were read in its
 # user-exports.csv, on every system listed, and so were IsDlgButtonChecked
 # and SendDlgItemMessageA of the serial row.
+# FindWindowA and PostMessageA (the removal ends the status program) are in
+# that user-exports.csv on NT 3.1 and on 95 RTM to ME.
 # Setup must also start on NT 3.1 to 4.0, to say which folder is the right
 # one there: a KERNEL32, USER32 or ADVAPI32 import that its table shows
 # missing on NT 3.1 or 3.5 may not stand here as an import.
@@ -95,9 +97,12 @@ KERNEL32.DLL!GetSystemTime
 KERNEL32.DLL!GetTempPathA
 KERNEL32.DLL!GetTickCount
 KERNEL32.DLL!GetWindowsDirectoryA
+KERNEL32.DLL!GlobalAddAtomA
+KERNEL32.DLL!GlobalFindAtomA
 KERNEL32.DLL!HeapAlloc
 KERNEL32.DLL!HeapFree
 KERNEL32.DLL!HeapReAlloc
+KERNEL32.DLL!IsDBCSLeadByte
 KERNEL32.DLL!LoadLibraryA
 KERNEL32.DLL!MoveFileA
 KERNEL32.DLL!MultiByteToWideChar
@@ -124,6 +129,7 @@ USER32.DLL!DialogBoxParamA
 USER32.DLL!EnableWindow
 USER32.DLL!EndDialog
 USER32.DLL!ExitWindowsEx
+USER32.DLL!FindWindowA
 USER32.DLL!GetDlgItem
 USER32.DLL!GetForegroundWindow
 USER32.DLL!GetLastActivePopup
@@ -134,6 +140,7 @@ USER32.DLL!IsDlgButtonChecked
 USER32.DLL!LoadIconA
 USER32.DLL!MessageBoxA
 USER32.DLL!PeekMessageA
+USER32.DLL!PostMessageA
 USER32.DLL!SendDlgItemMessageA
 USER32.DLL!SendMessageTimeoutA
 USER32.DLL!SetDlgItemTextA

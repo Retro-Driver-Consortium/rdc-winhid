@@ -22,6 +22,18 @@ void __stdcall RdcStandinEntry(void)
     GetCurrentDirectoryA(sizeof(text), text);
     put(text);
     put(GetCommandLineA());
+    /* Whether the launcher handed its standard handles on. */
+    text[0] = 0;
+    if (GetEnvironmentVariableA("RDC_STANDIN_SEEN", text, sizeof(text))) {
+        STARTUPINFOA start;
+        HANDLE file = CreateFileA(text, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        DWORD written;
+        const char *how;
+        GetStartupInfoA(&start);
+        how = start.dwFlags & STARTF_USESTDHANDLES ? "handed" : "kept";
+        WriteFile(file, how, lstrlenA(how), &written, NULL);
+        CloseHandle(file);
+    }
     text[0] = 0;
     GetEnvironmentVariableA("RDC_STANDIN_EXIT", text, sizeof(text));
     for (p = text; *p >= '0' && *p <= '9'; ++p)

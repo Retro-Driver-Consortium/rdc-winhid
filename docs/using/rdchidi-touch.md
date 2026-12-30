@@ -26,8 +26,8 @@ Windows. Setup installs the I2C controller driver and this driver.
 
 ### ELAN I2C touch screens on Windows 2000 to 7
 
-The ELAN row says "Not found" at first. Run Setup again, tick "Untried ELAN I2C
-touch screens", install and restart.
+The ELAN row says "Not found" at first. Run Setup again, tick "ELAN I2C touch
+screens", install and restart.
 
 On Windows XP, if the Found New Hardware wizard opens after the first restart,
 click Cancel.

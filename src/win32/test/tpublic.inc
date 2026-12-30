@@ -287,6 +287,8 @@ static void audit_copied_output(const char *name)
         if (!end) end = line + strlen(line);
         else ++end;
         length = (unsigned)(end - line);
+        /* Setup's own log in the drive's root is named as it is. */
+        if (!strncmp(line, "File: A:\\RDCHINST.LOG\r\n", length) && length == 23) continue;
         reset();
         cf_private_text(&out, line, length, NULL);
         if (out.failed || used != length || memcmp(output, line, used)) {
@@ -372,33 +374,66 @@ static int setup_zip_read(void *context, unsigned member, rdch_u32 offset,
     return 1;
 }
 
-static int omitted_setup(const char *report)
-{
-    const char *footer = strstr(report, "End of the report.\r\n");
+#define RUN_HEAD "---- RDC WinHID Setup run ----\r\n"
 
-    return strstr(report, "\r\nSetup log\r\nSetup log unavailable.\r\n\r\nEnd of the report.\r\n") &&
-           !strstr(footer, "Setup log") && !strstr(report, "PrivateSetup");
+/* The report's Setup log section is exactly expected, and it is the last. */
+static int setup_section(const char *report, const char *expected)
+{
+    const char *at = strstr(report, "\r\nSetup log\r\n");
+    const char *end = at ? strstr(at, "\r\n\r\nEnd of the report.\r\n") : NULL;
+    int ok = end && (unsigned)(end + 2 - (at + 13)) == strlen(expected) &&
+             !memcmp(at + 13, expected, strlen(expected));
+
+    if (!ok) printf("Setup log section: [%.400s]\n", at ? at : "");
+    return ok;
+}
+
+static void setup_report(const char *text, unsigned size, DWORD error)
+{
+    setup_text = text;
+    setup_size = size;
+    setup_error = error;
+    reset();
+    cf_save_report("fixture.txt", "Command line", CREATE_ALWAYS);
 }
 
 static void test_setup_saves(const char *family)
 {
+    static const char log[] =
+        RUN_HEAD "Start: an earlier run\r\n"
+        RUN_HEAD "Start: switches /yes\r\n"
+        "Step: installed for PrivateSetupAccount on PrivateSetupBox\r\n"
+        RUN_HEAD "Start: switches /verify /nopause\r\n" "Result: checked\r\n";
+    static const char held[] =
+        "File: A:\\RDCHINST.LOG\r\n" RUN_HEAD "Start: switches /yes\r\n"
+        "Step: installed for <user> on <computer>\r\n"
+        RUN_HEAD "Start: switches /verify /nopause\r\n" "Result: checked\r\n";
+    static const char nt_log[] = "RDC WinHID Setup\r\nResult 0\r\n"
+        "RDC WinHID Setup\r\n---- RDC WinHID Setup run ----\r\nResult 1\r\n";
+    static const char newest[] = "\r\n" RUN_HEAD "Result: the newest line\r\n";
     struct cf_zip_entry entry = { "REPORT.TXT", 0, 0, 0 };
     const unsigned member_at = 30 + sizeof("REPORT.TXT") - 1;
-    char folder[CF_PATH], test[96];
+    struct cf_private_paths private_paths = app.privacy;
+    char folder[CF_PATH], windows[CF_PATH], test[96];
+    const char *old_text = setup_text;
+    DWORD old_size = setup_size, old_error = setup_error;
     int ok;
 
-    setup_opens = 0;
-    reset();
-    cf_save_report("fixture.txt", "Command line", CREATE_ALWAYS);
-    sprintf(test, "%s report omits Setup log contents and keeps the section complete", family);
-    public_result(omitted_setup(output), test);
+    strcpy(windows, app.windows);
+    strcpy(app.windows, "A:\\WINNT");
+    app.privacy.user = "PrivateSetupAccount";
+    app.privacy.computer = "PrivateSetupBox";
+
+    setup_report(log, sizeof(log) - 1, ERROR_SUCCESS);
+    sprintf(test, "%s report holds the last Setup run, masked, and names the file", family);
+    public_result(setup_section(output, held), test);
 
     reset();
     quick_real_report = 1;
     cf_quicksave(folder);
     quick_real_report = 0;
-    sprintf(test, "%s Quick save REPORT.TXT omits Setup log contents", family);
-    public_result(folder[0] && omitted_setup(quick_report_text), test);
+    sprintf(test, "%s Quick save REPORT.TXT holds the Setup log", family);
+    public_result(folder[0] && setup_section(quick_report_text, held), test);
 
     entry.size = quick_report_size;
     if (app.vxd) {
@@ -407,12 +442,45 @@ static void test_setup_saves(const char *family)
         cf_zip(&out, &entry, 1, 0x00210000UL, setup_zip_read, quick_report_text);
     }
     ok = used > member_at + entry.size && !memcmp(output + member_at, quick_report_text, entry.size);
-    check(ok, "ZIP stores the complete Quick save report");
+    sprintf(test, "ZIP of %s REPORT.TXT holds the Setup log", family);
     if (ok) output[member_at + entry.size] = 0;
-    sprintf(test, "ZIP of %s REPORT.TXT omits Setup log contents", family);
-    public_result(ok && omitted_setup(output + member_at), test);
-    sprintf(test, "%s report and Quick save never open Setup log", family);
-    public_result(!setup_opens, test);
+    public_result(ok && setup_section(output + member_at, held), test);
+
+    setup_report(log, 0, ERROR_FILE_NOT_FOUND);
+    sprintf(test, "%s report says there is no Setup log", family);
+    public_result(setup_section(output, "No setup log.\r\n") &&
+                  !strstr(strstr(output, "End of the report."), "Setup log"), test);
+
+    setup_report(log, sizeof(log) - 1, ERROR_ACCESS_DENIED);
+    sprintf(test, "%s report names a Setup log it may not read and does not count it", family);
+    public_result(setup_section(output, "File: A:\\RDCHINST.LOG\r\nSetup log unavailable.\r\n") &&
+                  !strstr(strstr(output, "End of the report."), "Setup log"), test);
+
+    setup_report("\r\nthe tail of somebody's file\r\n", 300000UL, ERROR_SUCCESS);
+    sprintf(test, "%s report takes nothing from a long file that Setup did not begin", family);
+    public_result(setup_section(output, "File: A:\\RDCHINST.LOG\r\nNo setup log.\r\n"), test);
+
+    setup_report(newest, 300000UL, ERROR_SUCCESS);
+    sprintf(test, "%s report keeps the newest lines of a long Setup log", family);
+    public_result(setup_section(output, "File: A:\\RDCHINST.LOG\r\n" RUN_HEAD
+                                "Result: the newest line\r\n"), test);
+
+    if (!app.vxd) {
+        setup_temp = 1;
+        setup_report(nt_log, sizeof(nt_log) - 1, ERROR_SUCCESS);
+        public_result(setup_section(output, "File: A:\\RDCHINST.LOG\r\n"
+                                    "RDC WinHID Setup\r\n---- RDC WinHID Setup run ----\r\nResult 1\r\n"
+                                    "File: %SystemRoot%\\Temp\\RDCHINST.LOG\r\n"
+                                    "RDC WinHID Setup\r\n---- RDC WinHID Setup run ----\r\nResult 1\r\n"),
+                      "NT report holds the last run of each Setup log, the newest last");
+        setup_temp = 0;
+    }
+
+    app.privacy = private_paths;
+    strcpy(app.windows, windows);
+    setup_text = old_text;
+    setup_size = old_size;
+    setup_error = old_error;
 }
 
 static void test_public_outputs(void)
@@ -474,10 +542,9 @@ static void test_public_outputs(void)
     test_refusal_reply = 2;
     fixture_report_output = 1;
     populate_devices();
-    public_line("9x Devices page class driver", " - class driver: Mouse\\0000 - upper filter: mouclass");
-    public_line("9x Devices page DevLoader", " - DevLoader of the PS/2 mouse: *ntkern\r\n");
-    public_line("9x Devices page ACPI path", "ACPI path: \\_SB.PCI0.I2C1.TPD0\r\n");
-    public_line("9x Devices page PNP id", "PNP id: ACPI\\PNP0C50\r\n");
+    public_result(strstr(output, "driver") && !strstr(output, "class driver") &&
+                  !strstr(output, "DevLoader") && !strstr(output, "ACPI path") &&
+                  !strstr(output, "PNP id"), "9x Devices page shows names and plain words alone");
     audit_copied_output("9x Devices page copied lines");
     capture_device_rows = 0;
 
@@ -531,9 +598,9 @@ static void test_public_outputs(void)
     capture_device_rows = list_view = 1;
     populate_devices();
     sprintf(expected, " - class driver: %s - status: ", nt_driver);
-    public_line("NT Devices page class driver", expected);
-    public_line("NT Devices page service", " - driver: mouhid - status: ");
-    public_line("NT Devices page upper filters", " - upper filter: mouclass - upper filter: moufilter");
+    public_result(strstr(output, "     working") && !strstr(output, "status: ") &&
+                  !strstr(output, "upper filter") && !strstr(output, nt_driver),
+                  "NT Devices page shows names and plain words alone");
     audit_copied_output("NT Devices page copied lines");
     capture_device_rows = list_view = 0;
 
@@ -592,9 +659,8 @@ static void test_public_outputs(void)
     fixture_nt_ports = capture_device_rows = 1;
     reset();
     populate_devices();
-    public_line("NT 4 Devices page service group",
-                "i8042prt - Pointer Port - start type: 00000001 - service state: 00000004\r\n");
-    public_line("NT 4 Devices page port mapping", "Windows port: PointerPort0 - driver: i8042prt\r\n");
+    public_result(strstr(output, "Pointing device") && !strstr(output, "start type") &&
+                  !strstr(output, "Windows port"), "NT 4 Devices page names the pointing device");
     audit_copied_output("NT 4 Devices page copied lines");
     fixture_nt_ports = capture_device_rows = 0;
 }

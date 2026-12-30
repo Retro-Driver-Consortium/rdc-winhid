@@ -14,6 +14,7 @@
 #define SEC (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION)
 #define QUEUE_KEY "SYSTEM\\CurrentControlSet\\Control\\Session Manager"
 #define QUEUE_VALUE L"PendingFileRenameOperations"
+#define QUEUE_SUBKEY QUEUE_KEY "\\FileRenameOperations"
 typedef BOOL (WINAPI *move_fn)(LPCSTR, LPCSTR, DWORD);
 typedef BOOL (WINAPI *security_get)(LPCSTR, SECURITY_INFORMATION,
                                     PSECURITY_DESCRIPTOR, DWORD, LPDWORD);
@@ -224,6 +225,63 @@ static int sid_principal(const BYTE *sid, DWORD len)
     return 0;
 }
 
+/* NT's convert leaves every file and folder of a FAT volume in one form:
+ * the Administrators group owns it, and its access list is one inherited
+ * entry that gives everyone full control. */
+static int converted_form(const void *data, DWORD n)
+{
+    static const BYTE everyone[12] = { 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
+    const SECURITY_DESCRIPTOR_RELATIVE *sd = data;
+    const BYTE *bytes = data, *ace;
+    const ACL *acl;
+    if (n < sizeof(*sd) || sd->Revision != SECURITY_DESCRIPTOR_REVISION ||
+        (sd->Control & (SE_SELF_RELATIVE | SE_DACL_PRESENT | SE_DACL_PROTECTED)) !=
+        (SE_SELF_RELATIVE | SE_DACL_PRESENT) ||
+        sd->Owner < sizeof(*sd) || sd->Owner > n ||
+        sid_principal(bytes + sd->Owner, n - sd->Owner) != 2 ||
+        sd->Dacl < sizeof(*sd) || sd->Dacl % sizeof(DWORD) || sd->Dacl > n - sizeof(ACL))
+        return 0;
+    acl = (const ACL *)(bytes + sd->Dacl);
+    if (acl->AceCount != 1 || acl->AclSize < sizeof(*acl) + 20 || acl->AclSize > n - sd->Dacl)
+        return 0;
+    ace = (const BYTE *)(acl + 1);
+    return ace[0] == ACCESS_ALLOWED_ACE_TYPE &&
+           ace[1] == (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) && ace[2] == 20 && !ace[3] &&
+           (ace[4] | ((DWORD)ace[5] << 8) | ((DWORD)ace[6] << 16) | ((DWORD)ace[7] << 24)) ==
+           0x001f01ffUL && /* the value of NT's own headers, not of every SDK's name */
+           equal_bytes(ace + 8, everyone, 12);
+}
+
+static int converted_object(const char *path)
+{
+    security_get get = (security_get)real_resolve("advapi32.dll", "GetFileSecurityA", OS_NT31);
+    BYTE data[256];
+    DWORD n = 0;
+    if (!get || !get(path, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, data,
+                     sizeof(data), &n))
+        return 0;
+    /* NT 3.1 leaves the length of a successful read unset. */
+    return converted_form(data, n && n <= sizeof(data) ? n : sizeof(data));
+}
+
+/* The system volume was FAT when Setup made its record and has since been
+ * converted: the record folder and Windows' own System32 are both in the
+ * converted form. Everyone may then change anything Windows runs, as on FAT,
+ * so the record is trusted as it was there, and no file of this installation
+ * has a descriptor of its own. A folder that another user planted is owned by
+ * that user, and a record Setup made on NTFS has its private list. */
+static int converted_volume;
+
+static int volume_was_converted(const struct real_system *r)
+{
+    char system32[SETUP_ROOT];
+    return r->family == SETUP_NT34 && (r->fs == FS_NTFS || r->fs == FS_FAT) &&
+           r->system_root[0] && r->record_dir[0] &&
+           lstrlenA(r->system_root) + sizeof("\\System32") <= sizeof(system32) &&
+           lstrcpyA(system32, r->system_root) && lstrcatA(system32, "\\System32") &&
+           converted_object(system32) && converted_object(r->record_dir);
+}
+
 static int private_descriptor(const void *data, DWORD n, int protected_dacl,
                               int parent_acl)
 {
@@ -285,6 +343,10 @@ static int private_volume(const char *path, int *ntfs)
     if (!GetVolumeInformationA(root, NULL, 0, NULL, NULL, &flags, fs, sizeof(fs)))
         return 0;
     *ntfs = !lstrcmpiA(fs, "NTFS");
+    if (*ntfs && converted_volume) {
+        *ntfs = 0;
+        return 1;
+    }
     return *ntfs ? (flags & FS_PERSISTENT_ACLS) != 0 :
            !(flags & FS_PERSISTENT_ACLS) &&
            (!lstrcmpiA(fs, "FAT") || !lstrcmpiA(fs, "FAT32") || !lstrcmpiA(fs, "HPFS"));
@@ -1063,6 +1125,10 @@ static enum setup_status route_volume(const char *path, int *ntfs)
     if (!GetVolumeInformationA(root, NULL, 0, NULL, NULL, &flags, fs, sizeof(fs)))
         return PORT_PENDING;
     *ntfs = !lstrcmpiA(fs, "NTFS");
+    if (*ntfs && converted_volume) {
+        *ntfs = 0;
+        return PORT_OK;
+    }
     if (*ntfs)
         return flags & FS_PERSISTENT_ACLS ? PORT_OK : PORT_PENDING;
     return !(flags & FS_PERSISTENT_ACLS) &&
@@ -2274,10 +2340,233 @@ static enum setup_status move_running(struct real_system *r, set_file_info set,
     return status == PORT_OK && entry_name(path, 0) != PORT_NO_CHANGE ? PORT_PENDING : status;
 }
 
+/* NT 3.1 to 4.0 have no qualified replacement at the next start for a driver
+ * they have loaded. An upgrade puts the new file at the name now, under the net
+ * of heal_net. Where Windows refuses both the replacement and the deletion of
+ * the loaded file, the checked file is renamed aside in its own folder and
+ * deleted at the next restart. */
+static int loaded_driver(const struct real_system *r, const char *name)
+{
+    static const char *const images[] = {
+        "System32\\Drivers\\RDCPS2.SYS", "System32\\Drivers\\RDCSMB.SYS",
+        "System32\\Drivers\\RDCHIDI.SYS"
+    };
+    unsigned i;
+    for (i = 0; r->family == SETUP_NT34 && i < sizeof(images) / sizeof(images[0]); ++i)
+        if (!lstrcmpiA(name, images[i]))
+            return 1;
+    return 0;
+}
+
+/* A name nothing has, in the folder of path: prefix and five digits. */
+static int free_name(const char *path, const char *prefix, char name[13], char out[SETUP_ROOT])
+{
+    char dir[SETUP_ROOT];
+    DWORD id = GetTickCount();
+    unsigned i, n;
+    parent(dir, path);
+    for (n = 0; n < 16; ++n, ++id) {
+        lstrcpyA(name, prefix);
+        lstrcatA(name, "00000.TMP");
+        for (i = 0; i < 5; ++i)
+            name[3 + i] = "0123456789ABCDEF"[(id >> (16 - i * 4)) & 15];
+        if (join(out, dir, name) && entry_name(out, 0) == PORT_NO_CHANGE)
+            return 1;
+    }
+    out[0] = 0;
+    return 0;
+}
+
+static enum setup_status move_aside(struct real_system *r, set_file_info set,
+                                    const struct held_path *held,
+                                    const struct setup_object *o, const char *path,
+                                    const struct setup_snapshot *wanted, char aside[SETUP_ROOT])
+{
+    struct file_io_status io;
+    struct file_rename rename;
+    char name[13];
+    enum setup_status status;
+    HANDLE h;
+    int k;
+    aside[0] = 0;
+    if (!held->count)
+        return PORT_PENDING;
+    status = open_checked(r, o, path, wanted, &h);
+    if (status != PORT_OK)
+        return status;
+    status = PORT_PENDING;
+    clear_bytes(&rename, sizeof(rename));
+    if (free_name(path, "RDC", name, aside) &&
+        (k = MultiByteToWideChar(CP_ACP, 0, name, -1, rename.name, SETUP_ROOT)) > 1) {
+        rename.length = (k - 1) * sizeof(WCHAR);
+        rename.root = held->dir[held->count - 1];
+        if (!set(h, &io, &rename, offsetof(struct file_rename, name) + rename.length, 10))
+            status = PORT_OK;
+    }
+    CloseHandle(h);
+    if (status != PORT_OK)
+        aside[0] = 0;
+    return status;
+}
+
+static int queue_path(const WCHAR *, const char *, const char *);
+
+/* Whether Session Manager's list of NT 4.0, one value of source and target
+ * pairs, holds the move of from to to. */
+static int list_holds(const struct real_system *r, const char *from, const char *to)
+{
+    DWORD type, size = 0, units, at = 0, first;
+    WCHAR *data;
+    HKEY key;
+    int found = 0;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, QUEUE_KEY, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS)
+        return 0;
+    if (RegQueryValueExW(key, QUEUE_VALUE, NULL, &type, NULL, &size) == ERROR_SUCCESS &&
+        type == REG_MULTI_SZ && size >= 2 * sizeof(WCHAR) && !(size % sizeof(WCHAR)) &&
+        (data = HeapAlloc(GetProcessHeap(), 0, size)) != NULL) {
+        if (RegQueryValueExW(key, QUEUE_VALUE, NULL, &type, (BYTE *)data, &size) == ERROR_SUCCESS) {
+            units = size / sizeof(WCHAR);
+            while (!found && at < units && data[at]) {
+                first = at;
+                while (at < units && data[at])
+                    ++at;
+                if (++at >= units)
+                    break;
+                found = queue_path(data + first, from, r->system_root) &&
+                        queue_path(data + at, to, r->system_root);
+                while (at < units && data[at])
+                    ++at;
+                ++at;
+            }
+        }
+        HeapFree(GetProcessHeap(), 0, data);
+    }
+    RegCloseKey(key);
+    return found;
+}
+
+/* NT 3.x keeps the list as a key of that name with one value for each file,
+ * named by the source and holding the target. Whether it holds the move of
+ * from to to; with take, the value of from goes, and no other. */
+static int named_move(const struct real_system *r, const char *from, const char *to, int take)
+{
+    /* Windows 95 to Me lack these two, and the settings program of those
+     * systems links this file. */
+    typedef LONG (WINAPI *enum_value_fn)(HKEY, DWORD, LPWSTR, LPDWORD, LPDWORD, LPDWORD,
+                                         LPBYTE, LPDWORD);
+    typedef LONG (WINAPI *delete_value_fn)(HKEY, LPCWSTR);
+    enum_value_fn enumerate =
+        (enum_value_fn)real_resolve("advapi32.dll", "RegEnumValueW", OS_NT31);
+    delete_value_fn drop =
+        (delete_value_fn)real_resolve("advapi32.dll", "RegDeleteValueW", OS_NT31);
+    WCHAR name[SETUP_ROOT], data[SETUP_ROOT];
+    DWORD index, chars, size, type;
+    HKEY key;
+    LONG got;
+    int found = 0;
+    if (!enumerate || !drop ||
+        RegOpenKeyExA(HKEY_LOCAL_MACHINE, QUEUE_SUBKEY, 0,
+                      KEY_QUERY_VALUE | (take ? KEY_SET_VALUE : 0), &key) != ERROR_SUCCESS)
+        return 0;
+    for (index = 0; !found; ++index) {
+        chars = SETUP_ROOT;
+        size = sizeof(data) - sizeof(WCHAR);
+        got = enumerate(key, index, name, &chars, NULL, &type, (BYTE *)data, &size);
+        if (got == ERROR_MORE_DATA)
+            continue; /* another program's value, longer than any of ours */
+        if (got != ERROR_SUCCESS)
+            break;
+        data[size / sizeof(WCHAR)] = 0;
+        found = queue_path(name, from, r->system_root) && type == REG_SZ &&
+                queue_path(data, to, r->system_root);
+    }
+    if (found && take)
+        found = drop(key, name) == ERROR_SUCCESS && RegFlushKey(key) == ERROR_SUCCESS;
+    RegCloseKey(key);
+    return found;
+}
+
+/* The net's copy of an image has a name taken from the image, so that the
+ * run which closes the plan finds a copy that a power cut left and can tell
+ * it by its bytes. */
+static int net_name(const char *path, const struct setup_snapshot *s, char out[SETUP_ROOT])
+{
+    char dir[SETUP_ROOT], name[13];
+    unsigned long id;
+    unsigned i;
+    id = ((unsigned long)s->bytes[8] << 12) | ((unsigned long)s->bytes[9] << 4) |
+         (s->bytes[10] >> 4);
+    lstrcpyA(name, "RDB00000.TMP");
+    for (i = 0; i < 5; ++i)
+        name[3 + i] = "0123456789ABCDEF"[(id >> (16 - i * 4)) & 15];
+    parent(dir, path);
+    return join(out, dir, name);
+}
+
+/* A power cut while the old driver gives its name to the new one could leave the
+ * next start without it, and a PC without its keyboard cannot log on to run
+ * Setup. So before the old file leaves the name a copy of the new driver is written and
+ * flushed, and Session Manager is told to move it to the driver's name at
+ * the next start, which it does only where nothing has that name. The list
+ * is flushed and read back; the other entries in it stay. Once the renames
+ * are on the disk the copy is deleted, so the entry then moves nothing. */
+static enum setup_status heal_net(struct real_system *r, const struct setup_object *o,
+                                  const struct setup_snapshot *s, const char *path,
+                                  char copy[SETUP_ROOT])
+{
+    move_fn move = (move_fn)real_resolve("kernel32.dll", "MoveFileExA", OS_NT31);
+    struct file_image im;
+    char name[13];
+    enum setup_status status;
+    HKEY key;
+    HANDLE h;
+    LONG flushed;
+    int kept = 0;
+    if (!move || !net_name(path, s, copy)) {
+        copy[0] = 0;
+        return PORT_PENDING;
+    }
+    /* A copy that an earlier run left is used again. Anything else at that
+     * name stays, and the copy takes a free one. */
+    if (GetFileAttributesA(copy) != (DWORD)-1) {
+        if (open_checked(r, o, copy, s, &h) == PORT_OK) {
+            CloseHandle(h);
+            kept = 1;
+        } else if (!free_name(path, "RDB", name, copy)) {
+            copy[0] = 0;
+            return PORT_PENDING;
+        }
+    }
+    if (!kept) {
+        if (!resolve_image(r, o, s, &im)) {
+            copy[0] = 0;
+            return PORT_PENDING;
+        }
+        status = durable_stage(r, o, copy, s, &im);
+        release_image(&im);
+        if (status != PORT_OK)
+            return status;
+    }
+    if (!move(copy, path, MOVEFILE_DELAY_UNTIL_REBOOT))
+        return PORT_PENDING;
+    /* Where the move finds the name taken, the copy goes. Not on NT 3.x: its
+     * list has one value for a source, so a deletion would take the move's
+     * place. */
+    if (!named_move(r, copy, path, 0))
+        (void)move(copy, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, QUEUE_KEY, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS)
+        return PORT_PENDING;
+    flushed = RegFlushKey(key);
+    RegCloseKey(key);
+    return flushed == ERROR_SUCCESS && (list_holds(r, copy, path) || named_move(r, copy, path, 0)) ?
+           PORT_OK : PORT_PENDING;
+}
+
 /* Rename the checked stage into the held parent with replacement
- * disabled. A name that appears after the last check is a collision. */
+ * disabled. A name that appears after the last check is a collision. With
+ * replace the stage takes the place of the file at the name in one call. */
 static enum setup_status publish_handle(set_file_info set, const struct held_path *held,
-                                        HANDLE stage, const char *path)
+                                        HANDLE stage, const char *path, int replace)
 {
     struct file_io_status io;
     struct file_rename rename;
@@ -2291,6 +2580,11 @@ static enum setup_status publish_handle(set_file_info set, const struct held_pat
         return PORT_PENDING;
     rename.length = (n - 1) * sizeof(WCHAR);
     rename.root = held->dir[held->count - 1];
+    if (replace) {
+        rename.replace = TRUE;
+        return set(stage, &io, &rename, offsetof(struct file_rename, name) + rename.length, 10) ?
+               PORT_PENDING : PORT_OK;
+    }
     status = entry_name(path, 0);
     if (status != PORT_NO_CHANGE)
         return status == PORT_PENDING ? PORT_PENDING : PORT_CONFLICT;
@@ -2344,9 +2638,12 @@ static enum setup_status replace_checked(void *ctx, const struct setup_object *o
     struct route_bind bind;
     struct held_path held;
     struct setup_snapshot live;
-    char path[SETUP_ROOT], stage[SETUP_ROOT], backup[SETUP_ROOT];
+    char path[SETUP_ROOT], stage[SETUP_ROOT], backup[SETUP_ROOT], aside[SETUP_ROOT];
+    char copy[SETUP_ROOT];
     enum setup_status status;
     HANDLE target = INVALID_HANDLE_VALUE, staged = INVALID_HANDLE_VALUE;
+    int replaced = 0;
+    aside[0] = copy[0] = 0;
     if (!target_path(r, o, path))
         return PORT_CONFLICT;
     if (!set || !route_qualified(r))
@@ -2400,14 +2697,48 @@ static enum setup_status replace_checked(void *ctx, const struct setup_object *o
         status = open_checked(r, o, stage, s, &staged);
     if (status == PORT_OK && target != INVALID_HANDLE_VALUE && staged != INVALID_HANDLE_VALUE)
         status = write_proof(r, o, &bind, path, before, s);
+    /* A driver that Windows may have loaded: nothing touches the old file
+     * before the net is there. Then one rename replaces it, so that the name
+     * is never without a file (on FAT that call is not one step on the disk,
+     * which the net covers). Only where the call is refused is the file
+     * deleted, or renamed aside where its deletion is refused too. */
+    if (status == PORT_OK && target != INVALID_HANDLE_VALUE && staged != INVALID_HANDLE_VALUE &&
+        loaded_driver(r, o->name)) {
+        status = heal_net(r, o, s, path, copy);
+        if (status == PORT_OK) {
+            CloseHandle(target);
+            target = INVALID_HANDLE_VALUE;
+            replaced = publish_handle(set, &held, staged, path, 1) == PORT_OK;
+            if (!replaced)
+                status = open_checked(r, o, path, before, &target);
+        }
+    }
     if (status == PORT_OK && target != INVALID_HANDLE_VALUE) {
         status = unlink_handle(set, target, path);
         target = INVALID_HANDLE_VALUE;
         if (status == PORT_PENDING && s->presence == STATE_ABSENT)
             status = move_running(r, set, &held, o, path, before);
+        else if (status == PORT_PENDING && copy[0])
+            status = move_aside(r, set, &held, o, path, before, aside);
     }
-    if (status == PORT_OK && staged != INVALID_HANDLE_VALUE)
-        status = publish_handle(set, &held, staged, path);
+    if (status == PORT_OK && staged != INVALID_HANDLE_VALUE && !replaced)
+        status = publish_handle(set, &held, staged, path, 0);
+    if (aside[0]) {
+        move_fn move = (move_fn)real_resolve("kernel32.dll", "MoveFileExA", OS_NT31);
+        /* A failed publication gives the old driver its name back. One that
+         * cannot be queued for deletion stays as a file nothing loads. */
+        if (status != PORT_OK)
+            (void)MoveFileA(aside, path);
+        else if (move)
+            (void)move(aside, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
+    }
+    /* The net is taken back at every end that leaves a file at the name, once
+     * that file is on the disk: without its copy the order moves nothing. */
+    if (copy[0] && flush_volume(r->system_root) == PORT_OK &&
+        GetFileAttributesA(path) != (DWORD)-1) {
+        (void)delete_path(copy);
+        (void)named_move(r, copy, path, 1);
+    }
     if (target != INVALID_HANDLE_VALUE)
         CloseHandle(target);
     if (staged != INVALID_HANDLE_VALUE)
@@ -2504,6 +2835,23 @@ static int retire_visit(struct real_system *r, void *ctx, const struct route_bin
     images[1] = intended;
     images[2] = inverse;
     images[3] = original;
+    /* The net's copy that a power cut left goes while it is exactly one of
+     * this plan's images. */
+    for (i = 0; i < 4 && loaded_driver(r, o->name); ++i) {
+        if (images[i]->presence != STATE_PRESENT || !valid_token(o, images[i]) ||
+            !net_name(path, images[i], name))
+            continue;
+        if (GetFileAttributesA(name) != (DWORD)-1) {
+            enum setup_status status = remove_checked(r, o, name, images[i]);
+            if (status != PORT_OK && status != PORT_CONFLICT)
+                ++*failures;
+        }
+        /* The temporary of a copy that was cut while it was written. */
+        if (resolve_image(r, o, images[i], &im)) {
+            retire_temporary(r, name, &im, failures);
+            release_image(&im);
+        }
+    }
     for (i = 0; i < 4; ++i)
         if (valid_token(o, images[i]) && backup_path(r, images[i], name))
             retire_temporary(r, name, NULL, failures);
@@ -2994,6 +3342,9 @@ void real_fill_files(struct real_system *r, struct setup_files_port *p)
     p->replace = NULL;
     p->replace_checked = NULL;
     r->fact_file_effects = NULL;
+    converted_volume = volume_was_converted(r);
+    if (converted_volume)
+        r->fs = FS_FAT;
     if (route_qualified(r)) {
         p->replace_checked = replace_checked;
         r->fact_file_effects = file_effects;

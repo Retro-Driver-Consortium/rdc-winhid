@@ -1281,6 +1281,8 @@ The Devices page is read once, when the window opens. `/calibrate` stays the sec
 
 The Devices page shows each Status entry with its type label (section 14.10) taken from the row's kind, so the label comes from the driver and not from the device name. The saved report keeps the wire tokens (`pad`, `screen`, `pen`, `refusal`, and `stick`) so that report readers keep one vocabulary. The `/touchpad` and `/trackpoint` selection uses these entries.
 
+Amended (maintainers' decision): the window's Devices page is in plain words, two lines a device (name; whose driver and its state), and no longer shows the Status entries, the detection evidence or the refusal records, which the saved report keeps as before. A status row names no device node, so its fault or switched-off state is put on a device only where the row is that device's own (one the row added, or the one pad of the PS/2 port or the SMBus); else it is named in a Status part under its type, as is a calibration that is needed. A driver is named only from the service, loader, minidriver, device filter or provider of that device. The switches select the line of the first device a row of the type belongs to. Where this section and 14.4 speak of an entry headed by its type label, that line is meant.
+
 ### 14.7 Slices and tests
 
 | Slice | Scope | Host tests and altered copies |

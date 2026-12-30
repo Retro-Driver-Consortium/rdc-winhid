@@ -25,6 +25,14 @@ static void check(int ok, const char *what)
     }
 }
 
+void (*cf_device_seen)(const struct cf_seen *);
+static int seen_count;
+
+static void see(const struct cf_seen *seen)
+{
+    if (!strcmp(seen->cls, "HIDClass") && seen->state == CF_STATE_UNKNOWN) ++seen_count;
+}
+
 void cf_text(struct cf_output *o, const char *text)
 {
     (void)o;
@@ -127,6 +135,10 @@ int main(void)
     check(!*list(), "a game pad driver without a pad gives no line");
     bridge.Pad[3].Present = 1;
     check(!strcmp(list(), "USB game pad - driver: RDCUPAD\r\n"), "a game pad has its line");
+    seen_count = 0;
+    cf_device_seen = see;
+    check(!*list() && seen_count == 1, "the Devices list is given the pad and no line");
+    cf_device_seen = NULL;
     bridge_fails = 1;
     check(!*list(), "a failed table read gives no line");
     bridge_fails = 0;

@@ -77,6 +77,7 @@ typedef struct _PTP_STATE {
     UCHAR   ScanNone;                   /* this frame has no stamp, or one before it was torn */
     UCHAR   ScanLost;                   /* this touch's stamps cannot be right */
     UCHAR   UseScan;                    /* set by the pad core after PtpInitHid: a touch is timed by the pad */
+    UCHAR   Typed;                      /* the pad's descriptor has a Pad Type */
     PTP_CONTACT C[PTP_MAX_CONTACTS];
     UCHAR   Tap, ScrollMode, ButtonDown, ClickButtons, TapButtons, LastButtons, TapPossible, TapMax;
     UCHAR   Flags, EdgeScroll, Accel, Edge, PhysButtons, Swipe, SwDone, PinchRoute;

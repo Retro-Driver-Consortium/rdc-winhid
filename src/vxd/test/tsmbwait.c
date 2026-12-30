@@ -38,7 +38,7 @@ static int finger_up;            /* the sensor reports no finger */
 static int fail_ds;              /* F01's device status is not read */
 static unsigned f03_fed;         /* blocks read from the stick's port */
 static unsigned f03_owes = 1;    /* 0: the set-up is over, for the pad tests */
-u8 ps2tp_noscroll;
+u8 ps2tp_noscroll, ps2tp_noask;
 TP_SETTINGS ps2tp_stick_cfg;
 int ps2tp_stick_buttons(void) { return 0; }
 int ps2tp_clickpad(void) { return 1; }
@@ -51,6 +51,14 @@ void SmbF03Found(SMBF03 *S, wh_u16 Query, wh_u16 Data, wh_u32 Irq)
 {
     S->Query = Query; S->Data = Data; S->Irq = Irq; f03_due = f03_owes;
 }
+int RmiF03Again(const RMIF03 *F) { (void)F; return 0; }
+void RmiF03Unasked(RMIF03 *F) { (void)F; }
+void RmiF03Hush(RMIF03 *F) { (void)F; }
+void RmiF03Stalled(RMIF03 *F) { (void)F; }
+void RmiF03Empty(RMIF03 *F) { (void)F; }
+int RmiF03Doubt(const RMIF03 *F) { (void)F; return 0; }
+int RmiF03ReplayPending(const RMIF03 *F) { (void)F; return 0; }
+int SmbF03Ask(SMBF03 *S) { (void)S; return 0; }
 int SmbF03Due(const SMBF03 *S) { (void)S; return f03_due; }
 wh_u32 SmbF03Setup(SMBF03 *S, const RMIF03_BUS *Bus)
 {

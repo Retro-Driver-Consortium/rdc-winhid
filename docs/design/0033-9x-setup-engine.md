@@ -291,14 +291,20 @@ Nothing is applied without a new agreement. The fourth difference of one
 run ends it with that sentence and result 1, and so does a state no run
 can be made of (no record left for a removal, a damaged kit, a refused
 plan). `/yes` goes on only where the plan it wrote is, word for word, the
-plan there is now; else it ends the same way.
+plan there is now; else it ends the same way. An unattended removal, of
+the whole or of a part (`/DROP`), restores saved values the plan does not
+show and ends that way on any difference section 4 names.
 
 **The Devices page** starts with a row ticked only if it is installed,
 if the user asked for it before and it still waits and its device is
 found, or if a switch of this run asks for it; "Next" waits for a tick.
-The record's `Waiting` names the connections that wait. A connection row
-with a box that was left clear when the page was accepted is recorded as
-left out; it declines no kind by itself.
+The record's `Waiting` names the connections that wait, and `WaitingFor` the
+kinds each was asked for (`KIND:ROLE` pairs). A record without them asked for
+the kinds of the connection that `Kinds` still lists, or else for the one kind
+of the connection that `Declined` leaves; else for none. A connection row with a box that was left
+clear when the page was accepted is recorded as left out; it declines no kind
+by itself. A row that waits and shows no device starts clear without being
+left out, so that the request stays.
 
 **Every row cleared** by switches over an install is its removal: Setup reads the
 facts again as `/uninstall` does and the plan says "No items are
@@ -332,6 +338,36 @@ registration, USER of 98 and Me asks VMOUSE at each start (function 103h),
 writes `*vmd` over the line and restarts, for ever where VMOUSE is loaded by
 a second line. Uninstall takes `*vmd` there as Setup's own when the original
 is saved.
+
+**The mouse line of a HID pointer alone.** With a USB touch screen or a USB
+touch pad and without `RDCMOU.DRV`, Setup on 98 and Me writes no `mouse.drv`. A
+line left as exactly `*vmd` (WINUSB's own source says Windows writes it while
+WINUSB drives the PS/2 mouse, and the earlier packages of this line of drivers
+wrote it themselves) is then put back to `*vmouse, msmouse.vxd`, the plan says "Put Windows' own mouse
+line back in SYSTEM.INI", and the line that was there is saved as
+`Old386Mouse` if nothing is saved there yet. Every installing run that keeps
+such a device does it (not `/verify`, `/list` or `/vxdonly`), so a line written
+later is put right by running Setup again, which then asks for a restart. Any other value stays.
+
+This is done only where `mouse.drv` is named `MOUSE.DRV` or `RDCMOU.DRV`,
+which register with VMOUSE. Beside another name nothing would keep the line
+right; the USB parts are refused there already, with "SYSTEM.INI names another
+mouse driver." The name is what is looked at, as everywhere in Setup:
+the version of Windows 98's own file (9.01) tells it from no other. A file of
+another maker under that name would have Windows write `*vmd` again and
+restart, without end where VMOUSE is loaded by a second line too.
+
+On 98 and Me the removal keeps Windows' line, also where the pointing part had saved
+`*vmd`, if `mouse.drv` goes back to Windows' own. `*vmd` is no choice of the
+user's: beside `MOUSE.DRV` it leaves 98 SE and Me without any working USB
+mouse, and the screen goes back to Windows' HID driver. With another product's
+`mouse.drv` saved, the saved line goes back with it. A `*vmd` written after
+Setup's last run is not Setup's, and a removal without the pointing part leaves
+it.
+
+Windows 95 needs none of this: its USB touch screen brings `RDCMOU.DRV` with
+the line, and Windows 95 has no HID mouse driver of its own. Its removal puts
+back what was saved, `*vmd` too.
 
 Not in this slice: the 95 game pad bridge (task 8.4). The release layout
 does not carry its files in these folders yet.
@@ -517,7 +553,78 @@ Install, after consent:
 9. Post-install check (section 7), record phase `restart` or `done`,
    result 3 or 0. With that phase the record gets the choice: `Kinds`,
    `Declined` and `Routes`. Until then it holds the choice of the last
-   finished install.
+   finished install, narrowed by this run's: before anything of the run is
+   placed, the rows cleared go into `Off` and a row ticked on the page, with
+   its device there, is recorded as waiting; where the choice was made on the
+   page, the kinds it leaves out also go from `Kinds`. An earlier record
+   keeps its phase; a first install's is written as `applying`.
+
+**A PS/2 or SMBus device that runs takes its new driver at the restart**
+on 95, 98 and Me: its install job says `nocm` (`DI_DONOTCALLCONFIGMG`
+and `DI_NEEDREBOOT`), as for USB touch screens and touch pads of 98 and Me.
+In the emulator readings a PS/2 pad bound without it
+was dead during Setup and at the restart question, and with it kept working
+([issue 0016](../issues/0016-9x-internal-keyboard-and-pad-stop-during-setup.md),
+[readings](../testing/setup9x-input-during-setup.md)). Why is read from the
+code and was not traced: without the flag the device installer stops and
+re-adds the devnode at once (record 0057 of rdc-usb-windows), Windows' mouse
+driver stops with it, and `RDCHID.VXD` does not serve the mouse before the
+restart (`pnpin.c`, `mouse_start`). A new SMBus binding is left to the restart
+for the same reason and so that CONFIGMG does not load `RDCHID.VXD` for it
+while Setup runs; this too is read from the code. The class key, the Enum
+values and the `SYSTEM.INI` lines are written as before and read at the next
+start.
+
+**A restart owed.** A device job that says `nocm` owes a restart from the
+moment it is given, whatever it answers, and so does a binding put back into
+the registry. Only an undo that went through whole takes the debt back. The
+question at the end and the End line of the log go by the same value.
+
+**When an install asks for the restart.** Only where something waits for it.
+A restart asked for in vain is an annoyance, one that is missing leaves a
+driver that does not work, so the rule is turned round: every change owes the
+restart but the few known to be harmless. All of Setup's changes pass one
+table (`in_order`, `s9xrun.c`), and a step added later owes by itself.
+
+- A file written, copied, renamed or deleted owes. Harmless are, by name, the
+  record, the saved bindings (`RDCHPS.SET`, `RDCHSMB.INI`), `SETUP.EXE`,
+  `RDCHDI.EXE` and `RDCHCF32.EXE` in `RDCHID`, the package's files in
+  `RDCHID\PKG`, and the settings program's Start menu
+  items: only Setup, the user and Have Disk read them. `RDCHMON.EXE` is not
+  among them: Windows starts it from the Startup folder. A file in use waits
+  in `WININIT.INI`, and that owes.
+- A registry value owes when its type or its bytes change or it goes, and so
+  does a key made or deleted. Harmless are the Add/Remove entry and Setup's
+  own values under `Run` and `RunOnce`.
+- The static install job writes past the table: its two keys are compared
+  whole, before and after. Every other job but the probe owes, whatever it
+  answers. A device left to Have Disk owes.
+- At the end any line in `WININIT.INI` `[rename]`, another program's too, and
+  a present device with problem 14 owe. A device that keeps that problem is
+  asked about at every run, and the log names it.
+- An undo that went through whole takes the debt back, but not where a job
+  without `nocm` had run: that one changed what runs. What a job wrote and
+  Setup could not list is not undone whole.
+
+The debt stands in the record (`Restart`, section 6.2) from before the first
+change until a run or `/verify` ends without one. It is paid when Windows has
+started since. A run of Setup that owes one, and every
+check at a start, sets a mark, a global atom: Windows 95, 95
+OSR2, 98, 98 SE and Me keep it when the program has ended and over a logoff, and
+drop it when they start (read in the emulator). A later run that does not
+find the mark knows that Windows has started, whatever the clock says. So
+`/verify` run by hand or after a logoff pays nothing. Where no mark can be made
+the record says `unmarked`, and the next run asks once more. A record with the
+phase `applying`, `removing` or `failed` owes, and so does one without the
+line. An unchanged run ends with result 0. A removal that ends always asks, and
+one that stops half way asks for what it changed.
+
+A failed run is undone, but the choice made on the Devices page stays in the
+record: a later run without questions does not bring back what the user
+cleared. A first install has no record to keep it in.
+
+The log says on one line of every run why the restart is asked for or not
+(`Restart: ...`, Draft).
 
 Setup places every package file itself by the "whose file" rules
 (record 0019 section 4) before any helper job, and every device install
@@ -656,7 +763,8 @@ only with changes.
 (`Version`, `Folder`, `Phase`, `Components`, `Plan`, `Unresolved=1`
 when a selected component could not be finished, the choice in `Kinds`,
 `Declined` and `Routes` (record 0011 section 3.5.9), and `AddedNotp` and
-`PriorTouchEnable` of section 5.1) and one
+`PriorTouchEnable` of section 5.1, `Restart`: `none`, `owed` or `unmarked`
+(section 6.1), and `Checked=1` between two checks (section 7)) and one
 `[ObjectN]` section per owned object (`Kind`, `Path` and the keys
 below). Keys a reader does not know are skipped and keys it expects may
 be missing, so an older record stays readable:
@@ -783,7 +891,7 @@ Windows' own recovery. Keyboard and pointer worked after each, on OSR2
 with a registry that named the deleted driver, and the removal run again
 ended. A removal flushes every registry change that concerns the
 pointing driver before it deletes the first of its files. The Add/Remove
-entry and the RunOnce value go after them, so that a stopped removal can
+entry and the value under `Run` go after them, so that a stopped removal can
 still be started from Add/Remove Programs.
 
 What is forced is the registry's own flush and the write of the disk
@@ -901,7 +1009,8 @@ Setup's own saved files are in the install directory:
   read as a generation;
 - `RDCHSMB.INI` (Draft), one `[SMBusN]` section per saved controller
   with `Instance`, `State` (`bound`, `unbound` or `unknown`), `Inf`,
-  `Driver` and `Section`; published and read as a generation;
+  `Driver` and `Section`, and for an unbound one its `DeviceDesc` and
+  `Class`; published and read as a generation;
 - `RDCHID\SAVE` (Draft), the first originals, one file `<n>_<name>` per
   destination path, each copied and checked against its hash.
 
@@ -1056,7 +1165,7 @@ After the install a staged copy that matches waits for its rename. At
 `/verify` the destination itself must read back as the package's: a
 staged copy still there means the rename has not run, the object stays
 pending ("Still to be replaced at the next start: ", Draft), the
-`RunOnce` value is written again, the phase stays `restart` and the
+check stays for the next start, the phase stays `restart` and the
 result is 4; a rename that ran clears `Pending` and `LiveSha256`. A
 device row with no readback yet (section 6.2) gets it when the device
 reads back bound as its INF writes it. A record that cannot be written
@@ -1076,12 +1185,43 @@ A staged copy with no queue line (a run stopped between the two) is named
 "Not finished; run Setup again: " (Draft), result 2: no start would put
 it in place.
 `/verify` runs automatically on the first start after a restart that
-Setup asked for, through a `RunOnce` value it writes in step 9 and the
-check removes. Windows waits for that program before it shows the
-desktop, so the value adds `/nopause`, and a check that finds all well
+Setup asked for, through a value under `Run` that Setup writes in step 9 and
+the check removes. The value adds `/nopause`, and a check that finds all well
 (result 0) then shows no window. `/verify` neither selects nor plans: it keeps the
 recorded components and plan, and only the phase and the objects
 change.
+
+**The check of a start runs once in a start.** Release 0.0.1.0 used `RunOnce`.
+Windows 95, 95 OSR2, 98, 98 SE and Me work through `RunOnce` again and again
+until it is empty, and only then show the desktop: a value the check wrote back
+for the next start ran at once (read in the emulator, with a probe on the five
+and with 0.0.1.0 on 98 SE and Me). Without a pointer the second check came in the same
+start and gave the device back; with a rename still waiting after a logoff the
+window came back after each OK and no desktop came, until Windows was restarted.
+They go through `Run` once at each logon, after `RunOnce`. So:
+
+- The value stands under `Run`. A check that wants another start leaves it
+  there, one that has finished deletes it, after a wait of five seconds: Windows
+  can still be going through the values by number, and one that goes meanwhile
+  makes it pass over the next program.
+- A check that finds the mark of this start (section 6.1) does nothing, says
+  nothing and leaves the value: Setup or another check has run in it, and only a
+  logoff lies between. Where the mark cannot be made no check runs either, as
+  the next one could not know the start.
+- A file still to be replaced, or a USB device that Windows waits to start, is
+  looked at in two starts at most (`Checked=1` after the first). Then the value
+  goes in any case. The two checks without a pointer below count by themselves,
+  and a hand-back that fails at the second is tried once more at the third.
+  Only a helper job that does not end leaves the value for longer: what that job
+  did is not known.
+- A check that finds no installation, settings it cannot read (it looks twice)
+  or another Windows says so once and deletes the value. One that finds another Setup at
+  work leaves it to the next start.
+- Safe Mode goes through neither key (98 SE read for `RunOnce`). The value
+  stays, and the check runs at the next ordinary start as if it were the first;
+  a mark set in Safe Mode is gone by then.
+- An installation that asks for the restart, and a removal, delete the value
+  0.0.1.0 left under `RunOnce`.
 
 When all of that is well, or only a USB device is still owed to the next start,
 `/verify` also asks the running `RDCHID.VXD` for the
@@ -1102,9 +1242,7 @@ still, where the restart the text names first is all it takes.
 
 Where something else installed uses Setup's mouse driver too (a touch
 screen, a pad on a bus, a USB device), nothing is handed back and the check
-does not come again. A check that its `RunOnce` value did not start, run by
-hand in the same start, does not count (Windows takes the value away before
-it runs it). Otherwise the second check in a row without a pointer hands the PS/2 device back by
+does not come again. A check run by hand does not count. Otherwise the second check in a row without a pointer hands the PS/2 device back by
 itself: the pointing parts `retire` (the PS/2 binding from its saved
 originals, `mouse.drv` and the wheel helper's `WIN.INI` entry), as for a
 kind that is cleared; `RDCHID.VXD` and the other devices stay, the choice by
@@ -1172,6 +1310,24 @@ it is empty.
   row of an older record was never read back, ownership cannot be
   shown: the row stays in the record, pending, with the instruction
   (run `/verify` first), and the result is 4.
+- An SMBus controller's node never goes without `DeviceDesc` and `Class`:
+  the device installer leaves a node without `Class` out of its list, so that the job
+  for the saved driver, Device Manager and the next Setup do not find it
+  ([issue 0017](../issues/0017-9x-smbus-pad-not-set-up-again.md)). A removal
+  writes both over Setup's, from the saved set, or as Windows writes them for
+  a controller without a driver (`PCI System Management Bus`, `Unknown`) where
+  the set has none. It takes `Driver` off the node last, so that a removal
+  stopped before that is still known as Setup's and is done again; a class
+  key such a stop leaves behind goes with the next removal. An install writes
+  the two to a present controller without them before its job. "Not present"
+  from the helper counts only when the running system's own list does not have
+  the device either: a present one goes to Have Disk at an install, and at a
+  removal its hand-back has failed.
+- The job that binds an SMBus controller's saved driver
+  again says `nocm` too (section 6.1), to leave the running controller with
+  `RDCHID.VXD` until the restart; no guest has run this job. The PS/2 restore
+  runs no device job; it writes the saved registry values. Both owe the
+  restart (section 6.1), also when another part of the removal is left to do.
 - A helper job that does not end stops the removal as section 6.1 says:
   nothing more is changed or undone and the record is not written.
 - Each removal ends settled (removed, restored, or nothing to do, as an
@@ -1188,12 +1344,45 @@ it is empty.
   node names now, or an Enum branch that cannot be read, is left whole
   and named. An SMBus node whose `Driver` is no longer the class key the
   plan read is not touched and fails the step.
+- An SMBus controller whose row still says a job may have run, and which
+  has only a part of what that job writes (Setup's loader without the INF's
+  name, that name without the loader, or neither), is one a power cut
+  stopped in its first binding. An installation binds it again as one
+  without a driver, with the original saved before that job; a removal takes
+  the part off and gives that original back.
 - An SMBus controller whose saved original is bound by an INF that is
   still there, when the helper does not run: its live binding is left
   as it is, `RDCHID.VXD`, its registration, the backups, the record and
   the remover stay, and the result is 4 with the ways on in the manual
   steps (run `RDCHID\SETUP.EXE /uninstall` again, or Update Driver and
   Have Disk with that INF's folder). A later removal binds it back.
+- Before the removal clears such a controller's binding it writes
+  `RdcHandBack` into the controller's Enum key, and deletes it once the
+  original is seen bound. A later removal binds the saved original to a
+  marked controller that shows no binding or a part of that one; one with
+  another loader, INF or section, and an unmarked one that is not Setup's,
+  are left as they are. The mark is flushed before anything is cleared, and
+  goes only once the controller is read again on the original's driver.
+- Narrow cases of an SMBus hand-back that stay, each with the user's way
+  out:
+  - A controller that had no driver before Setup gets no mark: a power
+    cut while the removal clears it can leave part of Setup's binding on
+    it. Remove the controller in Device Manager and restart.
+  - Where Windows refuses to write its disk cache and the power fails
+    during the removal, the mark can be lost and a later removal drops the
+    saved original. Give the controller its maker's driver with Update
+    Driver in Device Manager.
+  - A cut while the helper's job writes a binding with no loader saved can
+    leave the INF and section alone, which count as done. Update Driver
+    with the maker's INF finishes it.
+  - Where Windows records the original's binding otherwise than it was
+    saved, the removal ends with "Could not restore the SMBus
+    controller". Remove the controller in Device Manager, then run the
+    removal again.
+  - An original's INF replaced in Windows' INF folders after the plan was
+    shown is applied as it is then. Update Driver with the right INF.
+  - A refusal value of `RDCTOUCH.SYS` that cannot be deleted after a
+    failed hand-back can stay in the screen's key. Nothing reads it.
 - The settings Setup changed for a kind left out are put back
   (section 5.1). `/purge` and the settings rules of record 0011 (Q100)
   apply to `HKLM\Software\RDC\WinHid`; `Diagnostics` is always removed.
@@ -1277,6 +1466,8 @@ Host (Open Watcom, run by `src/vxd/test/test.cmd`):
 - The helper's pure part (`di_core`), as rdc-usb-windows tests it, plus
   the `section` job with and without `FLAGS nocopy`, and the seven
   editions.
+- Which device jobs carry `nocm`: the PS/2 and SMBus binds of an install and
+  the SMBus restore of a removal, on both folders.
 - Imports: `SETUP.EXE` against the Windows 95 retail export lists of
   `KERNEL32`, `USER32`, `ADVAPI32` and `VERSION`, with `runtime` rows
   in `s9x-imports.allow` for the OLE32 and SHELL32 names of section 6.3

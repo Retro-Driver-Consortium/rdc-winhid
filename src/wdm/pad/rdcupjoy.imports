@@ -1,5 +1,10 @@
 # What RDCUPJOY.DLL may import: each is exported by Windows NT 3.1.
 kernel32.dll!CloseHandle
 kernel32.dll!CreateFileA
+kernel32.dll!DeleteCriticalSection
 kernel32.dll!DeviceIoControl
+kernel32.dll!EnterCriticalSection
+kernel32.dll!GetLastError
+kernel32.dll!InitializeCriticalSection
+kernel32.dll!LeaveCriticalSection
 winmm.dll!DefDriverProc

@@ -107,6 +107,7 @@ static s32 syn_edge_pos, syn_edge_rem;
 #endif
 static int stick_scroll, stick_moved, stick_mid;
 u8 ps2tp_noscroll;                  /* /NOSTICKSCROLL (hostopt.c) or StickMiddleScroll 0 */
+u8 ps2tp_noask;                     /* StickResetCheck 0 (smbtp.c) */
 TP_SETTINGS ps2tp_stick_cfg;        /* a stick's settings; none present: its own values */
 #ifdef RDCH_DOS_RESIDENT
 static u8 lone_stick;               /* a TrackPoint with no pad on the port */

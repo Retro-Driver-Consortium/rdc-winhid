@@ -1130,7 +1130,17 @@ static void invalid_mouse_backup(void)
           "[RDCHID]\nOldMouse=mouse.drv\nOld386Mouse=*vmd\n");
     CHECK(rdchup_uninstall(&input, &plan) == RDCHUP_OK &&
           edit_is("386Enh", "mouse", RDCHUP_SET, "*vmd"),
-          "Windows may already have used *vmd before a clean installation");
+          "on 95 Windows may already have used *vmd before a clean installation");
+    input.hid_mouse = 1;
+    CHECK(rdchup_uninstall(&input, &plan) == RDCHUP_OK &&
+          edit_is("386Enh", "mouse", RDCHUP_SET, "*vmouse, msmouse.vxd"),
+          "a *vmd from before the installation is not put back beside Windows' own mouse driver");
+    setup("[boot]\nmouse.drv=rdcmou.drv\n[386Enh]\nmouse=*vmouse, msmouse.vxd\n"
+          "[RDCHID]\nOldMouse=other.drv\nOld386Mouse=*vmd\n");
+    input.hid_mouse = 1;
+    CHECK(rdchup_uninstall(&input, &plan) == RDCHUP_OK &&
+          edit_is("386Enh", "mouse", RDCHUP_SET, "*vmd"),
+          "beside another product's mouse driver it is");
     setup("[boot]\nmouse.drv=rdcmou.drv\n[386Enh]\nmouse=*vmd\n"
           "[RDCHID]\nOldMouse=mouse.drv\nOld386Mouse=*vmouse, msmouse.vxd\n");
     CHECK(rdchup_uninstall(&input, &plan) == RDCHUP_OK &&
