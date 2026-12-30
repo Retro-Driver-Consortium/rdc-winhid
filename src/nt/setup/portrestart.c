@@ -810,6 +810,7 @@ struct running_agent {
     HANDLE process;
     const BYTE *base;
     DWORD size;
+    int past_others;                    /* another session's does not end the look */
 };
 
 static enum setup_status record_agent(struct running_agent *agent, HANDLE process,
@@ -980,7 +981,7 @@ static enum setup_status find_toolhelp(const struct real_system *sys, const char
         }
         if (other_session != own_session) {
             if (session_image(snapshot, module, flags, entry.th32ProcessID, wanted) !=
-                PORT_NO_CHANGE) {
+                PORT_NO_CHANGE && !agent->past_others) {
                 result = PORT_PENDING;
                 break;
             }
@@ -1182,6 +1183,7 @@ static enum setup_status find_agent(const struct real_system *sys, const char *w
 {
     agent->pid = 0;
     agent->process = NULL;
+    agent->past_others = 0;
     if (sys->os_major >= 5)
         return find_toolhelp(sys, wanted, agent, access);
     return find_desktop_agent(sys, wanted, agent, access);
@@ -1264,6 +1266,41 @@ static enum setup_status stop_agent(struct running_agent *agent)
         return PORT_DEFERRED;
     return WaitForSingleObject(agent->process, AGENT_EXIT_MS) == WAIT_OBJECT_0 ?
            PORT_OK : PORT_DEFERRED;
+}
+
+/* The installed status program is asked to end, and no other, on Windows
+ * 2000 and later: 1 it has, 0 none runs, -1 one runs on, here or in another session, or that cannot be
+ * told. */
+int real_stop_status(const struct real_system *sys)
+{
+    struct running_agent agent;
+    char wanted[SETUP_ROOT];
+    enum setup_status result;
+    int stopped;
+    if (!agent_path(sys, wanted))
+        return -1;
+    /* The one here is ended also where another session runs it; the look
+     * after the stop finds that one. */
+    agent.pid = 0;
+    agent.process = NULL;
+    agent.past_others = 1;
+    result = find_toolhelp(sys, wanted, &agent, PROCESS_TERMINATE);
+    stopped = 0;
+    if (agent.process) {
+        stopped = result == PORT_OK && bind_agent(&agent, wanted, INVALID_HANDLE_VALUE) &&
+                  stop_agent(&agent) == PORT_OK;
+        CloseHandle(agent.process);
+        if (!stopped)
+            return -1;
+    } else if (result != PORT_OK)
+        return -1;
+    /* Another session's can run without one here, or beside it. */
+    agent.process = NULL;
+    agent.past_others = 0;
+    result = find_toolhelp(sys, wanted, &agent, 0);
+    if (agent.process)
+        CloseHandle(agent.process);
+    return result == PORT_OK && !agent.process ? stopped : -1;
 }
 
 static int loaded_headers(const struct running_agent *agent, HANDLE file)

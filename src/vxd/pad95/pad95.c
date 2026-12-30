@@ -1,13 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Record 0037, section 5. A copy of the pad image's table, and VJOYD's
- * calls answered from it. The k-th joystick id VJOYD gave this driver shows
- * slot k. Everything here runs at interrupt time: locked data, no waiting,
+ * Record 0037, sections 5 and 8. Copies of the pad image's table and of the
+ * HID class stand-in's, one set of numbers over both, and VJOYD's calls
+ * answered from it. The k-th joystick id VJOYD gave this driver shows
+ * number k. Everything here runs at interrupt time: locked data, no waiting,
  * no service calls, and no C library (the fields are copied one by one).
  */
 #include "pad95.h"
 
-static XP_BRIDGE table;
+static XP_BRIDGE table;                 /* what the joysticks show */
+static XP_BRIDGE pads;                  /* the pad image's, as last sent */
+static XP_HID_PAD hid[XP_HID_PADS];     /* the stand-in's, as last sent */
+static XP_HID_PAD taken[XP_HID_PADS];
+static XU32 hidLost;                    /* a table was not taken since the last one that was */
+static XP_MERGE merge;
 static XU32 ids;                        /* bit n: VJOYD gave id n */
 
 static void CopyJoy(XP_JOY *to, const XP_JOY *from)
@@ -29,7 +35,13 @@ void Pad95Reset(void)
     int i;
 
     for (i = 0; i < XP_BR_SLOTS; i++)
-        table.Pad[i].Present = 0;
+        table.Pad[i].Present = pads.Pad[i].Present = 0;
+    for (i = 0; i < XP_HID_PADS; i++)
+        hid[i].Present = 0;
+    for (i = 0; i < XP_MERGE_IDS; i++)
+        merge.Id[i].Src = XP_MERGE_NONE;
+    merge.Mixed = 0;
+    hidLost = 0;
     ids = 0;
 #ifdef PAD95_FIXED
     /* The test image: one pad at a position a reader can recognise. */
@@ -46,6 +58,18 @@ void Pad95Reset(void)
 #endif
 }
 
+/* The joysticks a program reaches: the ids VJOYD gave, four with none yet.
+ * Setup has fewer where the user's joysticks take some. */
+static unsigned Shown(void)
+{
+    unsigned i, n = 0;
+
+    for (i = 0; i < PAD95_IDS; i++)
+        if (ids & (1UL << i))
+            n++;
+    return n && n < XP_BR_SLOTS ? n : XP_BR_SLOTS;
+}
+
 void Pad95Table(const XP_BRIDGE *br)
 {
     int i;
@@ -53,11 +77,34 @@ void Pad95Table(const XP_BRIDGE *br)
     if (!br || br->Size != sizeof(XP_BRIDGE) || br->Version != XP_BR_VERSION)
         return;
     for (i = 0; i < XP_BR_SLOTS; i++) {
-        table.Pad[i].Present = br->Pad[i].Present;
-        table.Pad[i].Vid = br->Pad[i].Vid;
-        table.Pad[i].Pid = br->Pad[i].Pid;
-        CopyJoy(&table.Pad[i].Joy, &br->Pad[i].Joy);
+        pads.Pad[i].Present = br->Pad[i].Present;
+        pads.Pad[i].Vid = br->Pad[i].Vid;
+        pads.Pad[i].Pid = br->Pad[i].Pid;
+        CopyJoy(&pads.Pad[i].Joy, &br->Pad[i].Joy);
     }
+    XpMerge(&merge, &pads, hidLost ? 0 : hid, Shown(), &table);
+}
+
+void Pad95HidTable(const XU8 *bytes, XU32 size)
+{
+    int i;
+
+    if (!XpHidRead(bytes, size, taken)) {
+        /* What those pads are now is not known: none is shown, or moved, until
+         * a table is taken again. */
+        hidLost = 1;
+        XpMerge(&merge, &pads, 0, Shown(), &table);
+        return;
+    }
+    hidLost = 0;
+    for (i = 0; i < XP_HID_PADS; i++) {
+        hid[i].Present = taken[i].Present;
+        hid[i].Serial = taken[i].Serial;
+        hid[i].Vid = taken[i].Vid;
+        hid[i].Pid = taken[i].Pid;
+        CopyJoy(&hid[i].Joy, &taken[i].Joy);
+    }
+    XpMerge(&merge, &pads, hid, Shown(), &table);
 }
 
 int Pad95JoyId(XU32 id, int used)

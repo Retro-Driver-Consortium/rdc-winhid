@@ -35,6 +35,9 @@ static u8 hreg[32], blk[32];
 static int blkidx, inuse, model;
 static u8 slvsts, ntfadd;
 static int transactions;
+/* every transaction on the host: address, direction, command, length and the bytes written */
+static u32 trace = 2166136261UL;
+static void trace_add(u8 v) { trace = (trace ^ v) * 16777619UL; }
 
 /* devices */
 static u8 rmi_regs[65536][1];       /* default one-byte registers */
@@ -50,6 +53,7 @@ static int entry_fail = -1;                         /* a register whose mapping 
 static int dir_fail;                                /* so many F3A direction reads fail */
 static int version_nack;                            /* the version read is not acknowledged */
 static int query_fail;                              /* reads of the button function's query that fail */
+static int list_fail;                               /* reads of the F30 GPIO directions that fail */
 static int map_fail;                                /* reads of the button function's list that fail */
 static u8 data1[40];
 
@@ -116,6 +120,7 @@ static int device(u8 addr, int rd, u8 cmd, int proto)
                 if (rmap[cmd].addr == 0x0001 && fail_status) return -1;
                 if (rmap[cmd].addr == 0x0079 && dir_fail) { dir_fail--; return -1; }
                 if (rmap[cmd].addr == 0x0070 && query_fail) { query_fail--; return -1; }
+                if (rmap[cmd].addr == 0x0075 && list_fail) { list_fail--; return -1; }
                 if (rmap[cmd].addr == 0x0071 && map_fail) { map_fail--; return -1; }
                 if (rmap[cmd].addr == 0x007A && button_fail_after && !--button_fail_after) return -1;
                 rmi_rd(rmap[cmd].addr, blk, rmap[cmd].cnt);
@@ -172,7 +177,11 @@ static void outb(u16 port, u8 v)
     if (r == 0x10) { slvsts &= (u8)~v; return; }
     hreg[r] = v;
     if (r == 2 && (v & 0x40)) {
-        int e = device((u8)(hreg[4] >> 1), hreg[4] & 1, hreg[3], v & 0x1C);
+        int e, i;
+        trace_add(hreg[4]); trace_add(hreg[3]); trace_add((u8)(v & 0x1C));
+        if ((v & 0x1C) == 0x14 && !(hreg[4] & 1))
+            for (i = 0; i <= hreg[5]; i++) trace_add(i ? blk[i - 1] : hreg[5]);
+        e = device((u8)(hreg[4] >> 1), hreg[4] & 1, hreg[3], v & 0x1C);
         hreg[0] |= e ? 0x04 : 0x02;
     }
 }
@@ -225,11 +234,11 @@ static void info_log(const char *fmt, ...)
 #define DBG2 debug2_log
 #undef kprintf
 #define kprintf info_log
-/* the Y the decoder hands to the gesture engine for the first contact of the last frame */
-static s32 seen_y;
+/* the position the decoder hands to the gesture engine for the first contact of the last frame */
+static s32 seen_x, seen_y;
 static void spy_contacts(struct ptp *p, const struct ptp_contact *c, int n, int btn)
 {
-    if (n) seen_y = c[0].y;
+    if (n) { seen_x = c[0].x; seen_y = c[0].y; }
     ptp_contacts(p, c, n, btn);
 }
 /* the PS/2 identify's word on buttons wired to the pad */
@@ -323,6 +332,9 @@ static void recovery_mouse(int dx, int dy, int dz, int dw, int buttons)
     }
 }
 
+static void rmi_lift(void);
+#define TRAFFIC_COUNT 440
+#define TRAFFIC_HASH 0xF7E33F6AUL
 static void test_recovery(const char *name, int initial, int sampled,
                           int read_fails, int drag)
 {
@@ -559,6 +571,203 @@ static void test_semaphore(void)
     smbtp_stop();
 }
 
+/* The model's button function: F3A with the GPIOs that exist, or F30 with 'count' GPIOs of
+   which 'mask' are buttons; 'dir' names the outputs. */
+static void button_model(int f30, int count, u8 mask, u8 dir)
+{
+    static const u8 e[6] = { 0x70, 0x00, 0x74, 0x7A, 0x01, 0x30 };
+    int i;
+    model = 1;
+    rmi_setup_model();
+    granted_port = BASE;
+    if (f30) {
+        for (i = 0; i < 6; i++) rmi_regs[0xDD + i][0] = e[i];
+        rmi_regs[0x70][0] = 0x08; rmi_regs[0x71][0] = (u8)count;
+        rmi_regs[0x75][0] = dir;
+        rmi_regs[0x76][0] = mask;
+    } else {
+        rmi_regs[0x71][0] = mask;
+        rmi_regs[0x79][0] = dir;
+    }
+}
+
+/* The one button of a clickpad at GPIO 3 is found in the function's list: reads of it that
+   fail, at a start or over a set-up, cost neither the click nor one that is held. */
+static void test_rmi_click_list(void)
+{
+    int k;
+
+    for (k = 0; k < 6; k++) {
+        int start = k < 2, held = k == 3 || k == 5;
+
+        button_model(1, 6, 0x08, 0);
+        mdl_buttons = 0xFF;
+        rmi_irq = 0;
+        ev_reset();
+        list_fail = start ? 3 + 3 * k : 0;              /* 3: every try of the set-up */
+        CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "click list %d: start", k);
+        run(100);
+        if (!start) {
+            if (held) { mdl_buttons = 0xF7; rmi_irq |= 8; run(30); CHECK(ev_btn == 1, "click list %d: held", k); }
+            list_fail = k < 4 ? 3 : 100000;             /* the set-up's reads, or every one from now on */
+            fail_status = 1; run(250); fail_status = 0; run(50);
+            CHECK(smbtp_active() && list_fail != 3, "click list %d: set up again", k);
+            if (held) CHECK(ev_btn == 1, "click list %d: still held, button %d", k, ev_btn);
+        }
+        mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+        CHECK(!ev_btn, "click list %d: up, button %d", k, ev_btn);
+        mdl_buttons = 0xF7; rmi_irq |= 8; run(30);
+        CHECK(ev_btn == 1, "click list %d: down, button %d", k, ev_btn);
+        mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+        CHECK(!ev_btn, "click list %d: up again, button %d", k, ev_btn);
+        list_fail = 0;
+        smbtp_stop();
+    }
+    /* the list unread since the start, and then a set-up whose query of the function fails */
+    button_model(1, 6, 0x08, 0);
+    mdl_buttons = 0xFF;
+    rmi_irq = 0;
+    ev_reset();
+    list_fail = 100000;
+    CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "click list and query: start");
+    query_fail = 3;
+    fail_status = 1; run(250); fail_status = 0; list_fail = 0; run(100);
+    CHECK(smbtp_active() && !query_fail, "click list and query: set up again");
+    mdl_buttons = 0xF7; rmi_irq |= 8; run(30);
+    CHECK(ev_btn == 1, "click list and query: down, button %d", ev_btn);
+    mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+    CHECK(!ev_btn, "click list and query: up, button %d", ev_btn);
+    query_fail = 0;
+    smbtp_stop();
+    /* a function without an interrupt: its press is seen beside a lost status read, and its
+       release by itself */
+    button_model(1, 3, 0x01, 0);
+    rmi_regs[0xDD + 4][0] = 0;
+    mdl_buttons = 0xFF;
+    rmi_irq = 0;
+    ev_reset();
+    CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "no interrupt: start");
+    run(100);
+    mdl_buttons = 0xFE;
+    fail_status = 1; run(10); fail_status = 0; run(50);
+    CHECK(ev_btn == 1, "no interrupt: down, button %d", ev_btn);
+    mdl_buttons = 0xFF; run(50);
+    CHECK(!ev_btn, "no interrupt: up, button %d", ev_btn);
+    smbtp_stop();
+}
+
+/* A healthy pad's traffic, transaction for transaction: the P14s pad (one F3A button, GPIO 2),
+   one with three F3A buttons and one with three F30 buttons, started, touched, pressed and left
+   alone. The numbers are those of the driver of release 0.0.1.0. */
+static void test_rmi_traffic(void)
+{
+    int k, i;
+
+    trace = 2166136261UL;
+    transactions = 0;
+    for (k = 0; k < 3; k++) {
+        button_model(k == 2, 3, k ? 0x07 : 0x04, 0);
+        mdl_buttons = 0xFF;
+        rmi_irq = 0;
+        memset(data1, 0, sizeof(data1));
+        now_us = (u32)(k + 1) * 100000000UL;
+        CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "traffic: start");
+        if (!smbtp_active()) return;
+        for (i = 0; i < 20; i++) { rmi_finger(0, 1, 1000 + i * 20, 1000); run(10); }
+        mdl_buttons = 0xFB; rmi_irq |= 8; run(30);
+        mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+        rmi_irq |= 1; run(30);                      /* the device status, nothing in it */
+        rmi_lift();
+        smbtp_stop();
+    }
+    printf("traffic: %d transactions, %08lx\n", transactions, (unsigned long)trace);
+    CHECK(transactions == TRAFFIC_COUNT && trace == TRAFFIC_HASH, "traffic: a healthy pad is driven as before");
+}
+
+/* A button held down while the pad is set up does nothing until it is let go, and works as the
+   same button from then on. A pin that stays low is no button. No pad is asked anything more. */
+static void test_rmi_held_at_start(void)
+{
+    static const struct { int f30, count; u8 mask, dir, level, button; const char *name; } at[] = {
+        { 0, 3, 0x04, 0, 0xFB, 1, "the one button of the P14s pad" },
+        { 0, 3, 0x07, 0, 0xFE, 1, "the left of three" },
+        { 0, 3, 0x07, 0, 0xFD, 2, "the right of three" },
+        { 1, 3, 0x07, 0, 0xFE, 1, "F30, the left of three" },
+        { 1, 3, 0x04, 0, 0xFB, 1, "F30, the one button of a clickpad at GPIO 2" },
+        { 1, 6, 0x08, 0, 0xF7, 1, "F30, the one button of a clickpad at GPIO 3" },
+    };
+    int i, idle, held;
+
+    for (i = 0; i < (int)ARRAY_SIZE(at); i++) {
+        button_model(at[i].f30, at[i].count, at[i].mask, at[i].dir);
+        mdl_buttons = 0xFF;
+        rmi_irq = 0;
+        memset(data1, 0, sizeof(data1));
+        idle = transactions;
+        CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "held at start: start");
+        if (!smbtp_active()) return;
+        run(30);
+        idle = transactions - idle;
+        /* the same switch, not held at the start */
+        ev_reset();
+        mdl_buttons = at[i].level; rmi_irq |= 8; run(30);
+        CHECK(ev_btn == at[i].button, "held at start, %s: not held, button %d", at[i].name, ev_btn);
+        mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+        smbtp_stop();
+
+        button_model(at[i].f30, at[i].count, at[i].mask, at[i].dir);
+        mdl_buttons = at[i].level;
+        rmi_irq = 0;
+        ev_reset();
+        held = transactions;
+        CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "held at start: start held");
+        if (!smbtp_active()) return;
+        run(30);
+        held = transactions - held;
+        CHECK(held == idle, "held at start, %s: %d transactions, %d when not held", at[i].name, held, idle);
+        rmi_irq |= 8; run(30);
+        CHECK(!ev_btn, "held at start, %s: still held, button %d", at[i].name, ev_btn);
+        /* over a recovery too */
+        fail_status = 1; run(250); fail_status = 0; run(50);
+        CHECK(smbtp_active() && !ev_btn, "held at start, %s: held over a recovery, button %d", at[i].name, ev_btn);
+        mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+        CHECK(!ev_btn, "held at start, %s: released, button %d", at[i].name, ev_btn);
+        mdl_buttons = at[i].level; rmi_irq |= 8; run(30);
+        CHECK(ev_btn == at[i].button, "held at start, %s: pressed again, button %d", at[i].name, ev_btn);
+        mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+        CHECK(!ev_btn, "held at start, %s: and released, button %d", at[i].name, ev_btn);
+        smbtp_stop();
+    }
+    /* a pad that is no clickpad keeps its buttons apart */
+    clickpad_model = 0;
+    button_model(1, 3, 0x07, 0);
+    mdl_buttons = 0xFF;
+    rmi_irq = 0;
+    ev_reset();
+    CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "F30 buttons of their own: start");
+    if (smbtp_active()) {
+        mdl_buttons = 0xFD; rmi_irq |= 8; run(30);
+        CHECK(ev_btn == 2, "F30 buttons of their own: the right one, %d", ev_btn);
+        mdl_buttons = 0xFB; rmi_irq |= 8; run(30);
+        CHECK(ev_btn == 4, "F30 buttons of their own: the middle one, %d", ev_btn);
+        mdl_buttons = 0xFF; rmi_irq |= 8; run(30);
+        smbtp_stop();
+    }
+    clickpad_model = 1;
+    /* a pin that stays low beside a button that is used never becomes one */
+    button_model(0, 3, 0x07, 0);
+    mdl_buttons = 0xFE;
+    rmi_irq = 0;
+    ev_reset();
+    CHECK(!smbtp_start(T_SYN, 0x2C, plat_mouse), "a pin that stays low: start");
+    if (!smbtp_active()) return;
+    mdl_buttons = 0xFC; rmi_irq |= 8; run(30);
+    CHECK(ev_btn == 2, "a pin that stays low: the other button, %d", ev_btn);
+    mdl_buttons = 0xFE; rmi_irq |= 8; run(30);
+    CHECK(!ev_btn, "a pin that stays low: button %d", ev_btn);
+    smbtp_stop();
+}
+
 static void test_rmi(void)
 {
     int i;
@@ -589,6 +798,25 @@ static void test_rmi(void)
     CHECK(rmax_x == 3952 && rmax_y == 2624 && nfingers == 5 && is_f12, "F12 %d x %d, %d fingers", (int)rmax_x,
           (int)rmax_y, nfingers);
     CHECK(rum_x == 104000 && rum_y == 68000, "sensor %u x %u um", rum_x, rum_y);
+    {
+        /* data 1 cut behind its size, with a map that does not end, too small, for two fingers */
+        static const struct { u8 n, d[4]; int fingers; } cut[] = {
+            { 3, { 2, 0x01, 40, 0 }, 0 }, { 4, { 2, 0x01, 40, 0x9F }, 0 }, { 4, { 2, 0x01, 7, 0x1F }, 0 },
+            { 3, { 2, 0x01, 0, 0 }, 0 }, { 4, { 2, 0x01, 16, 0x1F }, 2 }, { 4, { 2, 0x01, 40, 0x1F }, 5 } };
+        int n = npregs, k;
+
+        for (k = 0; k < (int)ARRAY_SIZE(cut); k++) {
+            struct preg *p = pr(0x49);
+
+            rmi_regs[0x47][0] = 2;
+            pr(0x48)->v[0] = cut[k].n;
+            memcpy(p->v, cut[k].d, 4);
+            p->len = cut[k].n;
+            i = f12_setup(0x40, 0x50, 0x60);
+            CHECK(npregs == n && (cut[k].fingers ? !i && nfingers == cut[k].fingers : i < 0),
+                  "F12 descriptor %d: %d, %d fingers", k, i, nfingers);
+        }
+    }
     CHECK(f01_irq == 1 && sensor_irq == 6 && button_irq == 8, "irq bits %x %x %x", f01_irq, sensor_irq, button_irq);
     CHECK((rmi_regs[0x20][0] & 0x80) && rmi_regs[0x21][0] == 0x0F, "F01 control %02x %02x", rmi_regs[0x20][0],
           rmi_regs[0x21][0]);
@@ -669,6 +897,11 @@ static void test_rmi_direction(int f11)
     mdl_buttons = 0xFE; rmi_irq |= 8; run(30);
     CHECK(ev_btn == 1, "%s: thumb at the bottom edge, button %d", name, ev_btn);
     mdl_buttons = 0xFF; rmi_irq |= 8; run(10);
+    rmi_lift();
+    /* an X above the sensor's own maximum stays at the edge */
+    seen_x = -1;
+    rmi_finger(0, 1, 4090, 1000); run(10);
+    CHECK(seen_x == 3952, "%s: X above the maximum delivered as %d", name, (int)seen_x);
     rmi_lift();
     /* the delivered Y at the pad's bottom (raw 0), its top (raw maximum) and above the
        maximum (screen positions: the maximum, 0 and -1) */
@@ -826,6 +1059,9 @@ int main(int argc, char **argv)
     test_rmi_direction(1);
     test_rmi_keys(0);
     test_rmi_keys(1);
+    test_rmi_held_at_start();
+    test_rmi_traffic();
+    test_rmi_click_list();
     test_elan();
     printf("smbus: %s\n", fails ? "FAILED" : "ok");
     return fails != 0;

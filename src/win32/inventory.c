@@ -176,13 +176,33 @@ static const char *bus(const char *id, const char *service)
     return NULL;
 }
 
-static int live_status(struct cf_output *o, HKEY live, const char *instance)
+void (*cf_device_seen)(const struct cf_seen *);
+
+/* The provider of a driver's class key, "" where it has none. */
+static void provider_of(const char *class_key, char *out, unsigned size)
+{
+    /* Windows 95 to Me and NT keep the class keys in different places. */
+    const char *classes = app.vxd ? CF_SERVICES "\\Class" :
+                                    "SYSTEM\\CurrentControlSet\\Control\\Class";
+    char path[CF_PATH];
+    HKEY key;
+    out[0] = 0;
+    if (!cf_join(path, classes, class_key) ||
+        RegOpenKeyExA(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return;
+    if (!cf_reg_text(key, "ProviderName", out, size)) out[0] = 0;
+    out[size - 1] = 0;
+    RegCloseKey(key);
+}
+
+/* seen, where asked for: 1 and the problem code for a device that is there. */
+static int live_status(struct cf_output *o, HKEY live, const char *instance, DWORD *seen)
 {
     HKEY node;
     DWORD i, n, status_value, problem_value;
     LONG rc, status = ERROR_FILE_NOT_FOUND, problem = ERROR_FILE_NOT_FOUND;
     char name[256], hardware_key[CF_PATH];
-    int found, unreadable = 0;
+    int found, unreadable = 0, there = 0;
 
     if (!live) goto unavailable;
     for (i = 0; ; ++i) {
@@ -201,6 +221,7 @@ static int live_status(struct cf_output *o, HKEY live, const char *instance)
         }
         found = cf_hardware_key_matches(hardware_key, instance);
         if (found) {
+            there = 1;
             status = cf_dword(node, "Status", &status_value);
             problem = cf_dword(node, "Problem", &problem_value);
         }
@@ -211,6 +232,14 @@ static int live_status(struct cf_output *o, HKEY live, const char *instance)
         (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) ||
         (problem != ERROR_SUCCESS && problem != ERROR_FILE_NOT_FOUND))
         goto unavailable;
+    if (seen) {
+        /* Working is said only of a device Windows has started (DN_STARTED)
+         * and has no problem with (DN_HAS_PROBLEM). */
+        *seen = problem == ERROR_SUCCESS && problem_value ? problem_value :
+                status == ERROR_SUCCESS && (status_value & 0x408) == 8 ? CF_WORKING :
+                (DWORD)CF_STATE_UNKNOWN;
+        return there;
+    }
     if (status == ERROR_SUCCESS) status_field(o, " - status: ", status_value);
     else cf_text(o, " - status: none");
     if (problem == ERROR_SUCCESS) status_field(o, " - problem: ", problem_value);
@@ -218,7 +247,7 @@ static int live_status(struct cf_output *o, HKEY live, const char *instance)
     return 1;
 
 unavailable:
-    cf_text(o, " - status unavailable - problem unavailable");
+    if (!seen) cf_text(o, " - status unavailable - problem unavailable");
     return 0;
 }
 
@@ -349,6 +378,51 @@ static int public_location(char *out, const char *text)
     return 0;
 }
 
+/* The device of an Enum key, for the Devices list: present ones only. */
+static void seen_9x(HKEY key, HKEY live, const char *instance, const char *cls,
+                    const char *service, int *ok)
+{
+    static char name[256], desc[256], provider[64], list[512], path[CF_PATH];
+    static char loader[64], minidriver[64];
+    struct cf_seen seen;
+    DWORD problem = 0;
+    HKEY driver = NULL;
+    int read = 1;
+    if (!live_status(NULL, live, instance, &problem)) return;
+    if (!inventory_text(key, "FriendlyName", desc, sizeof(desc), ok) || !desc[0])
+        if (!inventory_text(key, "DeviceDesc", desc, sizeof(desc), ok)) lstrcpynA(desc, cls, 80);
+    cf_zero(list, sizeof list);
+    name[0] = provider[0] = loader[0] = minidriver[0] = 0;
+    if (inventory_text(key, "Driver", name, sizeof(name), &read) && name[0]) {
+        provider_of(name, provider, sizeof provider);
+        if (cf_join(path, CF_SERVICES "\\Class", name) &&
+            RegOpenKeyExA(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &driver) == ERROR_SUCCESS)
+            inventory_text(driver, "UpperFilters", list, sizeof(list) - 2, ok);
+        else
+            driver = NULL;
+    }
+    if (!list[0]) inventory_text(key, "UpperFilters", list, sizeof(list) - 2, ok);
+    /* Windows 95 to Me have no service: a driver of ours is the DevLoader or
+     * the NTMPDriver of the class key, which Setup writes without a provider. */
+    if (driver) {
+        if (!cf_reg_text(driver, "DevLoader", loader, sizeof(loader) - 1)) loader[0] = 0;
+        if (!cf_reg_text(driver, "NTMPDriver", minidriver, sizeof(minidriver) - 1))
+            minidriver[0] = 0;
+        RegCloseKey(driver);
+    }
+    seen.name = desc;
+    seen.cls = cls;
+    seen.service = service;
+    seen.provider = provider;
+    seen.filters = list;
+    seen.loader = loader;
+    seen.minidriver = minidriver;
+    seen.keyed = name[0] ? 1 : read ? 0 : -1;
+    if (!read) *ok = 0;
+    seen.state = (int)problem;
+    cf_device_seen(&seen);
+}
+
 static int enum9x_leaf(struct inventory_row_text **rows, rdch_u32 *memory,
                         HKEY key, HKEY live, const char *instance, const char *device_id)
 {
@@ -374,6 +448,10 @@ static int enum9x_leaf(struct inventory_row_text **rows, rdch_u32 *memory,
     if (routes & ID_SMBUS) route = "SMBus";
     if (!routes && !device_class(cls) && (!route || lstrcmpA(route, "I2C HID") != 0))
         return ok;
+    if (cf_device_seen) {
+        seen_9x(key, live, instance, cls, service, &ok);
+        return ok;
+    }
     line = GlobalAlloc(GMEM_FIXED, sizeof *line);
     if (!line) return 0;
     line->length = 0;
@@ -394,7 +472,7 @@ static int enum9x_leaf(struct inventory_row_text **rows, rdch_u32 *memory,
             RegCloseKey(driver);
         } else ok = 0;
     }
-    if (!live_status(o, live, instance)) ok = 0;
+    if (!live_status(o, live, instance, NULL)) ok = 0;
     if (optional_value(cf_dword(key, "ConfigFlags", &cfg), &ok))
         status_field(o, " - configuration flags: ", cfg);
     if (inventory_text(key, "UpperFilters", list, sizeof(list), &ok))
@@ -544,6 +622,8 @@ static int nt_ports(struct cf_output *o)
         if (rc == ERROR_NO_MORE_ITEMS) break;
         if (rc != ERROR_SUCCESS) { ok = 0; break; }
         entry = buffer_data(&name);
+        /* The Devices list has the ports below, not the services. */
+        if (cf_device_seen) break;
         if (RegOpenKeyExA(services, entry, 0, KEY_READ, &key) != ERROR_SUCCESS) {
             ok = 0;
             continue;
@@ -565,7 +645,6 @@ static int nt_ports(struct cf_output *o)
         }
         RegCloseKey(key);
     }
-    cf_close_scm(manager);
     RegCloseKey(services);
 
     for (j = 0; j < sizeof(maps) / sizeof(maps[0]); ++j) {
@@ -580,6 +659,22 @@ static int nt_ports(struct cf_output *o)
             if (nt_text(map, entry, &value) == ERROR_SUCCESS) {
                 const char *port = cf_basename(entry);
                 const char *service = cf_basename(buffer_data(&value));
+                if (cf_device_seen) {
+                    struct cf_seen seen = { 0 };
+                    seen.name = j ? "Keyboard" : "Pointing device";
+                    seen.cls = j ? "Keyboard" : "Mouse";
+                    seen.service = service;
+                    seen.provider = "";
+                    seen.filters = "";
+                    seen.keyed = 1;
+                    seen.state = CF_STATE_UNKNOWN;
+                    /* NT 4.0 tells whether a driver runs; 3.x is not asked. */
+                    if (app.os.dwMajorVersion >= 4 &&
+                        cf_service_status(manager, service, &state))
+                        seen.state = state == SERVICE_RUNNING ? CF_WORKING : CF_NOT_WORKING;
+                    cf_device_seen(&seen);
+                    continue;
+                }
                 field(o, "Windows port: ", port, lstrlenA(port));
                 field(o, " - driver: ", service, lstrlenA(service));
                 cf_text(o, "\r\n");
@@ -587,6 +682,7 @@ static int nt_ports(struct cf_output *o)
         }
         RegCloseKey(map);
     }
+    cf_close_scm(manager);
     free_buffer(&value);
     free_buffer(&name);
     cf_hosted_devices(o);
@@ -650,6 +746,49 @@ static DWORD pnp_property(struct pnp_reader *reader, DWORD id, int class_propert
     return 0;
 }
 
+/* The device the reader stands at, for the Devices list. */
+static void pnp_seen(struct pnp_reader *reader, struct inventory_buffer *value,
+                     const char *class_name, const char *service_name, node_status_fn status, int *ok)
+{
+    static char name[256], provider[64], list[512];
+    struct cf_seen seen;
+    ULONG flags, problem;
+    DWORD n, at, bytes;
+    unsigned used = 0;
+    int read = 1;
+    n = pnp_property(reader, SPDRP_FRIENDLYNAME, 0, value, ok);
+    if (!n) n = pnp_property(reader, SPDRP_DEVICEDESC, 0, value, ok);
+    lstrcpynA(name, n ? buffer_data(value) : class_name, sizeof name);
+    provider[0] = 0;
+    seen.keyed = pnp_property(reader, SPDRP_DRIVER, 0, value, &read) != 0;
+    if (!read) {
+        seen.keyed = -1;
+        *ok = 0;
+    }
+    if (seen.keyed > 0)
+        provider_of(buffer_data(value), provider, sizeof provider);
+    cf_zero(list, sizeof list);
+    bytes = pnp_property(reader, SPDRP_UPPERFILTERS, 0, value, ok);
+    for (at = 0; at < bytes && used + 2 < sizeof list; ++at) list[used++] = buffer_data(value)[at];
+    /* One NUL ends the last name, so that the class's filters follow it. */
+    while (used && !list[used - 1]) --used;
+    if (used) list[used++] = 0;
+    bytes = reader->get_class ? pnp_property(reader, SPCRP_UPPERFILTERS, 1, value, ok) : 0;
+    for (at = 0; at < bytes && used + 2 < sizeof list; ++at) list[used++] = buffer_data(value)[at];
+    seen.name = name;
+    seen.cls = class_name;
+    seen.service = service_name;
+    seen.provider = provider;
+    seen.filters = list;
+    seen.loader = seen.minidriver = "";
+    seen.state = CF_STATE_UNKNOWN;
+    /* Working is said only of a device Windows has started (DN_STARTED). */
+    if (status && status(&flags, &problem, reader->node.DevInst, 0) == 0 &&
+        (problem || (flags & 0x408) == 8))
+        seen.state = (int)problem;
+    cf_device_seen(&seen);
+}
+
 static int nt_pnp(struct cf_output *dest)
 {
     HMODULE setup = LoadLibraryA("SETUPAPI.DLL"), cfg = LoadLibraryA("CFGMGR32.DLL");
@@ -707,6 +846,10 @@ static int nt_pnp(struct cf_output *dest)
             }
         }
         if (!device_class(class_name) && (!route || lstrcmpA(route, "I2C HID") != 0)) continue;
+        if (cf_device_seen) {
+            pnp_seen(&reader, &value, class_name, service_name, status, &ok);
+            continue;
+        }
         cf_zero(&key, sizeof key);
         line->length = 0;
         lstrcpynA(key.hardware, buffer_data(&ids), sizeof key.hardware);

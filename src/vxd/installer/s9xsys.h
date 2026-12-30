@@ -152,11 +152,29 @@ struct s9x_sys {
        kit folder's where it is another, to the disk. */
     int (*disk_flush)(void *ctx);
 
+    /* Asks the running status program to end and waits until it has: 1 when
+       one did. May be absent. */
+    int (*stop_status)(void *ctx);
+
     /* For the log alone; each may be absent. The local date and time as "YYYY-MM-DD HH:MM:SS" and
        one line on the machine (code page, language, processor, Windows'
        own version text); milliseconds since Windows started. */
     void (*host_info)(void *ctx, char *when, unsigned when_size, char *machine, unsigned machine_size);
     unsigned long (*ticks)(void *ctx);
+
+    /* A mark that lasts until Windows starts again, over logoffs and the end
+       of this process: 1 it is there, 0 it is not. set: makes it, and 0 is
+       then that it could not be made. */
+    int (*start_mark)(void *ctx, int set);
+
+    /* Nonzero where c is the first byte of a two byte character of this
+       system's code page. May be absent. */
+    int (*lead_byte)(void *ctx, unsigned char c);
+
+    /* Windows 95: the HID class stand-in's game pads (record 0037, section
+       8): 1 it shows one, 0 it answers and shows none, -1 it does not
+       answer. May be absent. */
+    int (*hid_pads)(void *ctx);
 };
 
 /* USB touch screens on Windows 95. RDCHID.VXD moves their pointer (record
@@ -261,6 +279,9 @@ struct s9x_ui {
     int window; /* out is the wizard's Finish page: results in words */
     /* A sentence the user reads before the next page; without it, out. */
     void (*tell)(void *ctx, const char *text);
+    /* Before confirm: nonzero where the plan asked about only installs, so
+       that the page's button can say so. May be absent. */
+    void (*asks)(void *ctx, int installs);
 };
 
 /* The Finish page's words for a result code: Windows NT Setup's. */

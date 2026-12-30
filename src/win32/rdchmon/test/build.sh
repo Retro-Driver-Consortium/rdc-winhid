@@ -138,11 +138,12 @@ reject_start() {
     echo "Rejected start check alteration: $name"
 }
 
-reject_start windows-8 'minor <= 1' 'minor <= 2' '!mon_start_system(6, 2)'
-reject_start nt4 'major == 5 ||' 'major >= 4 ||' '!mon_start_system(4, 0)'
+reject_start windows-8 'major >= 5' 'major >= 5 && major < 10' 'mon_start_system(10, 0)'
+reject_start nt4 'major >= 5' 'major >= 4' '!mon_start_system(4, 0)'
 reject_start game-pad-left-out ' || same(service, "RDCUPAD")' '' 'f.shows == 1'
 reject_start any-service 'if (!mon_start_ours(d.service)) continue;' '' 'f.log[0] == START_NONE'
 reject_start signature-code-left-out ' || p == 52' '' 'f.shows == 1'
+reject_start blocked-code-left-out ' || p == 48' '' 'f.shows == 1'
 reject_start any-code 'return p == 10' 'return p' 'f.log[0] == START_NONE'
 reject_start unreadable-shown 'if (!d.readable) {' 'if (0) {' 'f.log[0] == START_UNREADABLE'
 reject_start unreadable-second-look '!d->readable ? START_UNREADABLE : failed(d)' 'failed(d)' \

@@ -12,7 +12,7 @@
 #ifndef RDCHVER_H
 #define RDCHVER_H
 
-#define RDCH_PRODUCT_VERSION_AS(form) form(0, 0, 1, 0)
+#define RDCH_PRODUCT_VERSION_AS(form) form(0, 1, 0, 0)
 
 #define RDCH_VERSION_TEXT(a, b, c, d) #a "." #b "." #c "." #d
 #define RDCH_VERSION_PARTS(a, b, c, d) a, b, c, d

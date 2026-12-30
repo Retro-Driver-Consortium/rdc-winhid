@@ -70,6 +70,9 @@ static u32 smb_bdf;
 static u8 kind, addr;
 static struct ptp *pad;
 static u32 errors, last_ms, nfy_ms;
+#ifdef SMB_F03
+static void f03_ask(void);
+#endif
 static int rmi_btn;             /* RMI button level, kept between polls */
 static int rmi_resample;        /* the level is unknown since a reset: read it each poll */
 #if defined(PKG_HID) && defined(WIN9X) && !defined(RDCH_DOS_MODULE)
@@ -105,12 +108,30 @@ static u16 sens_len;
 static u16 f11_fstate;              /* F11: bytes of finger states before the positions */
 static int nfingers;
 static u16 btn_data;
-static u8 btn_len, btn_mask[2];
+static u8 btn_len, btn_mask[2], gpio_count;
+static u8 btn_low;              /* pins that read pressed at the set-up: no buttons until they read released */
+static u8 sensor_resync;        /* a status went unseen: read the device status and the sensor once */
+static u8 pad_reset;            /* F01 says that the pad reset itself: the set-up is due */
+/* Set-ups for such a reset since F01 last read configured. A pad that says it after
+   each one is served as it is. */
+#define PAD_RESETS 3
+static u8 pad_resets;
+static u8 pad_levels;           /* such a pad is served from its levels, read at every poll */
+static u8 btn_bad;              /* the button levels cannot be read ... */
+static u32 btn_bad_ms;          /* ... since then */
+#define BTN_KEEP_MS 4000        /* a button that was down stays so for this long */
+static u8 btn_unread;           /* a held host kept the buttons of a start from being read: tries left */
 #ifdef SMB_F03
-static u8 sensor_resync;        /* the F03 set-up read the status: read the sensor once */
+static u32 f03_bit;             /* F03's interrupt, also while the stick is off */
+static u8 f03_again, f03_tries; /* a set-up that lost a transfer waits for another try */
+static u32 f03_failed_ms;       /* when it ended */
+static u32 f03_read_ms;         /* the last interrupt status that was read */
+static u8 f03_owed;             /* the stick's buffers may hold bytes no interrupt tells of */
 #endif
 static u8 btn_one;              /* F3A: the pad has one button of its own, at any of GPIOs 0 to 2 */
 static u8 btn_exist;            /* F3A: which of those GPIOs exist */
+static u8 click_high;           /* F30 clickpad: GPIOs 3 to 5 that are its button */
+static u8 click_unread;         /* tries left to read which it is */
 static u8 f03_irq_on;           /* F01 has the stick's interrupt on since the pad's set-up */
 /* Trackpoint buttons wired to the pad (record 0027, section 9): the PS/2 identify
    says so, and they are GPIOs 3 to 5 of F30 / F3A, as the NT decoder takes them. */
@@ -138,6 +159,8 @@ extern int plat_smbus_allowed(u32 bdf, u16 port);
 #define RMI_AT_VERSION  3       /* the version byte at FDh */
 static struct { u16 reg; u8 at, wr, status; } rmi_fail;
 static u8 host_st;              /* the host status of the last transaction */
+static u8 host_busy;            /* the poll under way met a host that another owner holds */
+static u8 host_refused;         /* the last transfer has not run for that reason */
 static u8 pad_touched, rmi_in_setup, rmi_poll_notes;
 
 static void rmi_fail_log(void)
@@ -155,6 +178,9 @@ static void rmi_failed(u16 reg, u8 at, u8 wr)
     rmi_fail.at = at;
     rmi_fail.wr = wr;
     rmi_fail.status = host_st;
+#ifdef SMB_F03
+    RmiF03Hush(&f03.Port);          /* the stick is asked nothing on a failing bus */
+#endif
     if (rmi_in_setup) rmi_fail_log();
 }
 
@@ -233,6 +259,7 @@ static int host_get(void)
     u8 st = inb((u16)(smb + HSTSTS));
     u32 t0;
     unsigned polls = 600;
+    host_refused = 0;
     host_st = st;
     /* The semaphore is another owner's: fail. One found held at 50 looks in a
        row and for a whole second is taken for stale, left by firmware that
@@ -247,6 +274,7 @@ static int host_get(void)
         if (!inuse_seen) inuse_since = plat_ms();
         if (inuse_seen < 50) ++inuse_seen;
         if (inuse_seen < 50 || plat_ms() - inuse_since < 1000) {
+            host_busy = host_refused = 1;
 #ifdef PKG_HID
             smb_diag_reason = RDCH_REASON_SMBUS_FIRMWARE;
             smb_diag_status = st;
@@ -435,7 +463,19 @@ static int rmi_cmd(u16 ra, int cnt, int wr)
     return i;
 }
 
+/* What a set-up reads tells the same each time: one lost read does not cost the pad, or
+   its buttons for the session. */
+static int rmi_read_once(u16 ra, u8 *buf, int len);
+
 static int rmi_read(u16 ra, u8 *buf, int len)
+{
+    int tries = rmi_in_setup ? 3 : 1;
+    while (rmi_read_once(ra, buf, len))
+        if (host_refused || !--tries) return -1;
+    return 0;
+}
+
+static int rmi_read_once(u16 ra, u8 *buf, int len)
 {
     while (len > 0) {
         int n = len > 32 ? 32 : len, c = rmi_cmd(ra, n, 0);
@@ -493,6 +533,7 @@ static int rmi_desc(u16 ra, struct rdesc *d)
     if (rmi_read(ra, &ps, 1) || ps < 1 || ps > 35) return -1;
     if (rmi_read((u16)(ra + 1), buf, ps)) return -1;
     if (buf[0] == 0) {
+        if (ps < 3) return -1;
         po = 3;
         ss = buf[1] | (buf[2] << 8);
     } else {
@@ -503,25 +544,31 @@ static int rmi_desc(u16 ra, struct rdesc *d)
         for (b = 0; b < 8; b++, map_off++)
             if ((buf[i] & (1 << b)) && map_off < 256) present[map_off / 8] |= (u8)(1 << (map_off % 8));
     if (rmi_read((u16)(ra + 2), st, ss)) return -1;
+    /* an entry that ends with the block is none, and neither is what is behind it */
     for (k = 0; k < 256 && d->n < 16; k++) {
         int rs;
         u32 sub = 0;
         if (!(present[k / 8] & (1 << (k % 8)))) continue;
         if (off >= ss) break;
         rs = st[off++];
-        if (rs == 0 && off + 1 < ss) {
+        if (rs == 0) {
+            if (off + 1 >= ss) break;
             rs = st[off] | (st[off + 1] << 8);
             off += 2;
-            if (rs == 0 && off + 3 < ss) {
+            if (rs == 0) {
+                if (off + 3 >= ss || st[off + 2] || st[off + 3]) break;     /* 64 KB or more */
                 rs = (int)(st[off] | (st[off + 1] << 8) | ((u32)st[off + 2] << 16));
                 off += 4;
             }
         }
+        if (off >= ss) break;
         map_off = 0;
-        do {
+        while (off < ss) {
             for (b = 0; b < 7; b++, map_off++)
                 if ((st[off] & (1 << b)) && map_off < 32) sub |= 1UL << map_off;
-        } while (off < ss && (st[off++] & 0x80));
+            if (!(st[off++] & 0x80)) break;
+        }
+        if (st[off - 1] & 0x80) break;
         d->reg[d->n] = (u8)k;
         d->size[d->n] = (u16)rs;
         d->sub[d->n] = sub;
@@ -583,11 +630,12 @@ static int f12_setup(u16 qb, u16 cb_, u16 db)
         }
     }
     off = desc_off(&d, 1, &i);
-    if (off < 0) return -1;
+    /* rmi_poll's buffer, and one finger at least */
+    if (off < 0 || off > 96 - 8 || d.size[i] < 8) return -1;
     nfingers = bitcount(d.sub[i]);
     if (nfingers < 1) nfingers = 1;
     if (nfingers > 10) nfingers = 10;
-    while (nfingers > 1 && off + nfingers * 8 > 96) nfingers--;
+    while (nfingers > 1 && (off + nfingers * 8 > 96 || nfingers * 8 > d.size[i])) nfingers--;
     sens_data = db;
     sens_len = (u16)(off + nfingers * 8);
     f11_fstate = (u16)off;                  /* F12: where data1 starts */
@@ -611,7 +659,7 @@ static int f11_setup(u16 qb, u16 cb_, u16 db)
     return rmax_x > 0 && rmax_y > 0 ? 0 : -1;
 }
 
-/* Which of GPIOs 3 to 5 the button function lists as input buttons (nt/smbtp.c, RmiGpio);
+/* Which of GPIOs 0 to 5 the button function lists as input buttons (nt/smbtp.c, RmiGpio);
    -1 when a read failed. */
 static int rmi_stick_map(void)
 {
@@ -631,9 +679,63 @@ static int rmi_stick_map(void)
     } else {
         if (rmi_read((u16)(gpio_query + 1), &exist, 1) || rmi_read((u16)(gpio_ctl + 1), &dir, 1)) return -1;
     }
-    for (i = 3; i < 6 && i < count; i++)
+    for (i = 0; i < 6 && i < count; i++)
         if (!(dir & (1 << i)) && (btn & exist & (1 << i))) m |= (u8)(1 << i);
     return m;
+}
+
+/* A clickpad with no trackpoint buttons wired may have its one button on
+   GPIOs 3 to 5 (nt/smbtp.c, RmiGpio): the first of those the list names as
+   inputs is the click, and pins 0 to 2 are read as it is. */
+static int rmi_click_wanted(void)
+{
+    return btn_len && gpio_fn == 0x30 && gpio_count > 3 && !stick_wired && ps2tp_clickpad();
+}
+
+/* A failed read leaves the click where it was, and is made again. */
+static void rmi_click_map(void)
+{
+    int m = rmi_stick_map();
+    if (m < 0) {
+        if (!click_unread) click_unread = 20;
+        else if (!host_refused) click_unread--;
+        return;
+    }
+    click_unread = 0;
+    click_high = m > 0 && !(m & 7) ? (u8)(m & -m) : 0;
+}
+
+/* The button function: how many GPIOs, and on F3A which of them exist. A GPIO count of
+   zero leaves btn_len 0. */
+static int rmi_btn_query(void)
+{
+    u8 q[2];
+    int nb;
+    if (rmi_read(gpio_query, q, 2)) return -1;
+    nb = gpio_fn == 0x30 ? (q[1] & 0x1F) : (q[0] & 0x7F);
+    if (nb > 16) nb = 16;
+    gpio_count = (u8)nb;
+    btn_len = (u8)((nb + 7) / 8);
+    if (nb && gpio_fn == 0x3A) {        /* q[1]: the GPIOs that exist */
+        u8 x = (u8)(q[1] & 7);
+        btn_exist = x;
+        btn_one = x && !(x & (x - 1));
+    }
+    return 0;
+}
+
+/* A button is a GPIO that exists and is an input (rmi_f3a.c): outputs beside
+   the one button do not make a second. The levels still pick the pins
+   that report: the host drives no F3A output, so none of them changes, and
+   a narrower mask on a wrong direction bit would lose a button. */
+static int rmi_btn_dir(void)
+{
+    u8 dir, x;
+    if (!btn_len || gpio_fn != 0x3A || btn_one) return 0;
+    if (rmi_read((u16)(gpio_ctl + 1), &dir, 1)) return -1;
+    x = (u8)(btn_exist & ~dir);
+    btn_one = x && !(x & (x - 1));
+    return 0;
 }
 
 static int rmi_setup_pad(void);
@@ -641,6 +743,7 @@ static int rmi_setup_pad(void);
 static int rmi_setup(void)
 {
     int r;
+    host_busy = 0;
     rmi_in_setup = 1;
     rmi_fail.at = 0;
     r = rmi_setup_pad();
@@ -651,8 +754,8 @@ static int rmi_setup(void)
 /* The bound of a set-up's time, which the keyboard shares with it at a start:
    the page walk is at most 4 pages of 39 entries, each a mapping write and a
    read at most, every transfer ends within 5 ms of waiting for the host and
-   30 ms of its own, by the clock or by the count of polls, and the first failed
-   one ends the walk. There is no budget over the whole: a pad that answered
+   30 ms of its own, by the clock or by the count of polls, and the third failed
+   try of one ends the walk. There is no budget over the whole: a pad that answered
    every transfer near its limit would hold the keyboard for seconds. A total
    limit would give up on a slow pad that works, so there is none. */
 static int rmi_setup_pad(void)
@@ -691,6 +794,7 @@ static int rmi_setup_pad(void)
     sensor_irq = button_irq = f01_irq = 0;
     btn_len = 0;
     btn_one = 0;
+    btn_unread = 0;
     f03_irq_on = 0;
     for (page = 0; page < 4; page++) {
         u16 base = (u16)(page << 8);
@@ -709,6 +813,8 @@ static int rmi_setup_pad(void)
                 f03_present = 1;
 #ifdef SMB_F03
                 SmbF03Found(&f03, (u16)(base + e[0]), (u16)(base + e[3]), bits);
+                f03_bit = bits;
+                f03_again = f03_tries = 0;
 #ifdef WIN9X
                 hid_status_stick_lost(HID_SMB_DIAG);    /* closed again until it is set up */
 #endif
@@ -725,34 +831,26 @@ static int rmi_setup_pad(void)
                     sensor = 0x11;
                     sensor_irq = bits;
                 }
+                if (!sensor && host_refused) return -1;
                 break;
             case 0x12:
                 if (!sensor && !f12_setup((u16)(base + e[0]), (u16)(base + e[2]), (u16)(base + e[3]))) {
                     sensor = 0x12;
                     sensor_irq = bits;
                 }
+                if (!sensor && host_refused) return -1;
                 break;
             case 0x30:
             case 0x3A:
-                if (!btn_len) {
-                    u8 q[2];
-                    int nb, again = 3;
-                    while (rmi_read((u16)(base + e[0]), q, 2) && --again) { }
-                    if (!again) break;              /* three failed reads: no buttons */
-                    nb = e[5] == 0x30 ? (q[1] & 0x1F) : (q[0] & 0x7F);
-                    if (nb > 16) nb = 16;
-                    if (nb < 1) break;
+                if (!btn_len && !btn_unread) {
                     btn_data = (u16)(base + e[3]);
-                    btn_len = (u8)((nb + 7) / 8);
-                    button_irq = bits;
                     gpio_query = (u16)(base + e[0]);
                     gpio_ctl = (u16)(base + e[2]);
                     gpio_fn = e[5];
-                    if (e[5] == 0x3A) {                 /* q[1]: the GPIOs that exist */
-                        u8 x = (u8)(q[1] & 7);
-                        btn_exist = x;
-                        btn_one = x && !(x & (x - 1));
-                    }
+                    /* a failed read: no buttons; one that has not run: read later; a pad
+                       that is set up again: those it had */
+                    if (rmi_btn_query() && (host_refused || pad)) btn_unread = 20;
+                    if (btn_len || btn_unread) button_irq = bits;
                 }
                 break;
             }
@@ -779,35 +877,33 @@ static int rmi_setup_pad(void)
         for (i = 0; i < irq_bytes; i++) en[i] = (u8)(m >> (8 * i));
         if (rmi_write((u16)(f01_ctl + 1), en, irq_bytes)) return -1;
     }
-    /* buttons that read pressed now are no buttons (unused GPIOs): the levels
-       tell them on every kind of button function. A button held through this is
-       taken for unused until the pad is next started. */
-    /* A button is a GPIO that exists and is an input (rmi_f3a.c): outputs beside
-       the one button do not make a second. The levels below still pick the pins
-       that report: the host drives no F3A output, so none of them changes, and
-       a narrower mask on a wrong direction bit would lose a button. */
-    if (btn_len && gpio_fn == 0x3A && !btn_one) {
-        u8 dir;
-        int tries = 3;                      /* one failed read must not decide the buttons */
-        while (rmi_read((u16)(gpio_ctl + 1), &dir, 1) && --tries) { }
-        if (tries) {
-            u8 x = (u8)(btn_exist & ~dir);
-            btn_one = x && !(x & (x - 1));
-        }
-    }
-    btn_mask[0] = btn_mask[1] = 0;
+    /* A pin that reads pressed now is an unused GPIO or a button held down: the
+       levels tell on every kind of button function. It counts from the first
+       read that finds it released, so an unused one never does. */
+    if (rmi_btn_dir() && (host_refused || pad)) btn_unread = 20;
+    /* a pad that is set up again keeps its click until the map has been read */
+    click_unread = 0;
+    if (!pad || (btn_len && !rmi_click_wanted())) click_high = 0;
+    if (rmi_click_wanted()) rmi_click_map();
+    btn_mask[0] = btn_mask[1] = btn_low = 0;
     if (btn_len) {
         u8 b[2] = { 0xFF, 0xFF };
         if (!rmi_read(btn_data, b, btn_len)) {
-            btn_mask[0] = (u8)(b[0] & 7);
+            btn_mask[0] = (u8)(b[0] & (7 | click_high));
             btn_mask[1] = 0;
+            btn_low = (u8)(~b[0] & (7 | click_high));
+        } else {
+            btn_low = (u8)(7 | click_high);     /* each one counts once it is seen released */
         }
     }
     {
         int m = stick_wired && btn_len ? rmi_stick_map() : 0;
-        stick_map = m < 0 ? 0 : (u8)m;
+        stick_map = m < 0 ? 0 : (u8)(m & 0x38);
         stick_unread = m < 0 ? 20 : 0;
     }
+    /* What a held host kept from being read is not known to be absent. The set-up goes on
+       with what it has, for the sensor works, and the buttons are read again from the next
+       poll on; a pad set up again has those it had (poll_pad). */
     (void)rmi_read((u16)(f01_data + 1), en, irq_bytes);         /* clears the pending ones */
     HID_LOG(RDCH_LEVEL_NORMAL, (HID_LOG_BUFFER SMB_LOG_TAG "Synaptics RMI4 over SMBus v%d, F%02x, %d fingers, 0-%ld x 0-%ld, %d interrupt(s)%s\n", v + 1,
             sensor, nfingers, rmax_x, rmax_y, nirq, btn_len ? ", buttons" : ""));
@@ -825,11 +921,18 @@ static int rmi_buttons(void)
 #ifdef PKG_HID
     hid_diag_report(HID_SMB_DIAG, b, btn_len);
 #endif
+    /* released now: a button that was held through the set-up */
+    btn_mask[0] |= (u8)(b[0] & btn_low);
+    btn_low &= (u8)~b[0];
     /* active low */
     if ((btn_mask[0] & 1) && !(b[0] & 1)) r |= 1;
     if ((btn_mask[0] & 2) && !(b[0] & 2)) r |= 2;
     if ((btn_mask[0] & 4) && !(b[0] & 4)) r |= 4;
     if (r && btn_one) r = 1;        /* the first button there is, is the left one (rmi_f3a.c) */
+    /* A clickpad has one button, at whichever GPIO (nt/smbtp.c, RmiGpio); F30 does not
+       say which exist, so the identify's word is taken. */
+    if (r && gpio_fn == 0x30 && ps2tp_clickpad()) r = 1;
+    if (btn_mask[0] & click_high & ~b[0]) r |= 1;
     {
         int i, k = 0;
         for (i = 3; i < 6; i++)
@@ -879,30 +982,58 @@ static int rmi_poll(void)
     u8 st[4], d[96];
     struct ptp_contact c[10];
     int n = 0, i;
-    int btn = rmi_btn, level = 0, owed = 0;
+    int btn = rmi_btn, level = 0, owed = 0, up = 0;
     u32 s;
     rmi_fail.at = 0;                /* what is logged is this poll's failure */
-    if (rmi_read((u16)(f01_data + 1), st, irq_bytes)) return -1;
+    if (rmi_read((u16)(f01_data + 1), st, irq_bytes)) {
+        /* The read may have cleared what it did not tell: a reset, a release, the
+           stick's bytes. What they are read from does not change by reading. */
+        sensor_resync = 1;
+        rmi_resample = 1;
+#ifdef SMB_F03
+        f03_owed = 1;
+#endif
+        return -1;
+    }
     if (!pad) return -1;
+#ifdef SMB_F03
+    if (plat_ms() - f03_read_ms >= RMIF03_STALL_MS) RmiF03Stalled(&f03.Port);
+    f03_read_ms = plat_ms();
+#endif
     s = st[0] | ((u32)(irq_bytes > 1 ? st[1] : 0) << 8) | ((u32)(irq_bytes > 2 ? st[2] : 0) << 16);
 #ifdef SMB_F03
     if (irq_bytes > 3) s |= (u32)st[3] << 24;       /* F03 may be listed that high */
-    /* the F03 set-up's status reads took whatever was pending: the sensor and
-       the device status, a reset among it, until the sensor has been read */
-    if (sensor_resync) s |= sensor_irq | f01_irq;
+    if (f03_owed || RmiF03Doubt(&f03.Port)) s |= f03.Irq;
 #endif
+    /* the F03 set-up's status reads, or a failed one, took whatever was pending:
+       the sensor and the device status, a reset among it, until the sensor has been read */
+    if (sensor_resync) s |= sensor_irq | f01_irq;
     if (s & f01_irq) {
         u8 ds;
         if (rmi_read(f01_data, &ds, 1)) {
-#ifdef SMB_F03
             /* A reset may be what is pending: the data is read as ever, and
                the status again at the next poll. */
-            if (sensor_resync) owed = 1;
+            sensor_resync = owed = 1;
+            s |= sensor_irq;
+        } else if (!(ds & 0x80)) {
+            pad_resets = pad_levels = 0;
+        } else if (pad_resets < PAD_RESETS) {   /* reset: unconfigured */
+            pad_resets++;
+            pad_reset = 1;
+            return -1;
+        } else {
+            /* served as it is: its interrupts may be off, so the levels are read each time */
+            sensor_resync = owed = pad_levels = 1;
+            rmi_resample = 1;
+            s |= sensor_irq;
+#ifdef SMB_F03
+            s |= f03.Irq;
 #endif
-        } else if (ds & 0x80) {
-            return -1;                          /* reset: unconfigured */
         }
     }
+#ifdef SMB_F03
+    if (!(s & f03.Irq)) RmiF03Empty(&f03.Port);
+#endif
     /* F01 status has consumed the button interrupt: the level is read
        again on each poll until a valid read is published. After a reset a
        held button raises no interrupt at all, so a level that differs
@@ -910,21 +1041,57 @@ static int rmi_poll(void)
     if (stick_unread) {             /* a read that failed at the start */
         int m = rmi_stick_map();
         if (m < 0) {
-            stick_unread--;
+            if (!host_refused) stick_unread--;
         } else {
-            stick_map = (u8)m;
+            stick_map = (u8)(m & 0x38);
             stick_unread = 0;
             rmi_resample = 1;
         }
     }
+    if (click_unread) {             /* a clickpad's button likewise */
+        rmi_click_map();
+        if (!click_unread) {
+            btn_low |= (u8)(click_high & ~btn_mask[0]);     /* counts once it is seen released */
+            rmi_resample = 1;
+        }
+    }
+    if (btn_unread) {               /* what a start could not ask, a held host in its way */
+        if (rmi_btn_query() || rmi_btn_dir()) {
+            if (!host_refused) btn_unread--;
+        } else {
+            btn_unread = 0;
+            btn_mask[0] = btn_mask[1] = 0;
+            btn_low = 7;            /* each one counts once it is seen released */
+            if (stick_wired && btn_len) stick_unread = 20;
+            if (rmi_click_wanted()) click_unread = 20;
+            ptp_set_buttons(pad, !(ps2tp_clickpad() || btn_one));
+            rmi_resample = 1;
+        }
+    }
+    if (rmi_btn && !button_irq) rmi_resample = 1;       /* nothing tells of its release */
     if ((s & button_irq) || rmi_resample) {
         int r = rmi_buttons();
         rmi_resample = 1;
         if (r >= 0) {
             btn = r;
             level = 1;
-            if (r != rmi_btn) s |= button_irq;
+            if (r != rmi_btn) s |= button_irq ? button_irq : sensor_irq;
             else if (!(s & button_irq)) rmi_resample = 0;      /* nothing new */
+            btn_bad = 0;
+        } else if (!btn_bad) {
+            btn_bad = 1;
+            btn_bad_ms = plat_ms();
+        } else if (rmi_btn && plat_ms() - btn_bad_ms >= BTN_KEEP_MS) {
+            /* A release may be what cannot be read. It goes out here, for the sensor may
+               fail too, and is no middle click. */
+            rmi_btn = btn = 0;
+#ifdef SMB_F03
+            if (f03.Keys & 4) f03.Scroll.Scrolled = 1;
+#endif
+            stick_keys(0);
+            stick_settle();
+            s |= button_irq | sensor_irq;       /* the button may have no interrupt */
+            up = 1;
         }
     }
     /* the wired buttons as they read now, before the stick's packets move under them */
@@ -940,8 +1107,19 @@ static int rmi_poll(void)
         u8 len = SmbF03Read(&f03, &at);
         /* F01 status is used up: the pad is served even when this read fails.
            A dead bus is counted at the pad's own reads. */
-        if (len && rmi_read(at, obs, len)) SmbF03Lost(&f03);
-        else if (len) SmbF03Feed(&f03, obs, len);
+        f03_owed = 0;
+        if (len && rmi_read(at, obs, len)) {
+            f03_owed = 1;               /* it may have taken nothing */
+            if (!host_refused) SmbF03Lost(&f03);
+        } else if (len) {
+            u8 told = f03.Port.Told;
+            if (plat_ms() - f03_read_ms >= RMIF03_STALL_MS) RmiF03Stalled(&f03.Port);
+            SmbF03Feed(&f03, obs, len);
+            if (f03.Port.Told != told)
+                HID_LOG(RDCH_LEVEL_NORMAL, (HID_LOG_BUFFER SMB_LOG_TAG "F03 stick asked, status %02x: %s\n",
+                        (unsigned)f03.Port.Said, RmiF03ReplayPending(&f03.Port) ? "it was reset, set up again" :
+                        f03.Port.Word.Off ? "not taken" : "reporting"));
+        }
 #if defined(PKG_HID) && defined(WIN9X)
         if (SmbF03Due(&f03)) hid_status_stick_lost(HID_SMB_DIAG);   /* it reset: listed again once set up */
 #endif
@@ -953,7 +1131,11 @@ static int rmi_poll(void)
     if (SmbF03Activity(&f03)) hid_status_stick_activity(HID_SMB_DIAG);
 #endif
     if (!(s & (sensor_irq | button_irq))) return 0;
-    if (sens_len > sizeof(d) || rmi_read(sens_data, d, sens_len)) return -1;
+    if (sens_len > sizeof(d) || rmi_read(sens_data, d, sens_len)) {
+        sensor_resync = 1;              /* a finger's release may be in it */
+        if (up) ptp_contacts(pad, NULL, 0, 0);
+        return -1;
+    }
 #ifdef PKG_HID
     hid_diag_report(HID_SMB_DIAG, d, sens_len);
 #endif
@@ -972,7 +1154,7 @@ static int rmi_poll(void)
             y = ((s32)o[1] << 4) | (o[2] >> 4);
         }
         c[n].id = (u8)i;
-        c[n].x = x;
+        c[n].x = x > rmax_x ? rmax_x : x;
         c[n].y = y > rmax_y ? 0 : rmax_y - y;       /* InterTouch pads count Y upwards */
         n++;
     }
@@ -982,14 +1164,12 @@ static int rmi_poll(void)
 #ifdef SMB_F03
     f03_contacts = n;
 #endif
-#ifdef SMB_F03
     if (!owed) sensor_resync = 0;
-#endif
     stick_keys(btn >> 3);
     ptp_contacts(pad, c, n, btn & 7);
     if (level) {
         rmi_btn = btn;
-        rmi_resample = 0;
+        rmi_resample = btn_bad;
     }
     return 0;
 }
@@ -997,16 +1177,33 @@ static int rmi_poll(void)
 #ifdef SMB_F03
 /* ------------------------------------------------- the stick behind F03 */
 
+static void f03_wait(void *ctx, wh_u32 ms);
+
+/* A transfer that failed because another owner holds the host has not run and is made
+   again: given up on, it could leave the stick inside a command, which silences it until
+   Windows starts again. host_get takes the host over after a second. */
+static unsigned f03_looks;      /* 150 for a whole set-up */
+static int f03_held(void)
+{
+    if (!host_refused || ++f03_looks > 150) return 0;
+    f03_wait(NULL, 10);
+    return 1;
+}
+
 static int f03_read(void *ctx, wh_u16 address, wh_u8 *buffer, wh_u8 length)
 {
     (void)ctx;
-    return rmi_read(address, buffer, length) ? -1 : 0;
+    while (rmi_read(address, buffer, length))
+        if (!f03_held()) return -1;
+    return 0;
 }
 
 static int f03_write(void *ctx, wh_u16 address, wh_u8 byte)
 {
     (void)ctx;
-    return rmi_write(address, &byte, 1) ? -1 : 0;
+    while (rmi_write(address, &byte, 1))
+        if (!f03_held()) return -1;
+    return 0;
 }
 
 /* application time: a busy wait, with interrupts on, so the clock the
@@ -1030,7 +1227,8 @@ static wh_u32 f03_now(void *ctx)
 /* The set-up is owed and no finger is down: the pad pauses for it. */
 static int f03_ready(void)
 {
-    return SmbF03Due(&f03) && !f03_contacts;
+    if (f03_contacts || pad_reset) return 0;            /* the pad's own set-up comes first */
+    return SmbF03Due(&f03) || (f03_again && !errors && plat_ms() - f03_failed_ms >= RMIF03_AGAIN_MS);
 }
 
 /* F01's interrupt enable with or without F03's bit */
@@ -1046,7 +1244,8 @@ static int f03_listen(void *ctx, int on)
        pad's set-up, and a second write could only cost the stick. */
     if (on && f03_irq_on) return 0;
     f03_irq_on = 0;
-    if (rmi_write((u16)(f01_ctl + 1), en, irq_bytes)) return -1;
+    while (rmi_write((u16)(f01_ctl + 1), en, irq_bytes))
+        if (!f03_held()) return -1;
     f03_irq_on = (u8)(on != 0);
     return 0;
 }
@@ -1060,9 +1259,25 @@ static int f03_attend(void *ctx, wh_u32 *bits)
        poll reads its data again. */
     sensor_resync = 1;
     rmi_resample = 1;
-    if (rmi_read((u16)(f01_data + 1), st, irq_bytes)) return -1;
+    if (f03_read(ctx, (wh_u16)(f01_data + 1), st, irq_bytes)) return -1;
     *bits = st[0] | ((u32)st[1] << 8) | ((u32)st[2] << 16) | ((u32)st[3] << 24);
     return 0;
+}
+
+/* One byte to a stick that has been silent since bytes of it were lost, behind a poll
+   that went through whole: two transfers at most, which the input event may make. */
+static void f03_ask(void)
+{
+    static const u8 ask = RMIF03_ASK_BYTE;
+
+    if (((sensor_resync || rmi_resample) && !pad_levels) || f03_owed || !SmbF03Ask(&f03)) return;
+    if (rmi_write(f03.Data, &ask, 1)) {
+        if (host_refused) RmiF03Unasked(&f03.Port);
+        else rmi_fail_log();
+    }
+    if (f03.Port.Missed == RMIF03_ASK_TRIES)
+        HID_LOG(RDCH_LEVEL_NORMAL, (HID_LOG_BUFFER SMB_LOG_TAG "F03 stick asked %u times without an answer\n",
+                (unsigned)RMIF03_ASK_TRIES));
 }
 
 static void f03_setup(void)
@@ -1077,12 +1292,23 @@ static void f03_setup(void)
     bus.Listen = f03_listen;
     bus.Attend = f03_attend;
     f03.NoScroll = (u8)ps2tp_noscroll;
+    f03.Irq = f03_bit;
+    f03_again = 0;
+    f03_looks = 0;
     irq = SmbF03Setup(&f03, &bus);
+    f03_read_ms = plat_ms();            /* the set-up has just read the buffers */
     /* A stick streams only behind f03_listen, which put its interrupt on: a
        second write could only cost a working stick. What came with Enable's ACK
        goes out now. */
     if (irq) SmbF03Feed(&f03, 0, 0);
     f03.Irq = irq ? f03.Irq : 0;
+    if (irq) {
+        f03_tries = 0;
+    } else if (RmiF03Again(&f03.Port) && f03_tries < RMIF03_AGAIN_TRIES) {
+        f03_tries++;
+        f03_again = 1;
+        f03_failed_ms = plat_ms();
+    }
     SmbF03Refresh(&f03);                /* a held wired button, as the stick now stands */
     HID_LOG(RDCH_LEVEL_NORMAL, (HID_LOG_BUFFER SMB_LOG_TAG "F03 stick %s, TrackPoint variant %02x, reason %u\n",
             irq ? "streaming" : "off", (unsigned)f03.Stick.Variant, (unsigned)f03.Port.Reason));
@@ -1195,6 +1421,10 @@ void smbtp_stop(void)
     kind = 0;
     rmi_btn = 0;                    /* a new session starts with no button */
     rmi_resample = 0;
+    sensor_resync = pad_reset = pad_resets = pad_levels = btn_unread = btn_bad = click_high = click_unread = 0;
+#ifdef SMB_F03
+    f03_owed = f03_again = f03_tries = 0;
+#endif
 #if defined(PKG_HID) && defined(WIN9X) && !defined(RDCH_DOS_MODULE)
     recover_due = 0;
     starting = 0;
@@ -1260,6 +1490,7 @@ int smbtp_start(int k, u8 a, void (*out)(int dx, int dy, int dz, int dw, int but
 #ifdef SMB_F03
         f03_contacts = 0;
         SmbF03Reset(&f03, out);
+        f03.Port.Word.Off = ps2tp_noask;
         out = f03_pad_out;              /* the stick's buttons join the pad's */
 #else
         keys_out = out;
@@ -1319,7 +1550,7 @@ int smbtp_start(int k, u8 a, void (*out)(int dx, int dy, int dz, int dw, int but
         ev->width = k == T_SYN ? rum_x / 100 : xres ? emax_x * 10 / xres : 0;
         ev->height = k == T_SYN ? rum_y / 100 : yres ? emax_y * 10 / yres : 0;
         if (!ev->width || !ev->height) ev->caps |= RDCH_CAP_ASSUMED_SIZE;
-        ev->buttons = k == T_SYN ? (btn_len ? 3 : 0) : 3;
+        ev->buttons = k == T_SYN ? (btn_len || btn_unread ? 3 : 0) : 3;
 #ifdef WIN9X
         hid_status_pad_start(HID_SMB_DIAG);
 #endif
@@ -1435,9 +1666,14 @@ void smbtp_poll(void)
         POLL_RETURN;
     }
     last_ms = now;
-    r = kind == T_SYN ? rmi_poll() : elan_poll();
+    host_busy = 0;
+    /* a pad that is to be set up again is not polled first */
+    r = pad_reset ? -1 : kind == T_SYN ? rmi_poll() : elan_poll();
     if (r == 0) {
         errors = 0;
+#ifdef SMB_F03
+        if (kind == T_SYN) f03_ask();
+#endif
         POLL_RETURN;
     }
     /* the first failure of a run of them, a few times a session */
@@ -1445,7 +1681,10 @@ void smbtp_poll(void)
         rmi_poll_notes++;
         rmi_fail_log();
     }
-    if (++errors < 20) POLL_RETURN;
+    /* A host another owner holds says nothing of the pad. host_get ends this wait: it
+       takes a semaphore over that stays held for a second. */
+    if (host_busy) POLL_RETURN;
+    if (++errors < 20 && !pad_reset) POLL_RETURN;
 #if defined(PKG_HID) && defined(WIN9X) && !defined(RDCH_DOS_MODULE)
     if (event) {
         recover_due = 1;
@@ -1454,19 +1693,41 @@ void smbtp_poll(void)
 recover:
 #endif
     /* the pad went back to PS/2 (a reset): one try to bring it back, then give up */
+    host_busy = 0;
     if (kind == T_SYN) {
         /* Setup takes buttons that read pressed for unused GPIOs; a button
            held across the reset keeps the mask this pad had. */
-        u8 mask0 = btn_mask[0], mask1 = btn_mask[1], map0 = stick_map;
+        u8 mask0 = btn_mask[0], mask1 = btn_mask[1], map0 = stick_map, low0 = btn_low,
+           unread0 = btn_unread,
+           len0 = btn_len, one0 = btn_one, exist0 = btn_exist, mapu0 = stick_unread,
+           clicku0 = click_unread;
         if (!rmi_setup()) {
             int r;
-            btn_mask[0] = mask0;
-            btn_mask[1] = mask1;
+            if (btn_unread && !unread0) {   /* the same pad: its buttons are what they were */
+                btn_unread = 0;
+                if (!btn_len) {                 /* without the query no map was read */
+                    stick_map = map0;
+                    stick_unread = mapu0;
+                    click_unread = clicku0;
+                }
+                btn_len = len0;
+                btn_one = one0;
+                btn_exist = exist0;
+            }
+            if (unread0) {              /* the start had not read them */
+                ptp_set_buttons(pad, !(ps2tp_clickpad() || btn_one));
+            } else {
+                btn_mask[0] = mask0;
+                btn_mask[1] = mask1;
+                btn_low = (u8)(low0 | (click_high & ~mask0));   /* one found only now */
+            }
             if (stick_unread && map0) {     /* the read now failed: as this pad had it */
                 stick_map = map0;
                 stick_unread = 0;
             }
             errors = 0;
+            pad_reset = 0;
+            sensor_resync = 1;              /* does F01 read configured now? */
             /* Keep the last raw level until a read succeeds. The engine
                keeps a held clickpad button mapped as it was at the press. */
             r = rmi_buttons();
@@ -1485,6 +1746,14 @@ recover:
                 stick_settle();
                 ptp_contacts(pad, NULL, 0, rmi_btn & 7);
             }
+            POLL_RETURN;
+        }
+        if (host_refused) {             /* that try told nothing either: again at the next poll */
+            btn_len = len0;             /* for the next try, which may not read them either */
+            btn_one = one0;
+            btn_exist = exist0;
+            btn_unread = unread0;
+            pad_reset = 1;
             POLL_RETURN;
         }
     }

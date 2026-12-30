@@ -125,6 +125,10 @@ tests = [
     ("tsmbstick", [str(source_root / "src/core/smbus/nt/test/tsmbstick.c"),
                    "src/smbtpdec.c", *smb_f03_sources],
                    ["-I", os.path.join(source_root, "src/core/status")]),
+    ("tsmblostnt", [str(source_root / "src/core/smbus/nt/test/tsmblostnt.c"),
+                    "src/smbtpdec.c", *smb_f03_sources],
+                    ["-I", os.path.join(source_root, "src/core/status"),
+                     "-I", os.path.join(source_root, "src/core/smbus/test")]),
 ]
 
 TEST_TIMEOUT = 120  # seconds per test executable
@@ -1018,10 +1022,11 @@ smbf03_mutants = [
     ("the pad drops the stick's button", "Buttons | S->StickButtons);", "Buttons);"),
     ("no middle-button scrolling", "if (!S->NoScroll && ", "if (S->NoScroll && "),
     ("a reset asks for no set-up", "        Release(S);\n        S->Due = 1;", "        Release(S);"),
-    ("read before the set-up", "!S->Present || S->Due ||", "!S->Present ||"),
+    ("read before the set-up", "!S->Present || S->Due || !RmiF03Streaming", "!S->Present || !RmiF03Streaming"),
     ("an off stick enables its interrupt", "if (!RmiF03Streaming(&S->Port)) return 0;", ";"),
+    ("a wired button let go ahead of a held packet", "(S->N || S->Port.HeldN)", "(S->N)"),
+    ("a kept button never let go", "        else if (!RmiF03Keep(&S->Port)) LetGo(S);\n", ""),
     ("a flagged byte is passed over", "if (S->Port.WireErrors != wire) {", "if (0) {"),
-    ("framing trusted after a loss", "S->Skip = 1;", ";"),
     ("the buttons wired to the pad are dropped", "Buttons |= S->Keys;", ";"),
 ]
 
@@ -1108,7 +1113,36 @@ rmif03_mutants = [
     ("damaged ACK of Enable accepted", "        if (n != F->Valid) return 0;", "        if (!n) return 0;"),
     ("stream fed while owned", "    if (F->State != RMIF03_STREAMING || F->ReplayPending) {",
      "    if (F->ReplayPending) {"),
-    ("reset reply ignored", "                F->ReplayPending = 1;", "                F->ReplayPending = 0;"),
+    ("a held button asked for late", "F->Holds && !F->Missed ? RMIF03_ASK_HELD_MS", "0 ? RMIF03_ASK_HELD_MS"),
+    ("a held half packet taken for none", "(F->Held[0] != PS2_ACK || F->Full) ? F->HeldN : 0;", "0 ? F->HeldN : 0;"),
+    ("a late reset reply taken for motion", "(bat ? RMIF03_LATE_MS : RMIF03_HALF_MS)", "RMIF03_HALF_MS"),
+    ("an answer cut by full buffers carried over a gap", "(F->Held[0] != PS2_ACK || F->Full)", "(F->Held[0] != PS2_ACK)"),
+    ("a late reset reply in two reads taken for motion", "(n == 1 || (n == 2 && bytes[1] == 0x00))", "(n == 2 && bytes[1] == 0x00)"),
+    ("an old AA joined to a release", "if (F->BatSeen && F->Heard", "if (0 && F->Heard"),
+    ("a late answer taken as motion", "!(F->Ever && (", "!(0 && ("),
+    ("motion past the range handed on", "    if (!F->Drop) Give(F, B, b);", "    Give(F, B, b);"),
+    ("reset reply ignored", "            F->ReplayPending = 1;\n            ++F->Replays;\n            return;",
+     "            F->ReplayPending = 0;\n            ++F->Replays;\n            return;"),
+    ("motion taken as the answer's status", "return !(Byte & 0x88);", "return !(Byte & 0x80);"),
+    ("motion taken as the answer's resolution", "if (At == 2) return Byte <= 3;", "if (At == 2) return 1;"),
+    ("a packet not held while a question is out", "if ((!F->Asked && !F->HeldN && ", "if ((!F->HeldN && "),
+    ("an FA of motion before that of the answer", "b == PS2_ACK && F->HeldN == 3 && F->Held[0] != PS2_ACK", "0"),
+    ("asked without a doubt", "!F->ReplayPending && F->Doubt && !F->Word.Off", "!F->ReplayPending && !F->Word.Off"),
+    ("asked although turned off", "F->Doubt && !F->Word.Off &&", "F->Doubt &&"),
+    ("framing trusted after a loss", "F->Doubt = F->Tail = 1;", "F->Doubt = 1;"),
+    ("the first place that fits taken for the true one", "if (k != 1 || n - at < 3) return;", "if (!k || n - at < 3) return;"),
+    ("a reset reply behind a loss not obeyed at once", "if (n == 2 && !F->Slid && ", "if (0 && "),
+    ("a question that waits for ever", "    if (silent >= RMIF03_ASK_MS) F->Asked = 0;\n", ""),
+    ("the last packet behind a mute stick dropped", "        if (packet) {", "        if (0) {"),
+    ("an old half packet joined behind a gap", "half < 3 && n % 3 == 3 - half", "1"),
+    ("a rest behind a gap thrown away", "if (F->Stall && !bat && half", "if (0 && half"),
+    ("a set-up with lost acknowledgements given up", " || F->WireErrors || F->Seen);", " || F->WireErrors);"),
+    ("an empty port set up again", " || F->WireErrors || F->Seen);", " || F->WireErrors || 1);"),
+    ("one packet proof enough", "if (++F->Whole == 6)", "if (++F->Whole == 3)"),
+    ("a flagged byte passed over", "if (F->WireErrors != wire && F->Asked) {", "if (0) {"),
+    ("an answer's place lost", "    F->ToldAt = (wh_u8)B->N;\n", ""),
+    ("a refused question counted", "    --F->Missed;\n", ""),
+    ("a half packet kept for ever", "} else if (half && F->Heard - F->ByteAt >= (wh_u32)(bat ? RMIF03_LATE_MS : RMIF03_HALF_MS)) {", "} else if (0) {"),
 ]
 
 
@@ -1131,11 +1165,33 @@ smb_stick_mutants = [
     ("stick does not scroll", "(RmiF03Streaming(&p->F03Port) || p->ElanStick)", "p->ElanStick"),
     ("pad without F03 masked differently", "p->IrqMask = p->IrqF01 | p->Irq2D |", "p->IrqMask = 4 | p->IrqF01 | p->Irq2D |"),
     ("a flagged byte splices two packets", "if (p->F03Port.WireErrors != wire) {", "if (0) {"),
-    ("framing trusted after a loss", "p->StickSkip = TRUE;", ";"),
     ("write entry without its count", "    e[2] = Count;", "    e[2] = Read ? Count : 0;"),
     ("write entry reused for another length", "m->Count == Count && (m->Flags & 1) == (Read ? 0 : 1)",
      "(!Read || m->Count == Count) && (m->Flags & 1) == (Read ? 0 : 1)"),
     ("failed data block not told", '            RmiFailed(p, TRUE, Addr, "data block", r);\n', ""),
+]
+
+# The recovery after lost transfers, over the model of rmimodel.h.
+smb_lost_mutants = [
+    ("lost status forgotten", "    p->Resync = 1;\n    if (RmiF03Streaming(&p->F03Port)) p->F03Owed = 1;\n", ""),
+    ("levels not read after a set-up", "        if (p->Kind == SMB_PAD_SYNAPTICS) p->Resync = 1;\n", ""),
+    ("set-up reads made once", "p->InSetup ? 3 : 1", "1"),
+    ("stick set-up not made again", "    p->F03Again = 1;\n", ""),
+    ("busy host cuts a command", "#define F03_WAIT_MS     2000", "#define F03_WAIT_MS     1"),
+    ("lost stick bytes not told", "    RmiF03Lost(&p->F03Port);\n    StickDoubtful(p);", "    StickDoubtful(p);"),
+    ("a held button let go by a lost read", "if (p->StickPs2Buttons && RmiF03Hold(&p->F03Port, p->StickKept)) p->StickKept = 1;", "if (0) ;"),
+    ("a release lost in an overrun kept", "    if (RmiF03Ran(&p->F03Port)) {", "    if (0) {"),
+    ("a lost release kept behind a mute stick", "else if (!RmiF03Keep(&p->F03Port)) StickLetGo(p);", ""),
+    ("stick never asked", "    if (!RmiF03Ask(&p->F03Port)) return;\n", "    return;\n"),
+    ("overrun not noticed", "            if (Now - p->LastStatus >= RMIF03_STALL_MS) RmiF03Stalled(&p->F03Port);\n            p->LastStatus", "            p->LastStatus"),
+    ("a pad reset at every set-up left without its levels", "p->StatusOwed = p->Resync = p->Levels = 1;", ";"),
+    ("the stick of such a pad never asked", "(!p->Resync || p->Levels)", "!p->Resync"),
+    ("buttons lost with their query", "    } else if (p->GpioKnown) {", "    } else if (0) {"),
+    ("a gap without bytes kept", "if (!(bits & p->IrqF03)) RmiF03Empty(&p->F03Port);", ""),
+    ("lost release kept", "    p->StickPs2Buttons &= level;\n", ""),
+    ("held button let go", "    UCHAR level = RmiF03Level(&p->F03Port);\n", "    UCHAR level = 0;\n"),
+    ("setting ignored", "p->F03Port.Word.Off = 1;", ";"),
+    ("the stick's word forgotten by a set-up", "    p->F03Port.Word = word;\n", ""),
 ]
 
 unset_mutants = [
@@ -1569,6 +1625,9 @@ def run_module_tests(selected):
             ], included_source="i2chid.c")
         if name == "tsmbstick" and passed:
             check_mutants(sources, opts, name, "SMBus F03 pad", "FAIL stick:", smb_stick_mutants,
+                          included_source="smbtp.c")
+        if name == "tsmblostnt" and passed:
+            check_mutants(sources, opts, name, "SMBus lost transfers", "FAIL ", smb_lost_mutants,
                           included_source="smbtp.c")
         if name == "tsmbtp" and passed:
             check_mutants(sources, opts, name, "SMBus RMI4 decoder", "FAIL rmi:", smb_rmi_mutants,

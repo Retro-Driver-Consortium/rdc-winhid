@@ -8,6 +8,8 @@ Profiles (usb-wdm-free's gamepad.md sections 1 and 5):
   x360      a wired Xbox 360-protocol pad, 2DC8:3106 (an 8BitDo id outside
             x360c's list, in rdcupad9.inf and rdcupad2.inf); vendor class
             interfaces ff/5d/01, ff/5d/03, ff/5d/02, ff/fd/13
+  x360ms    the same pad as another maker's, 0E6F:0201, that also answers the
+            Microsoft OS descriptor with the compatible ID XUSB10
   xone      an Xbox One S pad, 045E:02EA (GIP, ff/47/d0)
   series    an Xbox Series X|S pad, 045E:0B12 (GIP)
   xid       an original Xbox Controller S, 045E:0289 (XID, 58/42/00); a real
@@ -199,6 +201,8 @@ def receiver_ifaces():
 PROFILES = {
     'x360': dict(vid=0x2DC8, pid=0x3106, family='x360', cls=(0xFF, 0xFF, 0xFF), ep0=8, ifaces=x360_ifaces,
                  product='Xbox 360-protocol pad - SIMULATED'),
+    'x360ms': dict(vid=0x0E6F, pid=0x0201, family='x360', cls=(0xFF, 0xFF, 0xFF), ep0=8, ifaces=x360_ifaces,
+                   msos=True, product='Third-party 360 pad with the XUSB10 descriptor - SIMULATED'),
     'xone': dict(vid=0x045E, pid=0x02EA, family='gip', cls=(0xFF, 0x47, 0xD0), ep0=64, ifaces=gip_ifaces,
                  product='Xbox One S pad (GIP) - SIMULATED'),
     'series': dict(vid=0x045E, pid=0x0B12, family='gip', cls=(0xFF, 0x47, 0xD0), ep0=64, ifaces=gip_ifaces,
@@ -438,7 +442,7 @@ def gip_announce(profile, seq):
 
 class Model:
     def __init__(self, connection, trace, profile='x360', speed='full', hold=1.0, clock=time.monotonic,
-                 pads=1, events=()):
+                 pads=1, events=(), apart=0):
         self.connection, self.trace, self.profile = connection, trace, profile
         self.p = PROFILES[profile]
         self.family = self.p['family']
@@ -462,6 +466,7 @@ class Model:
         self.slot_known = [False] * 4   # receiver: presence answered per slot
         self.pads = pads                # receiver: slots 0..pads-1 hold a pad
         self.present = set(range(pads))
+        self.apart = apart              # receiver: slot n is this many pattern steps ahead of slot 0 times n
         self.events = sorted(events)    # receiver: (seconds, slot, present)
         self.pending_events = []
         self.config_t = None
@@ -469,6 +474,7 @@ class Model:
         self.guide_state = False
         self.counts = collections.Counter()
         self.step, self.step_t, self.state, self.sent = 0, None, PATTERN[0][1], None
+        self.sent_step = None
         self.next_announce = 0.0
         self.rx = bytearray()
 
@@ -569,7 +575,8 @@ class Model:
             ok = True
             for slot in sorted(self.present):
                 if self.slot_known[slot]:
-                    ok = self.interrupt_in(0x81 + slot * 2, receiver_report(s)) and ok
+                    own = PATTERN[(self.step + slot * self.apart) % len(PATTERN)][1] if self.apart else s
+                    ok = self.interrupt_in(0x81 + slot * 2, receiver_report(own)) and ok
             return ok
         if not self.powered:
             return False
@@ -627,8 +634,8 @@ class Model:
             if self.step == 0:
                 self.counts['cycles'] += 1
                 self.log('pattern_cycle', cycles=self.counts['cycles'])
-        if state != self.sent and self.report(state):
-            self.sent = state
+        if (state != self.sent or (self.apart and self.step != self.sent_step)) and self.report(state):
+            self.sent, self.sent_step = state, self.step
             self.log('input', step=name)
 
     def host_packet(self, endpoint, data):
@@ -730,6 +737,12 @@ class Model:
                 self.log('ds3_output', leds=payload[9], motors=payload[2] | payload[4])
             else:
                 self.log('ds3_out_unknown', data=payload.hex())
+        elif self.p.get('msos') and reqtype == 0x80 and request == 6 and value == 0x03EE:
+            result = bytes((18, 3)) + 'MSFT100'.encode('utf-16le') + bytes((0x90, 0))  # MS OS 1.0, vendor code 0x90
+            self.log('msos_string', requested=length)
+        elif self.p.get('msos') and reqtype == 0xC0 and request == 0x90 and index == 4:
+            result = struct.pack('<IHHB7xBB8s8s6x', 40, 0x0100, 4, 1, 0, 1, b'XUSB10', b'')
+            self.log('msos_compat_id', requested=length)
         elif reqtype & 0x60 == 0:
             if request == 6 and reqtype == 0x80:
                 dtype, number = value >> 8, value & 255
@@ -911,6 +924,8 @@ def main():
     ap.add_argument('--speed', choices=('full', 'high'), default='full')
     ap.add_argument('--hold', type=float, default=1.0, help='scale of each pattern step (1.0: 0.3-0.6 s)')
     ap.add_argument('--variant', choices=sorted(VARIANTS), default='', help='hidxpad: descriptor test variant')
+    ap.add_argument('--apart', type=int, default=0,
+                    help='receiver: each slot is this many steps ahead of the one before, so that they send differently')
     ap.add_argument('--pads', type=int, choices=(0, 1, 2, 3, 4), default=1, help='receiver: pads on slots 0..N-1')
     ap.add_argument('--join', action='append', default=[], metavar='SLOT:SECONDS',
                     help='receiver: a pad switches on on SLOT, SECONDS after configuration')
@@ -936,7 +951,7 @@ def main():
         print(f'xpad simulation ({args.profile}, {args.speed}) listening on 127.0.0.1:{args.port}', flush=True)
         connection, _ = server.accept()
         with connection:
-            model = Model(connection, trace, args.profile, args.speed, args.hold, pads=args.pads, events=events)
+            model = Model(connection, trace, args.profile, args.speed, args.hold, pads=args.pads, events=events, apart=args.apart)
             try:
                 model.run()
             except (EOFError, ConnectionResetError, BrokenPipeError, ConnectionAbortedError):

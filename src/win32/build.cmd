@@ -35,7 +35,7 @@ if /i "%~1"=="mon9x" (
   exit /b 0
 )
 
-for %%F in (hosted client winreport inventory hidclass usbview save window report privacy zip reportstore padmodel padset padpage padfind) do (
+for %%F in (hosted client savefile winreport inventory hidclass usbview save window report privacy zip reportstore padmodel padset padpage padfind) do (
   wcc386 %CF% -fo=%%F.obj "%SRC%\%%F.c" || goto failpop
 )
 for %%F in (rdchdiag snapblk snapexport hiddump usbdump rptout findings sha256) do (
@@ -84,7 +84,7 @@ for %%I in (rdchcf32 rdchcfn) do (
   >> %%I.lnk echo option nodefaultlibs, quiet, eliminate, start=_cf_start, stack=%CF_STACK_RESERVE%, map
   >> %%I.lnk echo runtime windows=3.10
   >> %%I.lnk echo name %%I.EXE
-  for %%F in (winreport report zip reportstore rdchdiag snapblk snapexport hiddump usbdump rptout findings sha256 inifmt rdchcrc rdchbind recover storeio storereg receipt calib rdchstat calcore calstore calstat callink calpipe serialwire calflow calui_logic calrecord portboot portfile realsys setupapply setupplan) do (
+  for %%F in (savefile winreport report zip reportstore rdchdiag snapblk snapexport hiddump usbdump rptout findings sha256 inifmt rdchcrc rdchbind recover storeio storereg receipt calib rdchstat calcore calstore calstat callink calpipe serialwire calflow calui_logic calrecord portboot portfile realsys setupapply setupplan) do (
     >> %%I.lnk echo file %%F.obj
   )
   for %%L in (kernel32 user32 gdi32 comdlg32 advapi32 uuid) do (

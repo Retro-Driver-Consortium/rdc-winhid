@@ -88,6 +88,11 @@ before applying the INFs.
   Before binding a PS/2 or SMBus instance, Setup checks the live Enum
   `Driver` values for other instances using the same class key. If the key
   is shared, Setup binds the target instance to a free class key.
+- On Windows 98 and Me, when only a USB touch screen or USB touch pad is
+  installed and `SYSTEM.INI` has `mouse=*vmd`, Setup puts Windows' own line
+  `mouse=*vmouse, msmouse.vxd` back. With `*vmd`, Windows 98 and 98 SE
+  stop with a blue screen when such a device or a USB mouse is used, and on
+  Me it does not work. Uninstall keeps Windows' own line.
 - While RDCMOU.DRV is active, uninstall restores mouse settings that
   still have the RDC values. It rolls back bindings still owned by RDCHID
   even if a different mouse driver has since been selected.
@@ -136,7 +141,8 @@ before applying the INFs.
   and Enum keys. When another live instance references the class key,
   Setup removes only the target's Enum binding values and uses a free
   class key if it reapplies the saved INF and driver. A saved unbound
-  controller stays unbound. `RDCSMBD.INF` adds no subkeys to the Enum or
+  controller stays unbound and has its name and class in Device Manager
+  again. `RDCSMBD.INF` adds no subkeys to the Enum or
   class instance. If a third-party driver took over the instance,
   uninstall leaves its binding in place.
 - Uninstall removes the installed wheel helper entries from both `load=`

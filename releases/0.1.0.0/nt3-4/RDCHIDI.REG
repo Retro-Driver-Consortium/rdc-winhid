@@ -1,0 +1,87 @@
+REGEDIT4
+; RDCHIDI.REG - register rdchidi.sys on Windows NT 4.0.
+; See docs/using/nt-settings.md for settings.
+; Setup moves an installed platform input service's values and disables it
+; after saving its Start value (record 0001, 7.7, task 5.8).
+; Register plati2c before RDCHIDI.
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\RDCHIDI]
+"DisplayName"="HID over I2C Device (RDC)"
+"Type"=dword:00000001
+"Start"=dword:00000001
+"ErrorControl"=dword:00000001
+"Group"="Pointer Port"
+"ImagePath"="System32\\drivers\\rdchidi.sys"
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\RDCHIDI\Parameters]
+"ReportWheel"=dword:00000001
+"DisableKeyboard"=dword:00000000
+"DisableMouse"=dword:00000000
+"MouseSpeed"=dword:00000064
+"MouseAccel"=dword:00000000
+"MouseInvertWheel"=dword:00000000
+"MouseSwapButtons"=dword:00000000
+"TouchpadGestures"=dword:00000001
+"TouchHoldTime"=dword:00000384
+"TouchTwoFingerTapTime"=dword:0000015e
+"TouchDoubleTapTime"=dword:000001f4
+"TouchTapSlop"=dword:000003e8
+"TouchDoubleTapSlop"=dword:000009c4
+"TouchScrollStep"=dword:00000a28
+"TouchZoomStep"=dword:0000000f
+"TouchRotation"=dword:00000000
+"TouchSwapXY"=dword:00000000
+"TouchInvertX"=dword:00000000
+"TouchInvertY"=dword:00000000
+"TouchXMin"=dword:00000000
+"TouchXMax"=dword:0000ffff
+"TouchYMin"=dword:00000000
+"TouchYMax"=dword:0000ffff
+"TouchHold"=dword:00000001
+"TouchTwoFingerTap"=dword:00000001
+"TouchTwoFingerScroll"=dword:00000001
+"TouchPinchZoom"=dword:00000001
+"TouchNaturalScroll"=dword:00000001
+"TouchHorizontalScroll"=dword:00000001
+"TouchDoubleTapSnap"=dword:00000001
+"TouchPenHold"=dword:00000000
+"TouchMultiFinger"=dword:00000001
+"TouchThreeFingerTap"=dword:00000001
+"TouchThreeFingerLeft"=dword:00000003
+"TouchThreeFingerRight"=dword:00000002
+"TouchThreeFingerUp"=dword:00000004
+"TouchThreeFingerDown"=dword:00000005
+"TouchFourFingerTap"=dword:00000000
+"TouchFourFingerLeft"=dword:00000006
+"TouchFourFingerRight"=dword:00000007
+"TouchFourFingerUp"=dword:00000000
+"TouchFourFingerDown"=dword:00000000
+"TouchZoomCtrlHold"=dword:00000000
+"TouchEnable"=dword:00000001
+"DebugLevel"=dword:00000001
+"DebugPort"=dword:00000000
+"BootWaitMs"=dword:000005dc
+"NoPollTimer"=dword:00000000
+"TimerResolution"=dword:00000001
+"ClockCheck"=dword:00000001
+"TouchpadTap"=dword:00000001
+"TouchpadTapTime"=dword:000000fa
+"TouchpadTapDrag"=dword:00000001
+"TouchpadScroll"=dword:00000002
+"TouchpadSpeed"=dword:00000064
+"TouchpadScrollSpeed"=dword:00000064
+"TouchpadAccel"=dword:00000001
+"TouchpadSwipe"=dword:00000001
+"TouchpadTwoFingerRight"=dword:00000001
+"TouchpadCornerRight"=dword:00000001
+"TouchpadEdgeScroll"=dword:00000002
+"I2cHid"=dword:00000001
+"TouchpadDragLock"=dword:00000000
+"TouchpadPinch"=dword:00000000
+"WheelMode"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Kbdclass\Parameters]
+"ConnectMultiplePorts"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Mouclass\Parameters]
+"ConnectMultiplePorts"=dword:00000001

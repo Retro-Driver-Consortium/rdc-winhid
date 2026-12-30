@@ -19,7 +19,7 @@ from build import (INF_NAMES, OUT, PAD, one_architecture, recover_and_sweep, SOU
                    output_dir, run, tool_env)
 
 HOST = TEST / "host"
-MODEL = re.compile(r"%([a-z0-9_]+)%\s*=\s*RDCUPAD\s*,\s*(USB\\VID_[0-9a-f]{4}&PID_[0-9a-f]{4})",
+MODEL = re.compile(r"%([a-z0-9_]+)%\s*=\s*RDCUPAD\s*,\s*(USB\\RDCUPAD_360\s*,\s*)?(USB\\VID_[0-9a-f]{4}&PID_[0-9a-f]{4})",
                    re.IGNORECASE | re.ASCII)
 X360C = """
 045E:028E 046D:C242 0738:CB02 0738:4716 0738:4718 0738:4726
@@ -219,7 +219,7 @@ BRIDGE_MUTANTS = (
     ('br-caps-size', 'JOYCAPS written past the size asked', 'rdcupjoy.c',
      'size < sizeof(caps) ? size : sizeof(caps)', 'sizeof(caps)'),
     ('br-absent', 'an empty slot answered as a pad', 'rdcupjoy.c',
-     'if (!ReadBridge(&br) || !br.Pad[joy].Present)', 'if (!ReadBridge(&br))'),
+     'return pad->Present != 0;', 'return TRUE;'),
     ('br-device', 'the device number off by one', 'rdcupjoy.c',
      'return GetPos((DWORD)id - 1,', 'return GetPos((DWORD)id & 1,'),
     ('br-buttons4', 'more than four buttons in JOYINFO', 'rdcupjoy.c',
@@ -232,6 +232,49 @@ BRIDGE_MUTANTS = (
      'XpBrRelease(br, keys, key);\r\n    XpBrFill(br, keys);', 'XpBrRelease(br, keys, key);'),
     ('br-shown-moves', 'a shown pad moved when a later one goes', 'rdcupbrc.c',
      'i < XP_BR_SHOWN; i++', 'i < XP_BR_SLOTS; i++'),
+    ('hid-version', 'a HID table of another version read', 'rdcupmrg.c',
+     'Get32(bytes + 4) != XP_HID_VERSION ||', ''),
+    ('hid-head', 'a head larger than the table', 'rdcupmrg.c',
+     '|| size < head ||', '||'),
+    ('hid-max', 'a table past 2048 bytes read', 'rdcupmrg.c',
+     'size > XP_HID_TABLE_MAX || ', ''),
+    ('hid-got', 'a table read past the bytes given', 'rdcupmrg.c',
+     'size > got || ', ''),
+    ('hid-align', 'sizes that are not multiples of four taken', 'rdcupmrg.c',
+     '(head & 3) || (entry & 3) ||', '0 ||'),
+    ('hid-count', 'a table of fewer than four entries read', 'rdcupmrg.c',
+     'payload / entry < XP_HID_PADS', 'payload / entry < XP_HID_PADS - 1'),
+    ('hid-present', 'any nonzero Present taken for a pad', 'rdcupmrg.c',
+     'if (out[i].Present != 1)', 'if (!out[i].Present)'),
+    ('hid-passthrough', 'pads renumbered before any HID pad', 'rdcupmrg.c',
+     'if (!m->Mixed) {', 'if (0) {'),
+    ('hid-moves', 'a HID pad moved by a new Xbox pad', 'rdcupmrg.c',
+     'n = Free(m, i);\r\n        if (n >= 0)', 'n = i;\r\n        if (n >= 0)'),
+    ('hid-serial', 'a pad plugged anew taken for the old one', 'rdcupmrg.c',
+     '&& hid[i].Serial == id->Serial)', ')'),
+    ('hid-unknown', 'numbers lost when a table does not come', 'rdcupmrg.c',
+     'if (hid) {\r\n                for', 'if (!hid)\r\n                gone[n] = 1;\r\n            else {\r\n                for'),
+    ('hid-follow', "the driver's move not followed", 'rdcupmrg.c',
+     'id->Slot = (XU32)i;\r\n                gone[n] = 0;', ''),
+    ('hid-twice', 'a pad shown twice', 'rdcupmrg.c',
+     'hidSeen[i] || Claimed(old, &hid[i]))', 'hidSeen[i])'),
+    ('hid-fill', 'a waiting pad left waiting', 'rdcupmrg.c',
+     'Fill(m, shown, old, hid);', ';'),
+    ('hid-fill-late', 'a new pad taking the number a waiting one is owed', 'rdcupmrg.c',
+     '    Fill(m, shown, old, hid);\r\n', ''),
+    ('hid-fill-unknown', 'a pad of a table that did not come moved into a shown number', 'rdcupmrg.c',
+     '(m->Id[k].Src == XP_MERGE_HID && hid))', 'm->Id[k].Src == XP_MERGE_HID)'),
+    ('hid-pov', 'a hat claimed for a pad with none', 'rdcupjoy.c',
+     'j->Axes & XP_JOY_HASPOV ?', '1 ?'),
+)
+
+
+# The attribute mark of record 0037, section 8.5, checked by rdcupdwt.c's bridge build.
+MARK_MUTANTS = (
+    ('mark-lost', 'the bridge image unmarked', 'rdcupdmd.c',
+     'a->Reserved[0] = 0x4452;', ''),
+    ('mark-other', 'another mark than the stand-in reads', 'rdcupdmd.c',
+     'a->Reserved[1] = 0x5042;', 'a->Reserved[1] = 0x4250;'),
 )
 
 
@@ -282,18 +325,20 @@ INF_MUTANTS = (
     ('inf-xp-version-floor', 'rdcupadx.inf',
      '%Provider%=Models,NTx86,NTamd64\r\n',
      '%Provider%=Models,NTx86.6.0,NTamd64\r\n'),
-    ('inf-360-pad-on-xp', 'rdcupadx.inf',
-     '%GIP%=RDCUPAD,USB\\VID_366C&PID_0005\r\n',
-     '%GIP%=RDCUPAD,USB\\VID_366C&PID_0005\r\n%GIP%=RDCUPAD,USB\\VID_045E&PID_028E\r\n'),
+    ('inf-360-pad-ahead-of-microsoft', 'rdcupadx.inf',
+     '[Models.NTx86]\r\n%X360%=RDCUPAD,USB\\RDCUPAD_360,USB\\VID_0079&PID_18D4\r\n',
+     '[Models.NTx86]\r\n%X360%=RDCUPAD,USB\\VID_0079&PID_18D4\r\n'),
 )
 
 
 def host_build(directory, front, optimization, replacement=None):
-    """front: False the portable cores, True the USB front end, "bridge" and "start" record 0037's parts."""
+    """front: False the portable cores, True the USB front end, "marked" the same as the pad image
+    with a bridge builds it, "bridge" and "start" record 0037's parts."""
     directory.mkdir(exist_ok=True)
     start = front == "start"
     bridge = front == "bridge"
-    front = front is True
+    marked = front == "marked"
+    front = front is True or marked
     name = "rdcupbst" if start else "rdcupbrt" if bridge else "rdcupdwt" if front else "rdcupdts"
     exe = directory / (name + ".exe")
     sources = [HOST / (name + ".c")]
@@ -305,7 +350,8 @@ def host_build(directory, front, optimization, replacement=None):
             f'"../../{included}"'.encode("ascii"), f'"{replacement.as_posix()}"'.encode("ascii")))
         sources = [altered]
     includes = [HOST / "padwdm", PAD, HOST] if front or start else [PAD, HOST]
-    names = ("rdcupdmd", *SOURCES) if front else ("rdcupbrc", *SOURCES) if bridge or start else SOURCES
+    names = (("rdcupdmd", *SOURCES) if front else ("rdcupbrc", "rdcupmrg", *SOURCES) if bridge
+             else ("rdcupbrc", *SOURCES) if start else SOURCES)
     sources.extend(replacement if replacement and replacement.stem == stem
                    else PAD / (stem + ".c") for stem in names)
     if front:
@@ -330,7 +376,7 @@ def host_build(directory, front, optimization, replacement=None):
         obj = directory / "host-test-res.obj"
         compile_step([bin_dir / "CVTRES.EXE", "/nologo", "/machine:IX86",
                       f"/out:{obj}", resource], directory, env)
-        warn = ["/W3", "/DRDCU_PLAT_HOST"] if front else ["/W3"] if bridge or start else ["/W4"]
+        warn = ["/W3", "/DRDCU_PLAT_HOST", *(["/DXP_WITH_BRIDGE"] if marked else [])] if front else ["/W3"] if bridge or start else ["/W4"]
         compile_step([bin_dir / "CL.EXE", "/nologo", "/WX", *warn, optimization,
                       *[f"/I{inc}" for inc in includes], f"/Fe{exe}", "/Fo.\\", *sources,
                       "/link", obj, *(["winmm.lib"] if bridge else [])],
@@ -344,7 +390,7 @@ def host_build(directory, front, optimization, replacement=None):
         env["WATCOM"] = str(watcom)
         compile_step([bin_dir / "wrc.exe", "-q", "-r", "-bt=nt", f"-i={directory}",
                       f"-fo={resource}", rc], directory, env)
-        warn = ["-w3", "-dRDCU_PLAT_HOST"] if front else ["-w3"] if start else ["-wx"]
+        warn = ["-w3", "-dRDCU_PLAT_HOST", *(["-dXP_WITH_BRIDGE"] if marked else [])] if front else ["-w3"] if start else ["-wx"]
         compile_step([bin_dir / "wcl386.exe", "-zq", *warn, "-we", "-bt=nt",
                       *[f"-i={inc}" for inc in includes], f"-fe={exe}", "-fo=.\\",
                       *sources, resource, *(["winmm.lib"] if bridge else [])],
@@ -406,7 +452,7 @@ def check_infs(infs, want):
     profiles = (
         (("models",), families, legacy),
         (("models",), families, nt),
-        (("models.ntx86", "models.ntamd64"), ("GIP", "XID", "DS3", "NSPRO"), nt),
+        (("models.ntx86", "models.ntamd64"), families, nt),
     )
     for name, (models, allowed, installs) in zip(INF_NAMES, profiles):
         sections = inf_sections(infs[name], name)
@@ -421,7 +467,11 @@ def check_infs(infs, want):
                 match = MODEL.fullmatch(line)
                 if not match:
                     raise ValueError(f"{label}: unexpected line {line}")
-                family, device = (item.upper() for item in match.groups())
+                family, device = match.group(1).upper(), match.group(3).upper()
+                # XP and later: the 360 pads are compatible ids alone, so Microsoft's driver ranks
+                # ahead; every other line, and every line of the other INFs, names a hardware id.
+                if bool(match.group(2)) != (name == "rdcupadx.inf" and family in ("X360", "X360W")):
+                    raise ValueError(f"{label}: wrong form for {family} {device}")
                 if family not in found:
                     raise ValueError(f"{label}: family {family} is not served here")
                 if device in seen:
@@ -434,14 +484,23 @@ def check_infs(infs, want):
             # No version floor: XP and every later system, both architectures.
             if sections.get("manufacturer") != ["%Provider%=Models,NTx86,NTamd64"]:
                 raise ValueError(f"{name}: [Manufacturer] is not the form for XP and later")
-            for arch, other in (("x86", "models.ntamd64"), ("amd64", "models.ntx86")):
+            for arch, keep, other in (("x86", "ntx86", "ntamd64"), ("amd64", "ntamd64", "ntx86")):
                 split = inf_sections(one_architecture(infs[name], arch), name)
-                if other in split or split["manufacturer"] != [
-                        "%Provider%=Models," + ("NTx86" if arch == "x86" else "NTamd64")]:
+                arch_tag = "NTx86" if arch == "x86" else "NTamd64"
+                tags = ",".join((arch_tag, arch_tag + ".6.0", arch_tag + ".6.2"))
+                if (any(section.startswith(f"models.{other}") for section in split) or
+                        split["manufacturer"] != ["%Provider%=Models," + tags]):
                     raise ValueError(f"{name}: the {arch} folder's INF keeps the other architecture")
-                keep = "models.ntx86" if arch == "x86" else "models.ntamd64"
-                if split[keep] != sections[keep]:
+                if split[f"models.{keep}"] != sections[f"models.{keep}"]:
                     raise ValueError(f"{name}: the {arch} folder's INF lost models")
+                # Vista and 7: of the 360 lines Microsoft's ids alone; Windows 8 and later: none.
+                every = [MODEL.fullmatch(line) for line in sections[f"models.{keep}"]]
+                for version, kept in ((".6.0", "USB\\VID_045E&"), (".6.2", None)):
+                    want_lines = [m.group(0) for m in every if m.group(1).upper() not in ("X360", "X360W")
+                                  or kept and m.group(3).upper().startswith(kept)
+                                  and not m.group(3).upper().endswith("&PID_028F")]
+                    if split.get(f"models.{keep}{version}") != want_lines:
+                        raise ValueError(f"{name}: models{version} of {arch} are not as expected")
         if name == "rdcupad2.inf":
             # Only Windows 2000 reads [Models]; XP and later find these decorated ones, which serve nothing.
             for section in ("models.ntx86.5.1", "models.ntamd64.5.2"):
@@ -511,7 +570,9 @@ def source_mutant(output, front, mutant):
         exe, env = host_build(directory, front, "/Od", replacement)
         result = run([exe], directory, env)
         match = re.search(r"^FAIL .*:\d+: .*", result.stdout, re.M)
-        if result.returncode == 0 or not match:
+        # Status 1 is the fixture's own failure; a fault is no reading, whatever
+        # it had printed before.
+        if result.returncode != 1 or not match:
             raise ValueError(f"NOT CAUGHT (exit {result.returncode})\n{result.stdout.rstrip()}")
         return True, f"mutant {name} ({rule}): caught, {match[0]}"
     except ERRORS as error:
@@ -522,6 +583,7 @@ def check_mutants(output, jobs, infs, want):
     cases = [(False, case) for case in PORTABLE_MUTANTS]
     cases.extend((True, case) for case in FRONT_MUTANTS)
     cases.extend(("bridge", case) for case in BRIDGE_MUTANTS)
+    cases.extend(("marked", case) for case in MARK_MUTANTS)
     cases.extend(("start", case) for case in START_MUTANTS)
     caught = 0
     with ThreadPoolExecutor(max_workers=jobs) as pool:
@@ -588,11 +650,12 @@ def main():
         print(f"padtest output: {output}", flush=True)
         ids_runner = None
         passed = True
-        for front in (False, True, "bridge", "start"):
+        for front in (False, True, "marked", "bridge", "start"):
             for compiler, optimization in (("msvc6", "/Od"), ("msvc6", "/O2"), ("ow2", "")):
                 name = "rdcupbst" if front == "start" else "rdcupbrt" if front == "bridge" else "rdcupdwt" if front else "rdcupdts"
-                label = f"{name} {compiler} {optimization}".rstrip()
-                directory = output / (name + "-" + compiler + optimization.lstrip("/"))
+                label = f"{name} {compiler} {optimization}".rstrip() + (" bridge image" if front == "marked" else "")
+                directory = output / (name + ("-marked" if front == "marked" else "") + "-" + compiler
+                                      + optimization.lstrip("/"))
                 try:
                     exe, env = host_build(directory, front, optimization)
                     result = run([exe], directory, env)

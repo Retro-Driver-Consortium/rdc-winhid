@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* s5-link: test/fakeinf.c infsetup.c portinf_select.c portinf_trust.c portinf_api.c portinf_logic.c setuplog.c */
-/* s5-tests: setup_install_remove setup_repeat setup_maker setup_maker_gone setup_maker_later setup_maker_filter setup_maker_filters setup_maker_cut setup_missing setup_inf_held setup_unattended setup_holds setup_loaded_image setup_blank setup_upgrade setup_declined setup_refused setup_i2c_moment setup_devices setup_compiled setup_trust setup_copy_fails setup_empty setup_token_away setup_cut_upgrade setup_cut_install setup_cut_remove setup_cut_maker setup_fault setup_smbus setup_smbus_none setup_cut_smbus setup_fault_smbus setup_listed setup_i2c setup_i2c_none setup_i2c_same setup_i2c_two setup_i2c_hubs setup_i2c_ctrls setup_i2c_used setup_i2c_left setup_cut_i2c setup_fault_i2c_1 setup_fault_i2c_2 setup_fault_i2c_3 setup_fault_i2c_4 setup_fault_i2c_5 setup_fault_i2c_6 setup_fault_i2c_7 setup_fault_i2c_8 setup_elan setup_cut_elan setup_touch setup_cut_touch setup_touchpad setup_cut_touchpad setup_screens setup_cut_screens setup_screens_windows setup_worker_pair setup_programs setup_pads setup_untried_touch setup_untried_apple setup_held setup_hidfiles setup_serial setup_serial_window setup_serial_refused setup_cut_serial setup_log */
+/* s5-tests: setup_install_remove setup_repeat setup_maker setup_maker_gone setup_maker_later setup_maker_filter setup_maker_filters setup_maker_cut setup_missing setup_inf_held setup_unattended setup_holds setup_loaded_image setup_blank setup_upgrade setup_declined setup_refused setup_tried setup_owed setup_rolled_back setup_stripped setup_i2c_moment setup_devices setup_compiled setup_trust setup_newer setup_given_back setup_kept setup_test_mode setup_copy_fails setup_empty setup_token_away setup_cut_upgrade setup_cut_install setup_cut_remove setup_cut_maker setup_cut_left setup_cut_choice setup_cut_recorded setup_left_rolled_back setup_child_refused setup_refusals setup_untried_keys setup_fault setup_smbus setup_smbus_none setup_cut_smbus setup_fault_smbus setup_listed setup_i2c setup_i2c_none setup_i2c_same setup_i2c_two setup_i2c_hubs setup_i2c_ctrls setup_i2c_used setup_i2c_left setup_cut_i2c setup_fault_i2c_1 setup_fault_i2c_2 setup_fault_i2c_3 setup_fault_i2c_4 setup_fault_i2c_5 setup_fault_i2c_6 setup_fault_i2c_7 setup_fault_i2c_8 setup_elan setup_elan_once setup_cut_elan setup_touch setup_cut_touch setup_touchpad setup_cut_touchpad setup_screens setup_cut_screens setup_screens_windows setup_worker_pair setup_programs setup_pads setup_untried_touch setup_untried_apple setup_held setup_hidfiles setup_serial setup_serial_window setup_serial_refused setup_cut_serial setup_log */
 #include <windows.h>
 #include <setupapi.h>
 #include <setjmp.h>
@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../infsetup.h"
+#include "../../../include/rdchver.h"
 #include "../setuplog.h"
 #include "../portinf_x86.h"
 #include "fakeinf.h"
@@ -197,10 +198,13 @@ static LONG WINAPI r_enum_key(HKEY key, DWORD index, LPSTR name, DWORD size)
 {
     const char *path = key_path(key);
     char last[8][128];
-    size_t n = strlen(path);
+    size_t n;
     unsigned i, k, seen = 0;
     if (fakeinf_take("RegEnumKeyA"))
         return ERROR_ACCESS_DENIED;
+    if (!path)                          /* a key of a device */
+        return ERROR_NO_MORE_ITEMS;
+    n = strlen(path);
     for (i = 0; i < live.count && seen < 8; ++i)
         if (below(live.value[i].path, path) && live.value[i].path[n]) {
             strcpy(last[seen], live.value[i].path + n + 1);
@@ -223,6 +227,20 @@ static LONG WINAPI r_enum_value(HKEY key, DWORD index, LPSTR name, LPDWORD chars
     unsigned i;
     if (fakeinf_take("RegEnumValueA"))
         return ERROR_ACCESS_DENIED;
+    if (!key_path(key)) {               /* a key of a device */
+        DWORD k = (DWORD)key;
+        /* The driver key: what Windows wrote, then what somebody added. The
+         * hardware key: one value. */
+        const char *is = k >= 0x1800 ? (index ? NULL : "Kept") :
+                         index == 0 ? "InfPath" : index == 1 ? "ProviderName" :
+                         index == 2 && fakeinf.device[k - 0x1000].driver_values ? "Kept" : NULL;
+        if (!is)
+            return ERROR_NO_MORE_ITEMS;
+        strcpy(name, is);
+        *chars = (DWORD)strlen(is);
+        *type = REG_DWORD;
+        return ERROR_SUCCESS;
+    }
     for (i = 0; i < live.count; ++i)
         if (live.value[i].name[0] && !_stricmp(live.value[i].path, key_path(key)) && !index--) {
             strcpy(name, live.value[i].name);
@@ -284,7 +302,7 @@ static const char *const driver[DRIVERS] = { "RDCPS2", "RDCSMB", "plati2c", "RDC
                                              "RDCUPAD" };
 static int loaded;                      /* its image cannot be replaced */
 static char image[DRIVERS][MAX_PATH];
-static struct { char from[MAX_PATH], to[MAX_PATH]; } waiting[32];
+static struct { char from[MAX_PATH], to[MAX_PATH]; int over; } waiting[32];
 static unsigned waits;
 static HANDLE mapped[DRIVERS];          /* the images of the running drivers */
 
@@ -403,7 +421,7 @@ static void pending_value(void)
     for (i = 0; i < waits; ++i) {
         n += (unsigned)sprintf(list + n, "\\??\\%s", waiting[i].from) + 1;
         if (waiting[i].to[0])
-            n += (unsigned)sprintf(list + n, "!\\??\\%s", waiting[i].to);
+            n += (unsigned)sprintf(list + n, "%s\\??\\%s", waiting[i].over ? "!" : "", waiting[i].to);
         list[n++] = 0;
     }
     list[n++] = 0;
@@ -425,6 +443,7 @@ static BOOL WINAPI k_move(LPCSTR from, LPCSTR to, DWORD flags)
             exit(3);
         }
         strcpy(waiting[waits].from, from);
+        waiting[waits].over = (flags & MOVEFILE_REPLACE_EXISTING) != 0;
         strcpy(waiting[waits++].to, to ? to : "");
         pending_value();
         return TRUE;
@@ -484,6 +503,25 @@ static void *resolve(const char *module, const char *name)
         if (!strcmp(own[i].name, name))
             return own[i].fn;
     return NULL;
+}
+
+/* The status program runs: asked to end, was its file still there? */
+static int tray_runs, tray_ended_first;
+
+int real_stop_status(const struct real_system *sys)
+{
+    char path[MAX_PATH];
+    (void)sys;
+    if (tray_runs < 0) {                /* one that cannot be ended */
+        tray_runs = 0;
+        return -1;
+    }
+    if (!tray_runs)
+        return 0;
+    tray_runs = 0;
+    sprintf(path, "%s\\RDCHID\\RDCHMON.EXE", base);
+    tray_ended_first = GetFileAttributesA(path) != (DWORD)-1;
+    return 1;
 }
 
 /* The Start menu: the names of the items that are there. */
@@ -674,6 +712,16 @@ static unsigned smbus, child;
 static struct fakeinf_device smbus_as_new;
 
 static int gamepad;                     /* a USB game pad without a driver */
+static int refused_mouse;               /* the problem with which the PS/2 driver does not start */
+static int elan_offered;                /* windows that had the ELAN tick row */
+static int blind_mouse;                 /* its status cannot be read while it has our filter */
+static int watch_chosen;                /* note what the record says at each bind */
+static char chosen_at_bind[64], kept_at_bind[64];
+static int note_broken;                 /* the note of the filters read as none */
+static int watch_filters;               /* note the filters on record at each bind */
+static char noted_at_bind[64];
+static unsigned noted_first;            /* the call after which the note was first seen */
+static int has_filter(const char *name);
 static unsigned padusb;
 static int keys_only;                   /* the HID device on I2C is a keyboard alone */
 
@@ -706,6 +754,7 @@ static int unlisted;                    /* 1 a touch screen that no INF names, 2
 static int untried_pens;                /* the screens carry an untried id */
 /* An ELAN screen on the bus: its node is there after a start with the bus setting. */
 static int elan_screen, elan_made;
+static int bus_read = -1;               /* the bus driver's setting as it loaded */
 static unsigned elan_node;
 #define ELAN_SETTING SERVICE "plati2c\\Parameters"
 static char plan[65536];                 /* the text of the last question */
@@ -810,12 +859,40 @@ static void tick(unsigned ordinal, const char *what)
     unsigned i;
     struct fakeinf_device *d, *p;
     int runs;
+    if (watch_chosen && !strcmp(what, "DIF_INSTALLDEVICE")) {
+        struct value *v = find(RECORD "\\Devices\\000", "Choosing");
+        strcpy(chosen_at_bind, v ? (const char *)v->data : "");
+        v = find(RECORD "\\Devices\\000", "Chosen");
+        strcpy(kept_at_bind, v ? (const char *)v->data : "");
+    }
+    if (watch_filters && !strcmp(what, "DIF_INSTALLDEVICE")) {
+        struct value *v = find(RECORD "\\Devices\\000", "PresentUpper");
+        if (v)
+            strcpy(noted_at_bind, (const char *)v->data);
+    }
+    if (watch_filters) {
+        struct value *v = find(RECORD "\\Devices\\000", "PresentInf");
+        if (v && !noted_first)
+            noted_first = ordinal - 1;
+        note_broken |= v && !strcmp((const char *)v->data, "-");
+    }
     for (i = 0; ctrls && i < 2; ++i) {
         unsigned c = i ? bus : empty_bus;
         d = &fakeinf.device[c];
         if (!ctrl_up[i] && d->driver_key && !strcmp(d->service, "plati2c")) {
             ctrl_late[i] = ctrl_up[!i];
             ctrl_up[i] = 1;
+        }
+    }
+    d = &fakeinf.device[bus];
+    if (elan_screen && i2c && bus_read < 0 && d->driver_key && !strcmp(d->service, "plati2c")) {
+        struct value *v = find(ELAN_SETTING, "I2cProtocolNodes");
+        bus_read = v && *(DWORD *)v->data;
+        if (bus_read && !elan_made) {
+            elan_node = make_kid("PLATI2C\\ELAN0001\\1", bus, "PLATI2C\\ELAN0001", SYSTEM, "plati2c", 0);
+            /* A touch screen: its pointer is a child of its own. */
+            make_kid("RDCHIDI\\MOUSE\\9", elan_node, "RDCHIDI\\Mouse", MOUSE, "RDCHIDI", 0);
+            elan_made = 1;
         }
     }
     for (i = 0; i < kids; ++i) {
@@ -836,6 +913,10 @@ static void tick(unsigned ordinal, const char *what)
     if (refused && screen[0] && (!_stricmp(fakeinf.device[screen[0]].service, "RDCUTPAD") ||
                                  !_stricmp(fakeinf.device[screen[0]].service, "RDCTOUCH")))
         fakeinf.device[screen[0]].problem = 10;
+    if (refused_mouse && has_filter("RDCPS2"))
+        fakeinf.device[mouse].problem = (unsigned)refused_mouse;
+    if (blind_mouse)
+        fakeinf.device[mouse].status_fails = has_filter("RDCPS2");
     if (refused && gamepad && !_stricmp(fakeinf.device[padusb].service, "RDCUPAD"))
         fakeinf.device[padusb].problem = 10;
     /* Also between our removal of them and the bind, as at a prompt. */
@@ -860,11 +941,23 @@ static void u_text(const char *t)
         strcat(text, t);
 }
 static int u_log(void) { return 1; }
+static int bound_at_question;           /* Windows binds the pad while a question stands */
+static void pad_driver(const char *inf, const char *service);
+static void rdc_package_pad(const char *provider);
+static char *rename_asked;      /* a device's name that Windows changes after the question */
 static int u_show(int question)
 {
     asked += question;
+    if (question && bound_at_question == 1)
+        pad_driver("xusb21.inf", "xusb21");
+    if (question && bound_at_question == 2) {
+        fakeinf_driver_key(padusb, NULL, NULL, NULL, NULL, NULL);
+        strcpy(fakeinf.device[padusb].service, "xusb21");
+    }
     if (question)
         warned = strstr(strcpy(plan, text), "This driver stops working") != NULL;
+    if (question && rename_asked)
+        strcpy(rename_asked, "Renamed");
     return question ? answer : 1;
 }
 /* What the user does in the window's serial row, once: the list text to
@@ -885,6 +978,7 @@ static struct setup_devices shown_rows; /* as the window last got them */
 static int hands_off, cancelling;
 static int stuck_ticks;                /* untried rows ticked with no device */
 static int tick_elan;                  /* tick the ELAN row, once */
+static int row_said_untried;           /* a row of the page that says it was never tried */
 static int one_pick, one_unpick;       /* of each kind picked or cleared, the first alone */
 static char cleared[SETUP_DEVICE_ROWS][SETUP_DEVICE_ID];
 static unsigned clears;
@@ -956,8 +1050,13 @@ static int u_choose(int question, struct inf_setup_choice *c)
     chosen += c->screens_offered;
     {
         int u;
-        for (u = 0; u < c->untried_count; ++u)
+        for (u = 0; u < c->untried_count; ++u) {
             stuck_ticks += c->untried[u].on && !c->untried[u].found;
+            elan_offered += strstr(c->untried[u].label, "ELAN") != NULL;
+        }
+        for (u = 0; u < c->untried_count; ++u)
+            row_said_untried |= strstr(c->untried[u].label, "Untried") != NULL ||
+                                strstr(c->untried[u].description, "been tried") != NULL;
         for (u = 0; u < c->untried_count; ++u)
             if (tick_elan && c->untried[u].usable && strstr(c->untried[u].label, "ELAN")) {
                 tick_elan = 0;
@@ -984,7 +1083,12 @@ static int u_choose(int question, struct inf_setup_choice *c)
     c->screens = !c->screens;
     return 2;
 }
-static struct inf_setup_ui ui = { u_clear, u_text, u_log, u_show, u_choose };
+static int asks_installs;        /* what the engine said the last question's plan does */
+static void u_asks(int installs)
+{
+    asks_installs = installs;
+}
+static struct inf_setup_ui ui = { u_clear, u_text, u_log, u_show, u_choose, NULL, NULL, u_asks };
 
 static void put_file(const char *dir, const char *name, const char *data)
 {
@@ -1228,6 +1332,7 @@ static void world(unsigned long major, unsigned long minor, int maker)
     loaded = opened = 0;
     waits = 0;
     elan_made = 0;
+    bus_read = -1;
     if (elan_screen)
         add("SYSTEM\\CurrentControlSet\\Enum\\ACPI\\ELAN0001", "Class");
     put_file(dir, "hidclass.sys", "Windows' own");
@@ -1311,7 +1416,9 @@ static void world(unsigned long major, unsigned long minor, int maker)
         }
     }
     if (gamepad)
-        padusb = (unsigned)fakeinf_device(PAD_ID "\\1", -1, PAD_ID, "", SYSTEM, 1);
+        padusb = (unsigned)fakeinf_device(PAD_ID "\\1", -1, PAD_ID,
+                                          gamepad == 2 ? "USB\\DevClass_00|USB\\COMPOSITE" : "",
+                                          SYSTEM, 1);
     if (untried_there)
         utry = (unsigned)fakeinf_device(UTRY_ID "\\1", -1, UTRY_ID, "USB\\Class_FF", SYSTEM, 1);
     if (apple_there) {
@@ -1499,6 +1606,13 @@ static int touch_is(int ours)
 #define RUN "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define REMOVE_ENTRY "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RDC WinHID"
 
+/* The entry's name carries the version: Windows 2000 shows nothing else. */
+static int arp_name_versioned(void)
+{
+    const struct value *v = find(REMOVE_ENTRY, "DisplayName");
+    return v && !strcmp((const char *)v->data, "RDC WinHID " RDCH_PRODUCT_VERSION);
+}
+
 static int programs_are(int there)
 {
     char path[MAX_PATH];
@@ -1515,7 +1629,8 @@ static int programs_are(int there)
     for (i = 0; i < 8; ++i)
         n += menu[i][0] != 0;
     return (n != 0) == there && (find(RUN, "RdcHidMon") != NULL) == there &&
-           (find(REMOVE_ENTRY, "UninstallString") != NULL) == there;
+           (find(REMOVE_ENTRY, "UninstallString") != NULL) == there &&
+           (!there || arp_name_versioned());
 }
 
 static int installed(void)
@@ -1607,7 +1722,8 @@ static void next_start(void)
     for (i = 0; i < waits; ++i)
         if (GetFileAttributesA(waiting[i].from) != (DWORD)-1) {
             if (waiting[i].to[0]) {
-                DeleteFileA(waiting[i].to);
+                if (waiting[i].over)
+                    DeleteFileA(waiting[i].to);
                 MoveFileA(waiting[i].from, waiting[i].to);
             } else
                 DeleteFileA(waiting[i].from);
@@ -1635,13 +1751,7 @@ static void next_start(void)
         fakeinf.device[bus] = bus_as_new;
     start_critical(smbus, "smbus");
     start_critical(bus, "other");
-    if (elan_screen && !elan_made && find(ELAN_SETTING, "I2cProtocolNodes") &&
-        !strcmp(fakeinf.device[bus].service, "plati2c")) {
-        elan_node = make_kid("PLATI2C\\ELAN0001\\1", bus, "PLATI2C\\ELAN0001", SYSTEM, "plati2c", 0);
-        /* A touch screen: its pointer is a child of its own. */
-        make_kid("RDCHIDI\\MOUSE\\9", elan_node, "RDCHIDI\\Mouse", MOUSE, "RDCHIDI", 0);
-        elan_made = 1;
-    }
+    bus_read = -1;                      /* the drivers load anew */
     for (i = 0; (int)i < touch; ++i)
         find_parts(screen[i]);
     /* Read on Windows 2000, XP and 7 after a removal and a restart: under
@@ -1777,6 +1887,489 @@ static void cuts(enum setup_operation operation, int maker)
             }
     CHECK(at > 50);
     x64 = 0;
+}
+
+/* A first run cut anywhere in the writing of its record: once that names the
+ * cleared row or any device, a later unattended run leaves the row. */
+static void setup_cut_left(void)
+{
+    unsigned at;
+    int lost, cut, held = 0;
+    gamepad = 1;
+    for (lost = 0; lost < 2; ++lost)
+        for (at = 1, cut = 1; cut; ++at) {
+            int recorded;
+            world(5, 0, 0);
+            unpick = 1U << DEVICE_PS2;
+            cut = cut_run(SETUP_INSTALL, at, lost);
+            unpick = 0;
+            recorded = key_there(RECORD "\\Devices") || find(RECORD "\\Left", fakeinf.device[mouse].id);
+            if (!cut || (recorded && state("installed")))
+                continue;
+            next_start();
+            run(SETUP_INSTALL, SETUP_UNATTENDED);
+            if (!recorded)
+                continue;
+            CHECK(result.code == EXIT_RESTART || result.code == EXIT_DONE ||
+                  (find(RECORD, "Choosing") && result.code == EXIT_REFUSED));
+            ++held;
+            if (has_filter("RDCPS2")) {
+                printf("%s FAIL cut %u lost %d: the mouse cleared in the window is taken\n", current, at, lost);
+                ++errors;
+                break;
+            }
+        }
+    CHECK(held > 2);
+}
+
+/* Windows takes the packages without a question, also before a first
+ * installation: an unattended run can then go on. */
+static void signed_packages(void)
+{
+    unsigned i;
+    for (i = 0; i < FAKEINF_CATALOGS; ++i)
+        fakeinf.catalog[i].trust = FAKEINF_WHQL;
+}
+
+/* Two rows cleared, a first run cut anywhere: once anything of its record is
+ * on the disk, an unattended run takes neither. What it could not learn it
+ * leaves to an attended run. */
+static void setup_cut_choice(void)
+{
+    unsigned at;
+    int lost, cut, held = 0, served = 0;
+    gamepad = pad = 1;
+    for (lost = 0; lost < 2; ++lost)
+        for (at = 1, cut = 1; cut; ++at) {
+            int recorded;
+            world(5, 1, 0);
+            signed_packages();
+            unpick = (1U << DEVICE_PS2) | (1U << DEVICE_USB_PAD);
+            cut = cut_run(SETUP_INSTALL, at, lost);
+            unpick = 0;
+            recorded = key_there(RECORD);
+            if (!cut || !recorded || state("installed"))
+                continue;
+            next_start();
+            /* A listing changes nothing of it. */
+            run(SETUP_UNINSTALL, SETUP_PREVIEW);
+            CHECK(key_there(RECORD));
+            run(SETUP_INSTALL, SETUP_UNATTENDED);
+            ++held;
+            served += result.code == EXIT_DONE || result.code == EXIT_RESTART;
+            if (has_filter("RDCPS2") || runs(padusb, "RDCUPAD")) {
+                printf("%s FAIL cut %u lost %d: a row cleared in the window is taken\n",
+                       current, at, lost);
+                ++errors;
+                break;
+            }
+            /* The window asks again, and its answer holds. */
+            next_start();
+            pick = 1U << DEVICE_USB_PAD;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            pick = 0;
+            CHECK(runs(padusb, "RDCUPAD") && !find(RECORD, "Choosing"));
+        }
+    /* Some of the unattended runs went on and installed the rest. */
+    CHECK(held > 4 && served > 0);
+    gamepad = pad = 0;
+}
+
+/* The same for a mouse an earlier run recorded and did not come to bind,
+ * cleared in the window of the next run and that one cut. */
+static void setup_cut_recorded(void)
+{
+    unsigned at, bind = 0, k;
+    int lost, cut = 1, held = 0, ahead = 0;
+    pad = 1;                            /* a second row, which stays */
+    world(5, 1, 0);
+    signed_packages();
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    for (k = 1; k <= fakeinf.traced && !bind; ++k)
+        if (!strcmp(fakeinf.trace[k - 1], "DIF_INSTALLDEVICE"))
+            bind = k;
+    CHECK(bind);
+    for (lost = 0; lost < 2; ++lost)
+    for (at = 1, cut = 1; cut && !errors; ++at) {
+        world(5, 1, 0);
+        signed_packages();
+        CHECK(cut_run(SETUP_INSTALL, bind, 0));
+        next_start();
+        unpick = 1U << DEVICE_PS2;
+        cut = cut_run(SETUP_INSTALL, at, lost);
+        unpick = 0;
+        if (!cut || (!find(RECORD, "Choosing") &&
+                     !find(RECORD "\\Left", fakeinf.device[mouse].id)))
+            continue;
+        next_start();
+        run(SETUP_INSTALL, SETUP_UNATTENDED);
+        ++held;
+        ahead += lost && !find(RECORD "\\Left", fakeinf.device[mouse].id);
+        CHECK(!has_filter("RDCPS2"));
+    }
+    /* Where what was not flushed is lost, the mark is on the disk before the
+     * list changes: there is a cut that leaves the mark alone. */
+    CHECK(held > 2 && ahead > 0);
+    pad = 0;
+}
+
+/* A first installation that fails and is taken back keeps what was left out:
+ * no unattended run installs it. */
+static void setup_left_rolled_back(void)
+{
+    gamepad = 1;
+    world(5, 1, 0);
+    signed_packages();
+    fakeinf.device[padusb].bind_fails = 1;
+    unpick = 1U << DEVICE_PS2;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    unpick = 0;
+    CHECK(result.code == EXIT_FAILED && !has_filter("RDCPS2") && !state("installing"));
+    CHECK(find(RECORD "\\Left", fakeinf.device[mouse].id));
+    fakeinf.device[padusb].bind_fails = 0;
+    next_start();
+    run(SETUP_INSTALL, SETUP_UNATTENDED);
+    CHECK(runs(padusb, "RDCUPAD") && !has_filter("RDCPS2"));
+    gamepad = 0;
+}
+
+/* The pointer a controller shows: its refusal is the user's, and a trust error
+ * of a package Windows takes without a question is not. */
+static void setup_child_refused(void)
+{
+    unsigned at = 0, i, n, installs;
+    int asked;
+    pad = 1;
+    for (asked = 0; asked < 2; ++asked) {
+        world(5, 1, 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        for (i = 1, n = 0, at = 0; i <= fakeinf.traced; ++i)
+            if (!strcmp(fakeinf.trace[i - 1], "DIF_INSTALLDEVICE") && ++n == 3)
+                at = i;
+        CHECK(at);
+        world(5, 1, 0);
+        fakeinf.fault_at = at;
+        fakeinf.fault_error = 0x800B0109UL;
+        fakeinf.policy_machine = asked;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        fakeinf.fault_at = 0;
+        fakeinf.policy_machine = 0;
+        CHECK(!strstr(result.report, "did not get your permission") == !asked);
+        installs = fakeinf.device[child].installs;
+        next_start();
+        run(SETUP_INSTALL, SETUP_UNATTENDED);
+        CHECK((fakeinf.device[child].installs == installs) == !!asked);
+        if (asked) {
+            next_start();
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            CHECK(fakeinf.device[child].installs > installs &&
+                  !find(RECORD "\\Left", fakeinf.device[child].id));
+        }
+    }
+    /* Cut with the pointer recorded and not bound, then refused when asked
+     * again: no unattended run tries it. The first turn finds that call. */
+    for (i = 0, at = 0; i < 2; ++i) {
+        unsigned k, cut_at_bind;
+        world(5, 1, 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        for (k = 1, n = 0, cut_at_bind = 0; k <= fakeinf.traced; ++k)
+            if (!strcmp(fakeinf.trace[k - 1], "DIF_INSTALLDEVICE") && ++n == 3)
+                cut_at_bind = k;
+        world(5, 1, 0);
+        CHECK(cut_run(SETUP_INSTALL, cut_at_bind, 0));
+        next_start();
+        fakeinf.fault_at = i ? at : 0;
+        fakeinf.fault_error = 0x800B0109UL;
+        fakeinf.policy_machine = 1;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        fakeinf.fault_at = 0;
+        fakeinf.policy_machine = 0;
+        for (k = 1; !i && k <= fakeinf.traced; ++k)
+            if (!strcmp(fakeinf.trace[k - 1], "DIF_INSTALLDEVICE"))
+                at = k;
+    }
+    CHECK(at && strstr(result.report, "did not get your permission"));
+    installs = fakeinf.device[child].installs;
+    next_start();
+    signed_packages();
+    run(SETUP_INSTALL, SETUP_UNATTENDED);
+    CHECK(result.code == EXIT_DONE || result.code == EXIT_RESTART);
+    CHECK(fakeinf.device[child].installs == installs);
+    pad = 0;
+}
+
+/* What the user refused is never installed unasked: at a first installation
+ * that is taken back, for a device a cut run had recorded, and behind a
+ * controller. */
+/* Installed, then the mouse runs another driver again: Windows' own after an
+ * upgrade of Windows, or a maker's with its filter. The next run binds ours
+ * again. */
+static void maker_driver(void);
+static void other_driver(int maker)
+{
+    world(5, 1, !maker);
+    if (maker)
+        fakeinf.next_oem = 1;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    if (maker)
+        maker_driver();
+    else {
+        fakeinf_driver_key(mouse, "msmouse.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Microsoft");
+        fakeinf.device[mouse].upper_len = 0;
+        strcpy(fakeinf.device[mouse].service, "i8042prt");
+    }
+}
+
+static void refuse_at(unsigned at)
+{
+    fakeinf.fault_at = at;
+    fakeinf.fault_error = 0x800B0109UL;
+    fakeinf.policy_machine = at != 0;
+}
+
+/* Refused there. The driver from before was never replaced, so it is not
+ * installed again: only its filters come back. A cut at any call from the
+ * refusal to the end of the run leaves the mouse on that driver, and what the
+ * cut left out is put right by the runs after it. */
+static void refused_rebind(int maker)
+{
+    const char *inf = maker ? "oem0.inf" : "msmouse.inf";
+    unsigned first, last, at, installs, bare = 0, back = 0;
+    int lost;
+    other_driver(maker);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    first = fakeinf_trace_find("DIF_INSTALLDEVICE", 1);
+    CHECK(first);
+    /* The run that is not cut. */
+    other_driver(maker);
+    refuse_at(first);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    refuse_at(0);
+    last = fakeinf.traced;
+    CHECK(last > first && !fakeinf_trace_find("DIF_INSTALLDEVICE", first + 1));
+    CHECK(!strcmp(fakeinf.device[mouse].inf_path, inf) && has_filter("MakTP") == maker);
+    signed_packages();
+    next_start();
+    installs = fakeinf.device[mouse].installs;
+    run(SETUP_INSTALL, SETUP_UNATTENDED);
+    CHECK(fakeinf.device[mouse].installs == installs);
+    for (lost = 0; lost < 4; ++lost) {
+        int kept_before = 0;
+        for (at = first + 1; at <= last && !errors; ++at) {
+            int kept_now, whole;
+            other_driver(maker);
+            refuse_at(first);
+            CHECK(cut_run(SETUP_INSTALL, at, lost));
+            refuse_at(0);
+            next_start();
+            CHECK(mouse_starts() && !strcmp(fakeinf.device[mouse].inf_path, inf) && !has_filter("RDCPS2"));
+            /* The refusal is on the disk before anything of the driver goes
+             * back, and stays there. */
+            kept_now = find(RECORD "\\Left", fakeinf.device[mouse].id) != NULL;
+            whole = has_filter("MakTP") == maker;
+            CHECK(kept_now || !kept_before);
+            CHECK(kept_now || !maker || !whole || (lost & 2));
+            kept_before = kept_now;
+            bare += kept_now && !whole;
+            back += kept_now && whole;
+            signed_packages();
+            installs = fakeinf.device[mouse].installs;
+            run(SETUP_INSTALL, SETUP_UNATTENDED);
+            CHECK(!kept_now || (fakeinf.device[mouse].installs == installs && !has_filter("RDCPS2")));
+            next_start();
+            CHECK(mouse_starts());
+            /* The removal gives the maker's driver from before Setup back, or
+             * leaves the one that came later, each with its filter. */
+            run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+            next_start();
+            CHECK(mouse_starts() && !strcmp(fakeinf.device[mouse].inf_path, "oem0.inf") && !has_filter("RDCPS2") &&
+                  has_filter("MakTP") && state(NULL));
+            if (errors)
+                printf("maker %d lost %d cut at %u of %u to %u\n", maker, lost, at, first, last);
+        }
+    }
+    CHECK(back && (!maker || bare));
+}
+
+/* The same for a recorded controller that another driver serves again. */
+static void refused_controller(void)
+{
+    unsigned first = 0, installs, i;
+    i2c = 1;
+    for (i = 0; i < 2; ++i) {           /* the first turn finds the call */
+        world(5, 1, 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        next_start();
+        fakeinf_driver_key(bus, NULL, NULL, NULL, NULL, NULL);
+        fakeinf.device[bus].service[0] = 0;
+        fakeinf.fault_at = first;
+        fakeinf.fault_error = 0x800B0109UL;
+        fakeinf.policy_machine = i;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        fakeinf.fault_at = 0;
+        fakeinf.policy_machine = 0;
+        if (!i)
+            first = fakeinf_trace_find("DIF_INSTALLDEVICE", 1);
+    }
+    CHECK(first && strstr(result.report, "did not get your permission"));
+    CHECK(find(RECORD "\\Left", fakeinf.device[bus].id));
+    next_start();
+    signed_packages();
+    installs = fakeinf.device[bus].installs;
+    run(SETUP_INSTALL, SETUP_UNATTENDED);
+    CHECK(fakeinf.device[bus].installs == installs);
+    i2c = 0;
+}
+
+static void setup_refusals(void)
+{
+    unsigned at, k, n, i;
+    int recorded;
+    refused_rebind(0);
+    refused_rebind(1);
+    refused_controller();
+    for (recorded = 0; recorded < 2; ++recorded) {
+        unsigned first = 0, again = 0;
+        for (i = 0; i < 2; ++i) {       /* the first turn finds the calls */
+            world(5, 1, 0);
+            if (i && recorded) {
+                CHECK(cut_run(SETUP_INSTALL, first, 0));
+                next_start();
+            }
+            fakeinf.fault_at = i ? (recorded ? again : first) : 0;
+            fakeinf.fault_error = 0x800B0109UL;
+            fakeinf.policy_machine = 1;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            fakeinf.fault_at = 0;
+            fakeinf.policy_machine = 0;
+            if (!i) {
+                first = again = fakeinf_trace_find("DIF_INSTALLDEVICE", 1);
+                if (recorded) {         /* the call of the run after the cut */
+                    world(5, 1, 0);
+                    CHECK(cut_run(SETUP_INSTALL, first, 0));
+                    next_start();
+                    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                    again = fakeinf_trace_find("DIF_INSTALLDEVICE", 1);
+                }
+            }
+        }
+        CHECK(first && again && strstr(result.report, "did not get your permission"));
+        CHECK(!has_filter("RDCPS2") && find(RECORD "\\Left", fakeinf.device[mouse].id));
+        next_start();
+        signed_packages();
+        run(SETUP_INSTALL, SETUP_UNATTENDED);
+        CHECK(!has_filter("RDCPS2"));
+    }
+    /* A child, at a first installation where nothing else stays. */
+    pad = 1;
+    for (i = 0, at = 0; i < 2; ++i) {
+        world(5, 1, 0);
+        fakeinf.fault_at = i ? at : 0;
+        fakeinf.fault_error = 0x800B0109UL;
+        fakeinf.policy_machine = 1;
+        unpick = 1U << DEVICE_PS2;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        unpick = 0;
+        fakeinf.fault_at = 0;
+        fakeinf.policy_machine = 0;
+        for (k = 1, n = 0; !i && k <= fakeinf.traced; ++k)
+            if (!strcmp(fakeinf.trace[k - 1], "DIF_INSTALLDEVICE") && ++n == 2)
+                at = k;
+    }
+    CHECK(at && find(RECORD "\\Left", fakeinf.device[child].id));
+    {
+        unsigned installs = fakeinf.device[child].installs;
+        next_start();
+        signed_packages();
+        run(SETUP_INSTALL, SETUP_UNATTENDED);
+        CHECK(fakeinf.device[child].installs == installs);
+    }
+    pad = 0;
+}
+
+/* The node of an untried panel that had no driver goes only with a removal,
+ * and only where its keys held nothing before. */
+static void setup_untried_keys(void)
+{
+    static const unsigned long systems[][3] = { { 5, 1, 0 }, { 6, 1, 1 } };
+    unsigned i, removals;
+    int how;
+    untried_there = 1;
+    for (i = 0; i < 2; ++i)
+        for (how = 0; how < 7; ++how) {
+            x64 = systems[i][2] != 0;
+            world(systems[i][0], systems[i][1], 0);
+            fakeinf.device[utry].hardware_values = how == 0;
+            args.untried_touch = 1;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            CHECK(runs(utry, "RDCTOUCH"));
+            args.untried_touch = 0;
+            next_start();
+            removals = fakeinf.device[utry].removals;
+            if (how == 0) {             /* values there before: it stays */
+                run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                CHECK(fakeinf.device[utry].removals == removals && !runs(utry, "RDCTOUCH") &&
+                      result.code == EXIT_RESTART);
+            } else if (how == 1) {      /* /restore, then the removal */
+                fakeinf.device[utry].problem = 10;
+                args.restore = 1;
+                run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                args.restore = 0;
+                fakeinf.device[utry].problem = 0;
+                CHECK(fakeinf.device[utry].removals == removals && !runs(utry, "RDCTOUCH"));
+                next_start();
+                run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                CHECK(fakeinf.device[utry].removals == removals + 1);
+            } else if (how == 6) {      /* disabled in a hardware profile */
+                char path[256];
+                sprintf(path, "SYSTEM\\CurrentControlSet\\Hardware Profiles\\0001\\"
+                        "System\\CurrentControlSet\\Enum\\%s", fakeinf.device[utry].id);
+                add(path, "CSConfigFlags");
+                run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                CHECK(fakeinf.device[utry].removals == removals && !runs(utry, "RDCTOUCH") &&
+                      result.code == EXIT_RESTART);
+            } else if (how >= 4) {      /* something written there since */
+                if (how == 4)
+                    fakeinf.device[utry].hardware_values = 1;
+                else
+                    fakeinf.device[utry].driver_values = 1;
+                run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                CHECK(fakeinf.device[utry].removals == removals && !runs(utry, "RDCTOUCH") &&
+                      result.code == EXIT_RESTART);
+            } else {
+                /* The null driver fails: nothing is removed, and a later run
+                 * can try again. The first turn finds that call. */
+                unsigned at = 0, k;
+                int turn;
+                for (turn = 0; turn < 2; ++turn) {
+                    world(systems[i][0], systems[i][1], 0);
+                    fakeinf.device[utry].hardware_values = how == 3;
+                    args.untried_touch = 1;
+                    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                    args.untried_touch = 0;
+                    next_start();
+                    removals = fakeinf.device[utry].removals;
+                    fakeinf.device[utry].problem = how == 2 ? 10 : 0;
+                    args.restore = how == 2;
+                    fakeinf.fault_at = turn ? at : 0;
+                    fakeinf.fault_error = ERROR_ACCESS_DENIED;
+                    run(how == 2 ? SETUP_INSTALL : SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                    fakeinf.fault_at = 0;
+                    args.restore = 0;
+                    for (k = 1; !turn && k <= fakeinf.traced; ++k)
+                        if (!strcmp(fakeinf.trace[k - 1], i ? "DiInstallDevice" : "DIF_INSTALLDEVICE"))
+                            at = k;
+                }
+                CHECK(at && fakeinf.device[utry].removals == removals && result.code == EXIT_FAILED);
+                args.restore = how == 2;
+                run(how == 2 ? SETUP_INSTALL : SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                args.restore = 0;
+                CHECK(fakeinf.device[utry].removals == removals && !runs(utry, "RDCTOUCH"));
+            }
+        }
+    x64 = 0;
+    untried_there = 0;
 }
 
 /* The image of an installed driver is replaced: Windows can load it at any
@@ -2655,6 +3248,20 @@ static void setup_untried_touch(void)
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
         CHECK(runs(utry, "RDCTOUCH"));
         next_start();
+        /* /restore gives a panel that does not start back without finding it
+         * anew: our package is still there for it. */
+        {
+            unsigned removals = fakeinf.device[utry].removals;
+            fakeinf.device[utry].problem = 10;
+            args.restore = 1;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            args.restore = 0;
+            CHECK(fakeinf.device[utry].removals == removals && !runs(utry, "RDCTOUCH"));
+            fakeinf.device[utry].problem = 0;
+            next_start();
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            next_start();
+        }
         /* Another one that appears opens unticked, and can be ticked. */
         {
             unsigned n, rows = 0;
@@ -2672,7 +3279,12 @@ static void setup_untried_touch(void)
             CHECK(runs(more, "RDCTOUCH"));
             next_start();
         }
-        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        {
+            unsigned removals = fakeinf.device[utry].removals;
+            run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+            /* Removed for Windows to find anew, not kept under our name. */
+            CHECK(fakeinf.device[utry].removals == removals + 1);
+        }
         next_start();
         CHECK(!fakeinf.device[utry].driver_key && original(0));
     }
@@ -2775,9 +3387,14 @@ static void setup_touchpad(void)
     x64 = early = 0;
     for (i = 0; i < 2; ++i) {
         world(i ? 6 : 5, 1, 0);
+        strcpy(fakeinf.device[screen[0]].desc, "  Vendor pad");
+        rename_asked = fakeinf.device[screen[0]].desc;
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        rename_asked = NULL;
         CHECK(result.code == EXIT_FAILED && !strcmp(fakeinf.device[screen[0]].service, "HidUsb"));
-        CHECK(strstr(result.report, "The driver was not installed for"));
+        /* The page and the message after it call the pad the same. */
+        CHECK(strstr(plan, "\n  Vendor pad\r\n") &&
+              strstr(result.report, "The driver was not installed for: Vendor pad\r\n"));
     }
     refused = 0;
     /* A pad with a keyboard on its own interface stays with Windows' own
@@ -3064,6 +3681,23 @@ static void setup_screens_windows(void)
         }
         unlisted = 1;
     }
+    /* From Windows 8 on the INF has no model: neither a box nor /USB takes a
+     * screen, listed or not, and the row says why. */
+    for (i = 0; i < 6; ++i) {
+        const struct setup_device_row *row;
+        x64 = i & 1;
+        unlisted = i < 3;
+        world(i % 3 == 2 ? 10 : 6, i % 3 == 0 ? 2 : i % 3 == 1 ? 3 : 0, 0);
+        args.usb = 1;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        args.usb = 0;
+        row = shown(DEVICE_USB_SCREEN);
+        CHECK(left_alone() && !fakeinf.device[screen[0]].installs &&
+              !strstr(result.report, "USB touch screen"));
+        CHECK(row && row->found && !row->can_leave && !row->windows_screen &&
+              strstr(row->reason, "Windows itself serves"));
+    }
+    unlisted = 1;
     /* Without a question, where Windows takes the package without one. */
     x64 = 0;
     inf_setup_tablet = 1;
@@ -3171,7 +3805,11 @@ static void setup_programs(void)
         if (file)
             fclose(file);
         next_start();
+        /* The status program is ended while its file is still there. */
+        tray_runs = 1;
+        tray_ended_first = 0;
         run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        CHECK(!tray_runs && tray_ended_first);
         next_start();
         CHECK(original(0));
     }
@@ -3371,7 +4009,106 @@ static void setup_elan(void)
     strcpy(fakeinf.device[other].service, "Vendor");
     run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
     CHECK(find(ELAN_SETTING, "I2cProtocolNodes"));
+    CHECK(!row_said_untried);
     args.untried_elan = x64 = 0;
+    i2c = elan_screen = 0;
+}
+
+/* A first installation takes the panel in the same run: by the switch, and in
+ * the window where only the DSDT names it yet. Removal leaves nothing. */
+static void setup_elan_once(void)
+{
+    static const char dsdt[] = "\x10\x20_HID\x0D" "ELAN0001";
+    struct value *v;
+    unsigned i, window;
+    i2c = elan_screen = 1;
+    for (window = 0; window < 2; ++window) {
+        world(5, 1, 0);
+        if (window) {
+            /* Windows lists no node yet. */
+            unsigned q;
+            for (q = live.count; q--;)
+                if (strstr(live.value[q].path, "ACPI\\ELAN0001"))
+                    drop(&live, q);
+            v = add("HARDWARE\\ACPI\\DSDT\\OEM\\TABLE\\00000001", "00000000");
+            v->type = REG_BINARY;
+            v->size = sizeof(dsdt);
+            memcpy(v->data, dsdt, sizeof(dsdt));
+            tick_elan = 1;
+        } else
+            args.untried_elan = 1;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(!tick_elan && elan_value() == 1 && elan_made && runs(elan_node, "RDCHIDI"));
+        CHECK(!key_there("SYSTEM\\CurrentControlSet\\Control\\RDCWinHidRestart"));
+        args.untried_elan = 0;
+        next_start();
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(original(0) && !key_there(SERVICE "plati2c"));
+        CHECK(!find("Software\\RDC\\WinHid\\Retained\\plati2c", "I2cProtocolNodes"));
+    }
+    /* A longer ID in the table is another device. */
+    world(5, 1, 0);
+    {
+        static const char other[] = "\x0D" "ELAN00012";
+        unsigned q;
+        for (q = live.count; q--;)
+            if (strstr(live.value[q].path, "ACPI\\ELAN0001"))
+                drop(&live, q);
+        v = add("HARDWARE\\ACPI\\DSDT\\OEM\\TABLE\\00000001", "00000000");
+        v->type = REG_BINARY;
+        v->size = sizeof(other);
+        memcpy(v->data, other, sizeof(other));
+        tick_elan = 1;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(tick_elan && elan_value() == -1);
+        tick_elan = 0;
+    }
+    /* A controller that waits for the start: the run after it binds the panel,
+     * without the switch. */
+    world(5, 1, 0);
+    fakeinf.device[bus].bind_waits = 1;
+    args.untried_elan = 1;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_RESTART && strstr(result.report, "run Setup again"));
+    args.untried_elan = 0;
+    fakeinf.device[bus].bind_waits = 0;
+    next_start();
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(runs(elan_node, "RDCHIDI"));
+    /* Every call of the first run refused once: the next run or the removal
+     * repairs it. */
+    for (i = 1; i < 2000 && errors < 8; ++i) {
+        unsigned after;
+        int done = 0;
+        for (after = 0; after < 2; ++after) {
+            world(5, 1, 0);
+            args.untried_elan = 1;
+            fakeinf.fault_at = i;
+            fakeinf.fault_error = ERROR_ACCESS_DENIED;
+            args.request.operation = SETUP_INSTALL;
+            fakeinf.hook = tick;
+            fakeinf.ordinal = fakeinf.traced = opened = pages = 0;
+            inf_setup_run(&r, &args, &ui, &result);
+            done = fakeinf.ordinal < i;
+            fakeinf.fault_at = 0;
+            fakeinf.open_lists = fakeinf.open_infs = fakeinf.open_keys = 0;
+            args.untried_elan = 0;
+            next_start();
+            run(after ? SETUP_UNINSTALL : SETUP_INSTALL, SETUP_INTERACTIVE);
+            if (after)
+                next_start();
+            if (after ? !original(0) || key_there(SERVICE "plati2c") :
+                        !state("installed") || !runs(bus, "plati2c") || !has_filter("RDCPS2") || !programs_are(1) ||
+                        (find(RECORD, "UntriedElan") && (elan_value() != 1 || !runs(elan_node, "RDCHIDI")))) {
+                ++errors;
+                printf("%s FAIL fault %u after %u %s: %s\n", current, i, after, fakeinf.trace[i - 1], result.report);
+            }
+        }
+        if (done)
+            break;
+    }
+    args.untried_elan = 0;
     i2c = elan_screen = 0;
 }
 
@@ -3473,13 +4210,25 @@ static void setup_cut_smbus(void)
 
 static void setup_install_remove(void)
 {
+    static const char long_name[] = "A PS/2 pointing device whose maker gave it a name that runs well "
+                                    "past the eighty characters a row of the Devices page keeps";
+    char line[256];
     static const unsigned long systems[][2] = { { 5, 0 }, { 5, 1 }, { 5, 2 }, { 6, 0 }, { 6, 1 },
                                                 { 5, 2 }, { 6, 0 }, { 6, 1 } };
     unsigned i;
     for (i = 0; i < 8; ++i) {
         x64 = i > 4;
         world(systems[i][0], systems[i][1], 0);
+        strcpy(fakeinf.device[mouse].desc, "PS/2 Compatible Mouse");
+        /* One system with a FriendlyName longer than a Devices row holds. */
+        if (i == 1)
+            strcpy(fakeinf.device[mouse].friendly, long_name);
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        /* A page shows 60 characters of a name at most. */
+        sprintf(line, "  %.*s%s\r\n    ", i == 1 ? 57 : 60, i == 1 ? long_name : "PS/2 Compatible Mouse",
+                i == 1 ? "..." : "");
+        CHECK(strstr(plan, line));
+        CHECK(asks_installs == 1);
         CHECK(result.code == EXIT_RESTART && installed() && asked == 1 && !result.report[0]);
         CHECK(!fakeinf_trace_find("DiInstallDevice", 1) == (systems[i][0] == 5) &&
               !fakeinf_trace_find("DIF_INSTALLDEVICE", 1) == (systems[i][0] == 6));
@@ -3488,6 +4237,8 @@ static void setup_install_remove(void)
         run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
         CHECK(result.code == EXIT_RESTART && asked == 2 && !fakeinf.port_question &&
               !fakeinf.quiet);
+        /* The button does not say Install for a removal. */
+        CHECK(!asks_installs);
         /* The removal ends at the next start; nothing is installed over it. */
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
         CHECK(result.code == EXIT_REFUSED && result.reason == REASON_PENDING);
@@ -3497,6 +4248,19 @@ static void setup_install_remove(void)
         CHECK(result.code == EXIT_REFUSED && result.reason == REASON_REQUEST);
     }
     x64 = 0;
+    /* Forty failures with long names: every one keeps its line. */
+    {
+        static char report[INF_SETUP_REPORT];
+        static const char what[] = "The driver was not installed for";
+        const char *at;
+        unsigned n = 0;
+        report[0] = 0;
+        for (i = 0; i < 40; ++i)
+            CHECK(inf_report_line(report, what, long_name));
+        for (at = report; (at = strstr(at, what)) != NULL; at += sizeof(what) - 1)
+            ++n;
+        CHECK(n == 40 && strstr(report, long_name) && strlen(report) < INF_SETUP_REPORT);
+    }
 }
 
 static void setup_repeat(void)
@@ -3555,6 +4319,27 @@ static void maker_driver(void)
     fakeinf_device_filters(mouse, 1, "MakTP");
 }
 
+/* No driver can be installed any more. */
+static void no_install(unsigned ordinal, const char *what)
+{
+    tick(ordinal, what);
+    if (!strcmp(what, "DIF_ALLOW_INSTALL")) {
+        fakeinf.fault_at = ordinal;
+        fakeinf.fault_error = ERROR_DISK_FULL;
+    }
+}
+
+/* Every second write of a filter list fails: they come upper, lower. */
+static unsigned filter_writes;
+static void lower_stays(unsigned ordinal, const char *what)
+{
+    tick(ordinal, what);
+    if (!strcmp(what, "SetupDiSetDeviceRegistryPropertyA") && !(++filter_writes & 1)) {
+        fakeinf.fault_at = ordinal;
+        fakeinf.fault_error = ERROR_ACCESS_DENIED;
+    }
+}
+
 /* The user installs a maker's driver over ours. Only a question replaces it,
  * and the removal brings that one back. */
 static void setup_maker_later(void)
@@ -3578,6 +4363,35 @@ static void setup_maker_later(void)
         next_start();
         CHECK(original(1));
     }
+    /* Ours cannot be installed over it, nor the maker's again: that one was
+     * never replaced, and has its filter back. */
+    world(5, 1, 0);
+    fakeinf.next_oem = 1;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    maker_driver();
+    fakeinf.hook = no_install;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.hook = NULL;
+    fakeinf.fault_at = 0;
+    CHECK(result.code == EXIT_FAILED && !strcmp(fakeinf.device[mouse].inf_path, "oem0.inf") &&
+          has_filter("MakTP") && !has_filter("RDCPS2"));
+    /* Its filters are on the disk before their note goes. */
+    CHECK(device_disk[mouse].upper_len);
+    /* Its lower filter cannot be taken out: the upper one, which was, is back. */
+    world(5, 1, 0);
+    fakeinf.next_oem = 1;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    maker_driver();
+    fakeinf_device_filters(mouse, 0, "MakTP");
+    filter_writes = 0;
+    fakeinf.hook = lower_stays;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.hook = NULL;
+    fakeinf.fault_at = 0;
+    CHECK(filter_writes > 1 && !strcmp(fakeinf.device[mouse].inf_path, "oem0.inf") && has_filter("MakTP") &&
+          fakeinf.device[mouse].lower_len);
     /* After a cut the maker's driver is back. The user has agreed. */
     world(5, 0, 1);
     run(SETUP_INSTALL, SETUP_INTERACTIVE);
@@ -4210,6 +5024,270 @@ static struct setup_device_row *shown(enum setup_device_kind kind)
     return NULL;
 }
 
+/* No row says "Installed already" for a device that does not run our driver. */
+static int rows_true(void)
+{
+    const struct setup_device_row *row;
+    unsigned i;
+    for (i = 0; i < shown_rows.count; ++i) {
+        row = &shown_rows.row[i];
+        if (!strstr(row->reason, "Installed already"))
+            continue;
+        if (row->kind == DEVICE_USB_PAD && !runs(padusb, "RDCUPAD"))
+            return 0;
+        if (row->kind == DEVICE_PS2 && !has_filter("RDCPS2"))
+            return 0;
+    }
+    return 1;
+}
+
+/* A game pad added on a later run, or on the first, with every call of that
+ * run refused once: the next window offers one that did not get the driver
+ * with a tick that can be cleared, and never as installed. */
+static void setup_tried(void)
+{
+    struct setup_device_row *row;
+    unsigned at, calls, first, seen = 0;
+    int clear;
+    for (first = 0; first < 2; ++first)
+        for (clear = 0; clear < 2; ++clear)
+            for (at = calls = 0; at <= calls && errors < 8; ++at) {
+                gamepad = 0;
+                world(5, 1, 0);
+                if (!first) {
+                    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                    next_start();
+                }
+                gamepad = 1;
+                padusb = (unsigned)fakeinf_device(PAD_ID "\\1", -1, PAD_ID, "", SYSTEM, 1);
+                fakeinf.fault_at = at;
+                fakeinf.fault_error = ERROR_ACCESS_DENIED;
+                args.request.operation = SETUP_INSTALL;
+                fakeinf.hook = tick;
+                fakeinf.ordinal = fakeinf.traced = opened = pages = 0;
+                inf_setup_run(&r, &args, &ui, &result);
+                if (!at)
+                    calls = fakeinf.ordinal;
+                fakeinf.fault_at = 0;
+                fakeinf.open_lists = fakeinf.open_infs = fakeinf.open_keys = 0;
+                next_start();
+                /* The window as it opens, and nothing done. */
+                memset(&shown_rows, 0, sizeof(shown_rows));
+                hands_off = cancelling = 1;
+                answer = 0;
+                run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                hands_off = cancelling = 0;
+                answer = 1;
+                row = shown(DEVICE_USB_PAD);
+                if (!rows_true()) {
+                    ++errors;
+                    printf("%s FAIL first %u fault %u %s: shown as installed\n", current, first, at,
+                           at ? fakeinf.trace[at - 1] : "");
+                }
+                if (row && !runs(padusb, "RDCUPAD") && row->selected && find(RECORD, "State")) {
+                    CHECK(row->can_leave && !row->reason[0]);
+                    ++seen;
+                    if (clear) {
+                        unpick = 1U << DEVICE_USB_PAD;
+                        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                        CHECK(!runs(padusb, "RDCUPAD"));
+                        clears = 0;
+                    } else
+                        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                } else
+                    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+                next_start();
+                run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                next_start();
+                if (!original(0) || fakeinf.device[padusb].driver_key) {
+                    ++errors;
+                    printf("%s FAIL first %u fault %u clear %d: not given back: %s\n", current, first, at,
+                           clear, result.report);
+                }
+            }
+    CHECK(seen > 4);
+    gamepad = 0;
+}
+
+static const char maker_pad_inf[] =
+    "[Version]\r\nSignature=\"$Windows NT$\"\r\nClass=HIDClass\r\nClassGUID=" HIDCLASS "\r\n"
+    "Provider=Maker\r\nDriverVer=01/01/2001,5.1.2600.0\r\n"
+    "[Manufacturer]\r\nMaker=M\r\n[M]\r\nPad=HID_Inst,USB\\Class_03\r\n"
+    "[HID_Inst]\r\nX=1\r\n[HID_Inst.Services]\r\nAddService=MakTP,0x00000002,S\r\n[S]\r\nServiceType=1\r\n";
+
+/* A touch pad on its maker's driver, and ours does not start on it. */
+static void owed_world(void)
+{
+    char dir[MAX_PATH];
+    world(5, 1, 0);
+    sprintf(dir, "%s\\Inf", base);
+    put_file(dir, "oem9.inf", maker_pad_inf);
+    add(SERVICE "MakTP", "ImagePath");
+    fakeinf_driver_key(screen[0], "oem9.inf", "HID_Inst", "USB\\Class_03", "5.1.2600.0", "Maker");
+    strcpy(fakeinf.device[screen[0]].service, "MakTP");
+    fakeinf.next_oem = 10;
+}
+
+static int pad_has(const char *inf)
+{
+    return !strcmp(fakeinf.device[screen[0]].inf_path, inf);
+}
+
+/* A first installation whose driver does not start, where the maker's driver
+ * cannot be put back either, keeps its record, and a later removal tries
+ * that driver again; also after a later run has completed the record with
+ * the pad left out. Then every call of the first run is refused once: the
+ * removal that follows gives the maker's driver back. */
+static void setup_owed(void)
+{
+    unsigned at, calls, second = 0, i, n;
+    int later;
+    touch = tpads = 1;
+    refused = 1;
+    owed_world();
+    /* The pad alone: with a mouse that took ours a record stays anyway. */
+    unpick = 1U << DEVICE_PS2;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    clears = 0;
+    /* What was left out stays, and nothing else of the record. */
+    CHECK(pad_has("oem9.inf") && !key_there(RECORD "\\Devices") && find(RECORD "\\Left", fakeinf.device[mouse].id));
+    /* Ours on the pad, then the maker's again. */
+    for (i = 0, n = 0; i < fakeinf.traced && n < 2; ++i)
+        if (!strcmp(fakeinf.trace[i], "DIF_INSTALLDEVICE"))
+            ++n, second = i + 1;
+    CHECK(n == 2);
+    for (later = 0; later < 2; ++later) {
+        owed_world();
+        fakeinf.fault_at = second;
+        fakeinf.fault_error = ERROR_ACCESS_DENIED;
+        unpick = 1U << DEVICE_PS2;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        fakeinf.fault_at = 0;
+        clears = 0;
+        CHECK(result.code == EXIT_FAILED && pad_has("input.inf") && state("installing"));
+        next_start();
+        if (later) {
+            unpick = 1U << DEVICE_USB_TOUCHPAD;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            clears = 0;
+            CHECK(pad_has("input.inf") && state("installed"));
+            next_start();
+        }
+        /* Also where a cut came before Windows' choice was written. */
+        {
+            unsigned j;
+            for (j = live.count; j--;)
+                if (!strcmp(live.value[j].name, "Chosen"))
+                    drop(&live, j);
+        }
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(pad_has("oem9.inf") && !key_there(RECORD));
+    }
+    for (at = 1, calls = 1; calls && errors < 8; ++at) {
+        owed_world();
+        fakeinf.fault_at = at;
+        fakeinf.fault_error = ERROR_ACCESS_DENIED;
+        args.request.operation = SETUP_INSTALL;
+        unpick = 1U << DEVICE_PS2;
+        fakeinf.hook = tick;
+        fakeinf.ordinal = fakeinf.traced = opened = pages = 0;
+        inf_setup_run(&r, &args, &ui, &result);
+        calls = fakeinf.ordinal >= at;  /* the last one comes after the end */
+        fakeinf.fault_at = 0;
+        fakeinf.open_lists = fakeinf.open_infs = fakeinf.open_keys = 0;
+        clears = unpick = 0;
+        next_start();
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        if (!pad_has("oem9.inf")) {
+            ++errors;
+            printf("%s FAIL fault %u %s: %s on %s: %s\n", current, at, fakeinf.trace[at - 1],
+                   key_there(RECORD) ? "record" : "no record", fakeinf.device[screen[0]].inf_path,
+                   result.report);
+        }
+    }
+    CHECK(at > second);
+    refused = touch = tpads = 0;
+}
+
+/* In a completed installation a pad back on Windows' own driver is not shown
+ * as installed, also where its entry names a maker's driver. */
+static void setup_rolled_back(void)
+{
+    struct setup_device_row *row;
+    touch = tpads = 1;
+    owed_world();
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(state("installed") && !pad_has("oem9.inf"));
+    next_start();
+    fakeinf_driver_key(screen[0], "input.inf", "HID_Inst", "USB\\Class_03", "5.1.2600.0", "Microsoft");
+    strcpy(fakeinf.device[screen[0]].service, "HidUsb");
+    next_start();
+    hands_off = cancelling = 1;
+    answer = 0;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    hands_off = cancelling = 0;
+    answer = 1;
+    row = shown(DEVICE_USB_TOUCHPAD);
+    CHECK(row && row->selected && row->can_leave && !row->reason[0]);
+    /* Or without any. */
+    fakeinf.device[screen[0]].driver_key = 0;
+    fakeinf.device[screen[0]].service[0] = 0;
+    fakeinf.device[screen[0]].inf_path[0] = 0;
+    next_start();
+    hands_off = cancelling = 1;
+    answer = 0;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    hands_off = cancelling = 0;
+    answer = 1;
+    row = shown(DEVICE_USB_TOUCHPAD);
+    CHECK(row && !strstr(row->reason, "Installed already"));
+    touch = tpads = 0;
+}
+
+/* A first installation that leaves a maker's pad without any driver. */
+static unsigned stripped;
+static void strip(unsigned ordinal, const char *what)
+{
+    tick(ordinal, what);
+    if (ordinal == stripped) {
+        fakeinf.device[screen[0]].driver_key = 0;
+        fakeinf.device[screen[0]].service[0] = 0;
+        fakeinf.device[screen[0]].inf_path[0] = 0;
+    }
+}
+
+static void setup_stripped(void)
+{
+    unsigned i;
+    touch = tpads = 1;
+    owed_world();
+    unpick = 1U << DEVICE_PS2;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    clears = 0;
+    for (i = 0; i < fakeinf.traced && strcmp(fakeinf.trace[i], "DIF_INSTALLDEVICE"); ++i)
+        ;
+    CHECK(i < fakeinf.traced);
+    stripped = i + 1;
+    owed_world();
+    unpick = 1U << DEVICE_PS2;
+    fakeinf.fault_at = stripped;
+    fakeinf.fault_error = ERROR_ACCESS_DENIED;
+    fakeinf.hook = strip;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.fault_at = 0;
+    fakeinf.hook = NULL;
+    clears = 0;
+    CHECK(result.code == EXIT_FAILED);
+    CHECK(pad_has("oem9.inf") || key_there(RECORD));
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(pad_has("oem9.inf"));
+    touch = tpads = 0;
+}
+
 /* The Devices page: a row for each device and each kind served, and one left
  * out stays on its driver through the install, an upgrade and the removal. */
 static void setup_devices(void)
@@ -4321,9 +5399,13 @@ static void setup_devices(void)
     world(5, 1, 0);
     hands_off = one_pick = 1;
     pick = 1U << DEVICE_USB_SCREEN;
+    strcpy(fakeinf.device[screen[0]].desc, "Panel");
+    strcpy(fakeinf.device[screen[1]].desc, "Panel");
     run(SETUP_INSTALL, SETUP_INTERACTIVE);
     one_pick = 0;
     CHECK(strstr(plan, "Not selected: it keeps its driver."));
+    /* Two of one model are numbered. */
+    CHECK(strstr(plan, "\n  Panel (1)\r\n") && strstr(plan, "\n  Panel (2)\r\n"));
     /* The one whose row is ticked. */
     for (row = shown_rows.row; row < shown_rows.row + shown_rows.count; ++row) {
         unsigned n;
@@ -4523,6 +5605,19 @@ static void setup_devices(void)
     touch = unlisted = 0;
 }
 
+/* A first installation that the user refused keeps the refused device and
+ * nothing else of its record; that is then taken away for original(). */
+static int left_refused(void)
+{
+    unsigned i;
+    int only = find(RECORD "\\Left", fakeinf.device[mouse].id) && !find(RECORD, "State") &&
+               !key_there(RECORD "\\Devices");
+    for (i = live.count; i--;)
+        if (below(live.value[i].path, RECORD))
+            drop(&live, i);
+    return only;
+}
+
 static void setup_declined(void)
 {
     unsigned at;
@@ -4539,9 +5634,25 @@ static void setup_declined(void)
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
         fakeinf.fault_at = 0;
         CHECK(at && result.code == EXIT_REFUSED && result.reason == REASON_CANCELLED);
+        CHECK(left_refused());
         CHECK(original(maker) && !fakeinf.device[mouse].installs && result.report[0]);
         CHECK(!fakeinf_trace_find("SetupCopyOEMInfA", at + 1));
     }
+    /* A later device that fails for another reason is not the user's refusal. */
+    gamepad = 1;
+    world(5, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    at = fakeinf_trace_find("SetupCopyOEMInfA", 1);
+    world(5, 1, 0);
+    fakeinf.device[padusb].bind_fails = 1;
+    fakeinf.fault_at = at;
+    fakeinf.fault_error = 0x800B0109UL;
+    fakeinf.policy_machine = 1;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.fault_at = 0;
+    CHECK(strstr(result.report, "did not get your permission"));
+    CHECK(strstr(result.report, "The driver was not installed for"));
+    gamepad = 0;
 }
 
 static void setup_upgrade(void)
@@ -4632,6 +5743,658 @@ static void setup_trust(void)
     run(SETUP_INSTALL, SETUP_INTERACTIVE);
     CHECK(result.code == EXIT_RESTART && installed());
     x64 = 0;
+}
+
+static void switch_on(const char *path, const char *name, DWORD to)
+{
+    struct value *v = add(path, name);
+    v->type = REG_DWORD;
+    v->size = sizeof(to);
+    memcpy(v->data, &to, sizeof(to));
+}
+
+#define SECURE_BOOT "SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State"
+#define MEMORY_INTEGRITY "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\" \
+                         "HypervisorEnforcedCodeIntegrity"
+#define KEEP "Keep Test Mode on as long as RDC WinHID is installed."
+#define BOOT_TEXT "Windows does not load these drivers while Secure Boot is on. To use them, turn " \
+    "Secure Boot off in the computer's BIOS or UEFI settings, then run Setup again. Secure Boot " \
+    "protects Windows against changed startup files. If BitLocker protects this PC, have its " \
+    "recovery key ready first. Turn it off only if you accept that."
+#define HVCI_TEXT "Windows does not load these drivers while Memory integrity is on. To use them, " \
+    "open Windows Security, Device security, Core isolation, and turn Memory integrity off. " \
+    "Restart Windows, then run Setup again. Memory integrity protects Windows against harmful " \
+    "drivers. Turn it off only if you accept that."
+#define KEPT "Windows runs this device with its own driver."
+#define KEYBOARD "{4D36E96B-E325-11CE-BFC1-08002BE10318}"
+
+static int pad_on_ours(void)
+{
+    return !_stricmp(fakeinf.device[screen[0]].service, "rdcutpad");
+}
+
+/* The PS/2 keyboard's node beside the mouse's. */
+static unsigned ps2_keyboard(void)
+{
+    unsigned k = (unsigned)fakeinf_device("ACPI\\PNP0303\\4&1", -1, "ACPI\\PNP0303|*PNP0303", "",
+                                          KEYBOARD, 1);
+    fakeinf_driver_key(k, "keyboard.inf", "STANDARD_Inst", "*PNP0303", "5.1.2600.0", "Microsoft");
+    strcpy(fakeinf.device[k].service, "i8042prt");
+    return k;
+}
+
+static int keyboard_as_found(unsigned k)
+{
+    const struct fakeinf_device *d = &fakeinf.device[k];
+    return !d->installs && !d->removals && !d->upper_len && !d->lower_len &&
+           !strcmp(d->inf_path, "keyboard.inf") && !strcmp(d->service, "i8042prt");
+}
+
+/* Windows 8, 8.1, 10 and 11: the PS/2 mouse or pad and a USB touch pad are
+ * served where Windows would load their drivers, nothing is changed where it
+ * would not, the keyboard's node is never ours, and I2C stays with Windows. */
+static void setup_newer(void)
+{
+    static const unsigned long systems[][2] = { { 6, 2 }, { 6, 3 }, { 10, 0 } };
+    unsigned i, k;
+    for (i = 0; i < 6; ++i) {
+        unsigned long major = systems[i / 2][0], minor = systems[i / 2][1];
+        x64 = i & 1;
+        world(major, minor, 0);
+        k = ps2_keyboard();
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_RESTART && installed() && keyboard_as_found(k));
+        CHECK(result.keep_test_mode == x64 && !strstr(plan, KEEP) == !x64);
+        next_start();
+        CHECK(installed() && mouse_starts() && keyboard_as_found(k));
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(original(0) && keyboard_as_found(k) && !result.keep_test_mode);
+        /* The switches off are as absent. */
+        world(major, minor, 0);
+        switch_on(SECURE_BOOT, "UEFISecureBootEnabled", 0);
+        switch_on(MEMORY_INTEGRITY, "Enabled", 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(installed() && result.keep_test_mode == x64);
+        world(major, minor, 0);
+        switch_on(SECURE_BOOT, "UEFISecureBootEnabled", 1);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_REFUSED && result.reason == REASON_SOURCE && original(0) &&
+              strstr(result.report, BOOT_TEXT) && state(NULL));
+        world(major, minor, 0);
+        switch_on(MEMORY_INTEGRITY, "Enabled", 1);
+        run(SETUP_INSTALL, SETUP_UNATTENDED);
+        /* 32-bit Windows has no memory integrity: the value refuses nothing. */
+        if (x64)
+            CHECK(result.code == EXIT_REFUSED && result.reason == REASON_SOURCE && original(0) &&
+                  strstr(result.report, HVCI_TEXT) && state(NULL));
+        else
+            CHECK(!strstr(result.report, HVCI_TEXT));
+        world(major, minor, 0);
+        switch_on(SECURE_BOOT, "UEFISecureBootEnabled", 1);
+        add(SECURE_BOOT, "UEFISecureBootEnabled")->type = REG_SZ;
+        switch_on(MEMORY_INTEGRITY, "Enabled", 1);
+        add(MEMORY_INTEGRITY, "Enabled")->type = REG_SZ;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(installed());
+        /* A driver that does not start during the installation, refused
+         * or blocked, is given back; the keyboard's node is left alone. */
+        for (k = 0; k < 2; ++k) {
+            unsigned node;
+            world(major, minor, 0);
+            node = ps2_keyboard();
+            refused_mouse = k ? 48 : 39;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            refused_mouse = 0;
+            CHECK(result.code == EXIT_FAILED && !has_filter("RDCPS2") && keyboard_as_found(node) &&
+                  !strcmp(fakeinf.device[mouse].inf_path, "msmouse.inf"));
+        }
+        /* A USB touch pad beside the mouse. */
+        tpads = touch = 1;
+        world(major, minor, 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_RESTART && pad_on_ours() && has_filter("RDCPS2"));
+        next_start();
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(!pad_on_ours() && !has_filter("RDCPS2"));
+        tpads = touch = 0;
+        /* The I2C controller keeps Windows' answer, and the row says so. */
+        i2c = 1;
+        world(major, minor, 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_RESTART && has_filter("RDCPS2") && bus_is(0) &&
+              !fakeinf.device[firmware].installs && strstr(result.report, KEPT));
+        {
+            const struct setup_device_row *row = shown(DEVICE_I2C);
+            CHECK(row && row->found && !row->selected && !row->can_leave && !strcmp(row->reason, KEPT));
+        }
+        i2c = 0;
+    }
+    /* No ELAN row where no I2C controller can be chosen; 7 has it. */
+    i2c = elan_screen = 1;
+    for (i = 0; i < 2; ++i) {
+        elan_offered = 0;
+        world(i ? 10 : 6, i ? 0 : 1, 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(!elan_offered == (int)i);
+    }
+    i2c = elan_screen = 0;
+    /* 64-bit Windows out of Test Mode, as on Vista and 7. */
+    x64 = 1;
+    world(10, 0, 0);
+    start_options(" NOEXECUTE=OPTIN");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_REFUSED && result.reason == REASON_SOURCE && original(0) &&
+          strstr(result.report, "Test Mode") && state(NULL));
+    /* Removal does not ask what Windows would load now. */
+    x64 = 0;
+    world(10, 0, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    switch_on(SECURE_BOOT, "UEFISecureBootEnabled", 1);
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(original(0));
+    /* An upgrade or a large update of Windows that keeps ours: the next run
+     * changes nothing. One that set the mouse back to Windows' driver: the row
+     * is ticked and, not running ours, not said to be installed, and the run
+     * installs it again. */
+    world(10, 0, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_DONE && installed() && !result.keep_test_mode);
+    fakeinf_driver_key(mouse, "msmouse.inf", "PS2_Inst", "*PNP0F13", "10.0.19041.1", "Microsoft");
+    fakeinf.device[mouse].upper_len = 0;
+    strcpy(fakeinf.device[mouse].service, "i8042prt");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    {
+        const struct setup_device_row *row = shown(DEVICE_PS2);
+        CHECK(row && row->selected && !strstr(row->reason, "Installed already."));
+    }
+    CHECK(result.code == EXIT_RESTART && installed());
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(original(0));
+    /* Installed on 7 with I2C, then Windows upgraded: the I2C drivers are
+     * neither updated nor rebound, and the removal still gives all back. */
+    i2c = 1;
+    world(6, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(installed());
+    next_start();
+    r.os_major = 10;
+    r.os_minor = 0;
+    put_package("2.0.0.0", "driver two");
+    run(SETUP_UPGRADE, SETUP_INTERACTIVE);
+    {
+        /* Ours from before is not said to be Windows' own. */
+        const struct setup_device_row *row = shown(DEVICE_I2C);
+        CHECK(!strstr(result.report, KEPT) && !strcmp(fakeinf.device[bus].driver_version, "1.0.0.0"));
+        CHECK(row && !row->selected && !row->can_leave && strstr(row->reason, "Installed already."));
+    }
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(original(0));
+    i2c = 0;
+}
+
+static int unread_said;
+
+static void unread_line(const char *line)
+{
+    unread_said += strstr(line, "A Windows setting could not be read: ") != NULL;
+}
+
+/* What a start check, a give-back and a failed rebind may claim and undo. */
+static void setup_given_back(void)
+{
+    static const int later[] = { 14, 21, 38 }, failed[] = { 22, 28 };
+    unsigned i;
+    /* After a bind every problem is "did not start" but those that ask for
+     * a restart. */
+    for (i = 0; i < 3; ++i) {
+        world(10, 0, 0);
+        refused_mouse = later[i];
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        refused_mouse = 0;
+        CHECK(result.code == EXIT_RESTART && installed());
+    }
+    for (i = 0; i < 2; ++i) {
+        world(10, 0, 0);
+        refused_mouse = failed[i];
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        refused_mouse = 0;
+        CHECK(result.code == EXIT_FAILED && !has_filter("RDCPS2") &&
+              !strcmp(fakeinf.device[mouse].inf_path, "msmouse.inf"));
+    }
+    /* One that was on ours already is not taken back for a code such as
+     * that of a disabled device. */
+    world(10, 0, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    fakeinf.device[mouse].problem = 22;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_DONE && installed());
+    /* A node that cannot be read: not said to have started, not taken back. */
+    world(10, 0, 0);
+    blind_mouse = 1;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    blind_mouse = 0;
+    CHECK(result.code == EXIT_RESTART && result.reason == REASON_PENDING && has_filter("RDCPS2"));
+    fakeinf.device[mouse].status_fails = 0;
+    next_start();
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK((result.code == EXIT_DONE || result.code == EXIT_RESTART) && installed());
+    /* A setting that cannot be read is named in the log. */
+    world(10, 0, 0);
+    switch_on("SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State", "UEFISecureBootEnabled", 1);
+    add("SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State", "UEFISecureBootEnabled")->type = REG_SZ;
+    unread_said = 0;
+    ui.detail = unread_line;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    ui.detail = NULL;
+    CHECK(installed() && unread_said);
+    /* A recorded mouse that an upgrade set back to Windows' driver, and whose
+     * driver then does not start: Windows' driver again, not the maker's from
+     * before the upgrade. The removal still gives the maker's back. */
+    world(10, 0, 1);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(installed());
+    next_start();
+    fakeinf_driver_key(mouse, "msmouse.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Microsoft");
+    fakeinf.device[mouse].upper_len = 0;
+    strcpy(fakeinf.device[mouse].service, "i8042prt");
+    refused_mouse = 39;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    refused_mouse = 0;
+    CHECK(result.code == EXIT_FAILED && !has_filter("RDCPS2") &&
+          !strcmp(fakeinf.device[mouse].inf_path, "msmouse.inf") &&
+          !strcmp(fakeinf.device[mouse].driver_version, "5.1.2600.0") && !fakeinf.device[mouse].upper_len &&
+          !fakeinf.device[mouse].lower_len && !strstr(result.report, "could not be given back"));
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(result.code == EXIT_RESTART && original(1));
+    /* A maker's driver that does not install again while it is there: the
+     * record stays, also on a second try, until it goes in. */
+    world(5, 1, 1);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    strcpy(fakeinf.device[mouse].fails_from, "oem0.inf");
+    for (i = 0; i < 2; ++i) {
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_FAILED && state("removing") &&
+              strstr(result.report, "The driver could not be given back for"));
+        next_start();
+    }
+    fakeinf.device[mouse].fails_from[0] = 0;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(result.code == EXIT_RESTART && original(1));
+    /* Where Windows chose another maker's driver, a second removal does not
+     * take that for the user's own choice: the record names it. The fake
+     * chooses no such driver itself, so the choice is written here. */
+    world(5, 1, 1);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    fakeinf_driver_key(mouse, "oem7.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Other");
+    fakeinf.device[mouse].upper_len = 0;
+    strcpy(fakeinf.device[mouse].service, "i8042prt");
+    {
+        struct value *v = add(RECORD "\\Devices\\000", "Chosen");
+        v->type = REG_SZ;
+        v->size = sizeof("oem7.inf");
+        memcpy(v->data, "oem7.inf", sizeof("oem7.inf"));
+    }
+    strcpy(fakeinf.device[mouse].fails_from, "oem0.inf");
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_FAILED && state("removing"));
+    next_start();
+    fakeinf.device[mouse].fails_from[0] = 0;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(result.code == EXIT_RESTART && original(1));
+    /* A recorded pad on a composite device is not bound again, and the
+     * removal gives it back. */
+    gamepad = 1;
+    world(6, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(runs(padusb, "RDCUPAD"));
+    next_start();
+    {
+        static const char both[] = "USB\\DevClass_00\0USB\\COMPOSITE\0";
+        memcpy(fakeinf.device[padusb].compatible, both, sizeof(both));
+        fakeinf.device[padusb].compatible_len = sizeof(both);
+    }
+    i = fakeinf.device[padusb].installs;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(fakeinf.device[padusb].installs == i && runs(padusb, "RDCUPAD"));
+    /* Also not where Windows has taken it back meanwhile. */
+    fakeinf.device[padusb].driver_key = 0;
+    fakeinf.device[padusb].service[0] = 0;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(fakeinf.device[padusb].installs == i && !runs(padusb, "RDCUPAD"));
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(!fakeinf.device[padusb].driver_key && original(0));
+    /* /restore takes a blocked driver (48) too. */
+    world(6, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    fakeinf.device[padusb].problem = 48;
+    args.restore = 1;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    args.restore = 0;
+    CHECK(!runs(padusb, "RDCUPAD"));
+    gamepad = 0;
+}
+
+/* A recorded mouse of another maker, ours on it. */
+static void maker_world(void)
+{
+    world(5, 1, 1);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+}
+
+/* A later product's driver and filter on the mouse, over the record. */
+static void over_other(void)
+{
+    char dir[MAX_PATH], inf[1024];
+    maker_world();
+    sprintf(dir, "%s\\Inf", base);
+    sprintf(inf, other_inf, "Other", "Other", "");             /* the filter is its product's */
+    put_file(dir, "oem7.inf", inf);
+    add(SERVICE "Later", "ImagePath");
+    fakeinf_driver_key(mouse, "oem7.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Other");
+    strcpy(fakeinf.device[mouse].service, "i8042prt");
+    fakeinf.device[mouse].upper_len = 0;
+    fakeinf_device_filters(mouse, 1, "Later");
+}
+
+/* What the record keeps: a lookup that fails, a stop around Windows' own
+ * choice, and a later install over another product's driver or filter. */
+static void setup_kept(void)
+{
+    static const char *const lookups[] = { "SetupDiBuildDriverInfoList", "SetupDiEnumDriverInfoA",
+        "SetupDiGetDriverInfoDetailA", "SetupDiGetDriverInstallParamsA" };
+    static unsigned at[64];
+    unsigned i, j, n = 0;
+    /* Each lookup of a removal failing once: the maker's driver comes back,
+     * or the record stays. */
+    maker_world();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    for (i = 0; i < fakeinf.traced && n < 64; ++i)
+        for (j = 0; j < 4; ++j)
+            if (!strcmp(fakeinf.trace[i], lookups[j]))
+                at[n++] = i + 1;
+    CHECK(n > 0 && n < 64);
+    for (i = 0; i < n; ++i) {
+        maker_world();
+        fakeinf.fault_at = at[i];
+        fakeinf.fault_error = ERROR_ACCESS_DENIED;
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        fakeinf.fault_at = 0;
+        next_start();
+        CHECK(original(1) || state("removing"));
+    }
+    /* Where the maker's INF offers no driver for the device any more, the
+     * removal finishes with Windows' own; with a failed lookup that is not
+     * known, and the record stays. */
+    for (j = 0; j < 3; ++j) {
+        unsigned first = 0;
+        for (i = 0; i < 2; ++i) {
+            char dir[MAX_PATH], inf[1024], *found;
+            maker_world();
+            sprintf(dir, "%s\\Inf", base);
+            sprintf(inf, other_inf, "Maker", "Maker", "HKR,,UpperFilters,0x00010000,\"MakTP\"");
+            while ((found = strstr(inf, "*PNP0F13")) != NULL)
+                memcpy(found, "*PNPAAAA", 8);
+            while ((found = strstr(inf, "PS2_Inst")) != NULL)
+                memcpy(found, "PSX_Inst", 8);
+            put_file(dir, "oem0.inf", inf);
+            fakeinf.fault_at = i ? first : 0;
+            fakeinf.fault_error = ERROR_ACCESS_DENIED;
+            run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+            fakeinf.fault_at = 0;
+            if (!i) {
+                unsigned k;
+                for (k = 0; k < fakeinf.traced && !first; ++k)
+                    if (!strcmp(fakeinf.trace[k], lookups[j]))
+                        first = k + 1;
+                CHECK(first && result.code == EXIT_RESTART && !key_there(RECORD));
+            } else
+                CHECK(result.code == EXIT_FAILED && state("removing"));
+        }
+    }
+    /* Before Windows chooses another driver the record says so. */
+    maker_world();
+    strcpy(fakeinf.device[mouse].fails_from, "oem0.inf");
+    watch_chosen = 1;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    watch_chosen = 0;
+    CHECK(result.code == EXIT_FAILED && !strcmp(chosen_at_bind, "msmouse.inf"));
+    /* A driver that the user installed since is not the one named: it stays. */
+    maker_world();
+    fakeinf_driver_key(mouse, "oem7.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Other");
+    fakeinf.device[mouse].upper_len = 0;
+    strcpy(fakeinf.device[mouse].service, "i8042prt");
+    {
+        struct value *v = add(RECORD "\\Devices\\000", "Chosen");
+        v->type = REG_SZ;
+        v->size = sizeof("msmouse.inf");
+        memcpy(v->data, "msmouse.inf", sizeof("msmouse.inf"));
+    }
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_RESTART && !strcmp(fakeinf.device[mouse].inf_path, "oem7.inf"));
+    /* A stop after the bind: the named one is not the user's own. */
+    maker_world();
+    fakeinf_driver_key(mouse, "oem7.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Other");
+    fakeinf.device[mouse].upper_len = 0;
+    strcpy(fakeinf.device[mouse].service, "i8042prt");
+    {
+        struct value *v = add(RECORD "\\Devices\\000", "Chosen");
+        v->type = REG_SZ;
+        v->size = sizeof("oem7.inf");
+        memcpy(v->data, "oem7.inf", sizeof("oem7.inf"));
+    }
+    strcpy(fakeinf.device[mouse].fails_from, "oem0.inf");
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_FAILED && state("removing"));
+    /* The last confirmed choice stays named while the next is made. */
+    maker_world();
+    strcpy(fakeinf.device[mouse].fails_from, "oem0.inf");
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    watch_chosen = 1;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    watch_chosen = 0;
+    CHECK(result.code == EXIT_FAILED && !strcmp(kept_at_bind, "msmouse.inf") &&
+          !strcmp(chosen_at_bind, "msmouse.inf"));
+    /* A removal that stays pending says so each time and does not stop a new
+     * installation, after which the maker's driver still comes back. */
+    maker_world();
+    strcpy(fakeinf.device[mouse].fails_from, "oem0.inf");
+    for (i = 0; i < 2; ++i) {
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_FAILED &&
+              strstr(result.report, "The driver could not be given back for"));
+        next_start();
+    }
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK((result.code == EXIT_DONE || result.code == EXIT_RESTART) && installed());
+    next_start();
+    fakeinf.device[mouse].fails_from[0] = 0;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(result.code == EXIT_RESTART && original(1));
+    /* An install over Windows' driver with another product's filter, or over
+     * another maker's driver, leaves the first record as it is. */
+    for (i = 0; i < 2; ++i) {
+        maker_world();
+        add(SERVICE "Extra", "ImagePath");
+        fakeinf_driver_key(mouse, i ? "oem7.inf" : "msmouse.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0",
+                           i ? "Other" : "Microsoft");
+        fakeinf.device[mouse].upper_len = 0;
+        if (!i)
+            fakeinf_device_filters(mouse, 1, "Extra");
+        strcpy(fakeinf.device[mouse].service, "i8042prt");
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK((result.code == EXIT_DONE || result.code == EXIT_RESTART) && installed());
+        next_start();
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(result.code == EXIT_RESTART && !strcmp(fakeinf.device[mouse].inf_path, "oem0.inf"));
+    }
+    /* So does a first record of Windows' driver with a product's filter. */
+    world(5, 1, 0);
+    add(SERVICE "Extra", "ImagePath");
+    add(SERVICE "Later", "ImagePath");
+    fakeinf_device_filters(mouse, 1, "Extra");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(installed());
+    next_start();
+    fakeinf_driver_key(mouse, "msmouse.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Microsoft");
+    fakeinf.device[mouse].upper_len = 0;
+    strcpy(fakeinf.device[mouse].service, "i8042prt");
+    fakeinf_device_filters(mouse, 1, "Later");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    {
+        unsigned used;
+        int extra = 0;
+        for (used = 0; used < fakeinf.device[mouse].upper_len && fakeinf.device[mouse].upper[used];
+             used += (unsigned)strlen(fakeinf.device[mouse].upper + used) + 1)
+            extra |= !strcmp(fakeinf.device[mouse].upper + used, "Extra");
+        CHECK(result.code == EXIT_RESTART && extra);
+    }
+    /* A later install over another maker's driver with a filter notes the
+     * filter before it takes it out. */
+    over_other();
+    watch_filters = 1;
+    noted_at_bind[0] = 0;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    watch_filters = 0;
+    CHECK(!strcmp(noted_at_bind, "Later") && !find(RECORD "\\Devices\\000", "PresentInf"));
+    /* After a cut that left that driver without it, a removal gives the
+     * filter back, and so does a next install whose driver does not go in. */
+    for (i = 0; i < 2; ++i) {
+        over_other();
+        fakeinf.device[mouse].upper_len = 0;
+        {
+            static const char path[] = RECORD "\\Devices\\000";
+            struct value *v = add(path, "PresentInf");
+            v->type = REG_SZ;
+            v->size = sizeof("oem7.inf");
+            memcpy(v->data, "oem7.inf", sizeof("oem7.inf"));
+            v = add(path, "PresentUpper");
+            v->type = REG_MULTI_SZ;
+            v->size = sizeof("Later\0");
+            memcpy(v->data, "Later\0", sizeof("Later\0"));
+        }
+        if (i) {
+            strcpy(fakeinf.device[mouse].fails_from, "oem1.inf");         /* ours, published */
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            fakeinf.device[mouse].fails_from[0] = 0;
+            CHECK(result.code == EXIT_FAILED);
+        } else {
+            run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+            CHECK(result.code == EXIT_RESTART);
+        }
+        next_start();
+        CHECK(!strcmp(fakeinf.device[mouse].inf_path, "oem7.inf") &&
+              fakeinf.device[mouse].upper_len && !strcmp(fakeinf.device[mouse].upper, "Later"));
+    }
+    /* A cut between the two lists: the one that is left does not hide the
+     * noted one. */
+    over_other();
+    fakeinf.device[mouse].upper_len = 0;
+    fakeinf_device_filters(mouse, 0, "Later");
+    {
+        static const char path[] = RECORD "\\Devices\\000";
+        struct value *v = add(path, "PresentInf");
+        v->type = REG_SZ;
+        v->size = sizeof("oem7.inf");
+        memcpy(v->data, "oem7.inf", sizeof("oem7.inf"));
+        v = add(path, "PresentUpper");
+        v->type = REG_MULTI_SZ;
+        v->size = sizeof("Later\0");
+        memcpy(v->data, "Later\0", sizeof("Later\0"));
+    }
+    strcpy(fakeinf.device[mouse].fails_from, "oem1.inf");         /* ours, published */
+    watch_filters = 1;
+    note_broken = 0;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    watch_filters = 0;
+    CHECK(!note_broken);
+    fakeinf.device[mouse].fails_from[0] = 0;
+    CHECK(result.code == EXIT_FAILED && fakeinf.device[mouse].upper_len &&
+          !strcmp(fakeinf.device[mouse].upper, "Later"));
+    /* A note that cannot be written: the device is not touched. */
+    {
+        unsigned k, first = 0;
+        for (k = 0; k < 2; ++k) {
+            over_other();
+            fakeinf.fault_at = k ? first : 0;
+            fakeinf.fault_error = ERROR_ACCESS_DENIED;
+            watch_filters = !k;
+            noted_first = 0;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            fakeinf.fault_at = watch_filters = 0;
+            if (!k)
+                first = noted_first;
+        }
+        CHECK(first && result.code == EXIT_FAILED && fakeinf.device[mouse].upper_len &&
+              !strcmp(fakeinf.device[mouse].upper, "Later") &&
+              !strcmp(fakeinf.device[mouse].inf_path, "oem7.inf"));
+    }
+}
+
+/* The Test Mode sentence: 64-bit Vista and 7 with a driver to install, not
+ * XP x64, not x86, not a removal, not a run that installs nothing. */
+static void setup_test_mode(void)
+{
+    static const unsigned long systems[][3] = { { 6, 0, 1 }, { 6, 1, 1 }, { 5, 2, 1 }, { 6, 0, 0 },
+                                                { 6, 1, 0 }, { 5, 1, 0 } };
+    unsigned i;
+    for (i = 0; i < 6; ++i) {
+        int due = i < 2;
+        x64 = systems[i][2] != 0;
+        world(systems[i][0], systems[i][1], 0);
+        answer = 0;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(!strstr(plan, KEEP) == !due);
+        answer = 1;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_RESTART && installed() && result.keep_test_mode == due);
+        next_start();
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_DONE && !result.keep_test_mode && !strstr(plan, KEEP));
+        next_start();
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        CHECK(!result.keep_test_mode && !strstr(plan, KEEP));
+    }
+    /* A run that failed part way, with one of ours installed, still says it;
+     * one that left none does not. */
+    x64 = refused = gamepad = 1;
+    world(6, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(result.code == EXIT_FAILED && result.keep_test_mode);
+    gamepad = 0;
+    tpads = touch = 1;
+    world(10, 0, 0);
+    refused_mouse = 39;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    refused_mouse = 0;
+    CHECK(result.code == EXIT_FAILED && !result.keep_test_mode);
+    x64 = refused = tpads = touch = 0;
 }
 
 /* A cut left the empty file with which SetupAPI takes a name. It can be
@@ -4748,6 +6511,164 @@ static void setup_compiled(void)
 #define every_role ((1U << X86_ROLE_COUNT) - 1U)
 
 /* A game pad is bound and given back. */
+/* The pad as another driver's installation left it. */
+static void pad_driver(const char *inf, const char *service)
+{
+    fakeinf_driver_key(padusb, inf, "Install", PAD_ID, "1.0.0.0", "Microsoft");
+    strcpy(fakeinf.device[padusb].service, service);
+}
+
+/* A driver that Windows binds after the plan was made and before the change. */
+/* The pad's entry says which INF it ran before. */
+static int pad_recorded_over(const char *inf)
+{
+    char name[] = RECORD "\\Devices\\000";
+    unsigned i;
+    for (i = 0; i < 6; ++i, ++name[sizeof(name) - 2]) {
+        const struct value *v = find(name, "Instance");
+        if (v && !_stricmp((const char *)v->data, PAD_ID "\\1")) {
+            v = find(name, "Inf");
+            return v && !strcmp((const char *)v->data, inf);
+        }
+    }
+    return 0;
+}
+
+static void pad_binds_late(unsigned ordinal, const char *what)
+{
+    (void)ordinal;
+    if (!strcmp(what, "SetupCopyOEMInfA"))
+        pad_driver("xusb21.inf", "xusb21");
+    tick(ordinal, what);
+}
+
+/* The record holds an entry of this instance. */
+static int pad_recorded(const char *instance)
+{
+    char name[] = RECORD "\\Devices\\000";
+    unsigned i;
+    for (i = 0; i < 6; ++i, ++name[sizeof(name) - 2]) {
+        const struct value *v = find(name, "Instance");
+        if (v && !_stricmp((const char *)v->data, instance))
+            return 1;
+    }
+    return 0;
+}
+
+static void pad_binding_late(unsigned ordinal, const char *what)
+{
+    (void)ordinal;
+    if (!strcmp(what, "SetupCopyOEMInfA")) {
+        fakeinf_driver_key(padusb, NULL, NULL, NULL, NULL, NULL);
+        strcpy(fakeinf.device[padusb].service, "xusb21");
+    }
+    tick(ordinal, what);
+}
+
+/* rdc-usb-windows' own pad driver: our service and provider name, an INF this Setup never
+ * published. Or a maker's, on the same service. */
+static void rdc_package_pad(const char *provider)
+{
+    char dir[MAX_PATH], inf[1024];
+    sprintf(dir, "%s\\Inf", base);
+    sprintf(inf, "[Version]\r\nSignature=\"$Windows NT$\"\r\nClass=HIDClass\r\nClassGUID=" HIDCLASS "\r\n"
+                 "Provider=%%P%%\r\nDriverVer=12/24/2026,0.2.2.0\r\n[Manufacturer]\r\n%%P%%=M,NTamd64\r\n"
+                 "[M]\r\nPad=Install," PAD_ID "\r\n[M.NTamd64]\r\nPad=Install," PAD_ID "\r\n[Install]\r\nX=1\r\n[Install.Services]\r\n"
+                 "AddService=RDCUPAD,0x00000002,S\r\n[S]\r\nServiceType=1\r\n[Strings]\r\nP=\"%s\"\r\n",
+            provider);
+    put_file(dir, "oem9.inf", inf);
+    fakeinf_driver_key(padusb, "oem9.inf", "Install", PAD_ID, "0.2.2.0", provider);
+    strcpy(fakeinf.device[padusb].service, "RDCUPAD");
+    fakeinf.next_oem = 10;
+}
+
+static void rdc_package_binds_late(unsigned ordinal, const char *what)
+{
+    (void)ordinal;
+    if (!strcmp(what, "SetupCopyOEMInfA"))
+        rdc_package_pad("Retro Driver Consortium");
+    tick(ordinal, what);
+}
+
+/* Binds directly before the first record write after the window: the plan is
+ * made and no driver file is copied yet. */
+static const char *late_provider;
+static void binds_before_copy(unsigned ordinal, const char *what)
+{
+    if (late_provider && pages && !strcmp(what, "RegFlushKey")) {
+        rdc_package_pad(late_provider);
+        late_provider = NULL;
+    }
+    tick(ordinal, what);
+}
+
+static int image_holds(const char *text)
+{
+    char have[32];
+    FILE *file = fopen(image[PAD], "rb");
+    size_t n;
+    if (!file)
+        return 0;
+    n = fread(have, 1, sizeof(have), file);
+    fclose(file);
+    return n == strlen(text) && !memcmp(have, text, n);
+}
+
+/* What the other package's install finds under the driver's name, and then
+ * brings. */
+static int found_ours;
+static void other_copies(unsigned ordinal, const char *what)
+{
+    char aside[MAX_PATH + 8];
+    sprintf(aside, "%s.was", image[PAD]);
+    /* The pad's own install is the one with our file moved beside. */
+    if (!strcmp(what, "DIF_INSTALLDEVICE") && GetFileAttributesA(aside) != (DWORD)-1) {
+        found_ours |= GetFileAttributesA(image[PAD]) != (DWORD)-1;
+        fakeinf_write_file(image[PAD], "theirs");
+    }
+    tick(ordinal, what);
+}
+
+/* The power goes at one of the calls between the move of our file and the
+ * other package's own copy. */
+static unsigned bare_calls;
+static void cut_while_bare(unsigned ordinal, const char *what)
+{
+    tick(ordinal, what);
+    if (GetFileAttributesA(image[PAD]) == (DWORD)-1 && ++bare_calls == cut_at)
+        longjmp(dead, 1);
+}
+
+static void other_goes(unsigned ordinal, const char *what)
+{
+    if (!strcmp(what, "DIF_INSTALLDEVICE")) {
+        char path[MAX_PATH];
+        sprintf(path, "%s\\Inf\\oem9.inf", base);
+        DeleteFileA(path);
+    }
+    binds_before_copy(ordinal, what);
+}
+
+/* An earlier driver file of ours, or rdc-usb-windows': other bytes, our name as a version
+ * resource writes it. The name lies across the reader's buffers. */
+static void marked_image(void)
+{
+    static const char name[] = "Retro Driver Consortium";
+    FILE *file = fopen(image[PAD], "wb");
+    unsigned i;
+    if (!file) {
+        printf("cannot write %s\n", image[PAD]);
+        exit(3);
+    }
+    for (i = 0; i < 1001; ++i)
+        fputc('R', file);
+    for (i = 0; name[i]; ++i) {
+        fputc(name[i], file);
+        fputc(0, file);
+    }
+    fclose(file);
+}
+
 static void setup_pads(void)
 {
     static const unsigned long systems[][2] = { { 5, 0 }, { 5, 1 }, { 6, 1 } };
@@ -4763,6 +6684,14 @@ static void setup_pads(void)
         next_start();
         CHECK(!fakeinf.device[padusb].driver_key && original(0));
     }
+    /* A composite device with that VID and PID is more than a game pad: Windows
+     * keeps it whole. */
+    gamepad = 2;
+    x64 = 0;
+    world(6, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(!fakeinf.device[padusb].installs && !runs(padusb, "RDCUPAD") && !result.report[0]);
+    gamepad = 1;
     /* One whose driver does not start only after the restart is given back by
      * the next run. */
     x64 = 0;
@@ -4795,6 +6724,310 @@ static void setup_pads(void)
     args.restore = 0;
     CHECK((result.code == EXIT_DONE || result.code == EXIT_RESTART) && asked == 1 &&
           !runs(padusb, "RDCUPAD"));
+    /* The question has its heading and names the device once, by the name the
+     * window shows. */
+    CHECK(strstr(plan, "Setup gives these devices back") &&
+          strstr(plan, "    USB game pad\r\n") &&
+          !strstr(strstr(plan, "USB game pad") + 1, "USB game pad") &&
+          !strstr(plan, fakeinf.device[padusb].id));
+    /* XP and later: a pad that another driver serves stays with it, ticked or not, and is
+     * named; the window cannot tick it. */
+    for (i = 1; i < 3; ++i) {
+        x64 = i == 2;
+        world(systems[i][0], systems[i][1], 0);
+        pad_driver("xusb21.inf", "xusb21");
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(!fakeinf.device[padusb].installs && !strcmp(fakeinf.device[padusb].inf_path, "xusb21.inf"));
+        CHECK(shown(DEVICE_USB_PAD) && !shown(DEVICE_USB_PAD)->selected &&
+              !shown(DEVICE_USB_PAD)->can_leave &&
+              !strcmp(shown(DEVICE_USB_PAD)->reason, "Another driver uses it."));
+    }
+    /* On 2000 a maker's driver is replaced. */
+    x64 = 0;
+    world(5, 0, 0);
+    pad_driver("oem7.inf", "HidUsb");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(runs(padusb, "RDCUPAD") && strcmp(fakeinf.device[padusb].inf_path, "oem7.inf"));
+    /* Windows' plain HID driver serves no pad of this list: DualShock 3 and Switch Pro. */
+    x64 = 0;
+    world(5, 1, 0);
+    pad_driver("input.inf", "HidUsb");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(runs(padusb, "RDCUPAD") && pad_recorded(PAD_ID "\\1"));
+    /* A maker's INF on the same service keeps its pad. */
+    world(5, 1, 0);
+    pad_driver("oem7.inf", "HidUsb");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(!fakeinf.device[padusb].installs && !strcmp(fakeinf.device[padusb].inf_path, "oem7.inf"));
+    world(5, 1, 0);
+    pad_driver("input.inf", "HidUsb");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    /* A driver that came after ours keeps the pad, on a later run and on the removal. */
+    pad_driver("xusb21.inf", "xusb21");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(!strcmp(fakeinf.device[padusb].service, "xusb21"));
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(!strcmp(fakeinf.device[padusb].inf_path, "xusb21.inf") && !key_there(RECORD));
+    /* One that Windows binds while Setup asks keeps that driver, on 2000 too. */
+    for (i = 0; i < 2; ++i) {
+        world(systems[i][0], systems[i][1], 0);
+        fakeinf.hook = pad_binds_late;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        fakeinf.hook = NULL;
+        CHECK(!fakeinf.device[padusb].installs && !strcmp(fakeinf.device[padusb].service, "xusb21"));
+        /* Its entry is marked, not taken out: the numbering keeps no gap. */
+        CHECK(!pad_recorded(PAD_ID "\\1") && pad_recorded("-"));
+    }
+    /* rdc-usb-windows' pad driver is one of ours: taken over and given back, on 2000, XP and
+     * x64. Cleared, it stays. With its INF gone the pad ends as one with no driver. A maker's
+     * package on the same service is passed over. */
+    for (i = 0; i < 3; ++i) {
+        char dir[MAX_PATH];
+        x64 = i == 2;
+        world(systems[i][0], systems[i][1], 0);
+        rdc_package_pad("Retro Driver Consortium");
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(runs(padusb, "RDCUPAD") && strcmp(fakeinf.device[padusb].inf_path, "oem9.inf") &&
+              pad_recorded(PAD_ID "\\1"));
+        next_start();
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(!strcmp(fakeinf.device[padusb].inf_path, "oem9.inf") && runs(padusb, "RDCUPAD") &&
+              !key_there(RECORD) && !result.report[0]);
+        /* Their install brought no file here: ours is back under its name. */
+        CHECK(image_holds("pad driver"));
+        world(systems[i][0], systems[i][1], 0);
+        rdc_package_pad("Retro Driver Consortium");
+        unpick = 1U << DEVICE_USB_PAD;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(!fakeinf.device[padusb].installs && !strcmp(fakeinf.device[padusb].inf_path, "oem9.inf"));
+        world(systems[i][0], systems[i][1], 0);
+        rdc_package_pad("Retro Driver Consortium");
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        next_start();
+        sprintf(dir, "%s\\Inf\\oem9.inf", base);
+        DeleteFileA(dir);
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(!fakeinf.device[padusb].driver_key && !key_there(RECORD));
+        world(systems[i][0], systems[i][1], 0);
+        rdc_package_pad("Maker");
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(!fakeinf.device[padusb].installs && !strcmp(fakeinf.device[padusb].inf_path, "oem9.inf"));
+        CHECK(shown(DEVICE_USB_PAD) && !shown(DEVICE_USB_PAD)->can_leave);
+        /* One that Windows binds after the plan was made is recorded before it is taken. */
+        world(systems[i][0], systems[i][1], 0);
+        fakeinf.hook = rdc_package_binds_late;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        fakeinf.hook = NULL;
+        CHECK(runs(padusb, "RDCUPAD") && strcmp(fakeinf.device[padusb].inf_path, "oem9.inf"));
+        CHECK(pad_recorded_over("oem9.inf"));
+        next_start();
+        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        next_start();
+        CHECK(!strcmp(fakeinf.device[padusb].inf_path, "oem9.inf"));
+    }
+    x64 = 0;
+    /* rdc-usb-windows' driver put over ours by its own Setup: the next run records it anew. */
+    world(5, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    rdc_package_pad("Retro Driver Consortium");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(runs(padusb, "RDCUPAD") && pad_recorded_over("oem9.inf"));
+    next_start();
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(!strcmp(fakeinf.device[padusb].inf_path, "oem9.inf"));
+    /* A pad that another maker takes after the plan does not get our driver file. */
+    world(5, 1, 0);
+    DeleteFileA(image[PAD]);
+    late_provider = "Maker";
+    fakeinf.hook = binds_before_copy;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.hook = NULL;
+    CHECK(!late_provider && !strcmp(fakeinf.device[padusb].inf_path, "oem9.inf") &&
+          GetFileAttributesA(image[PAD]) == (DWORD)-1);
+    /* What was ours at the plan does not speak for what is bound now. */
+    world(5, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    marked_image();
+    late_provider = "Maker";
+    fakeinf.hook = binds_before_copy;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.hook = NULL;
+    CHECK(!late_provider && !strcmp(fakeinf.device[padusb].inf_path, "oem9.inf") && !image_holds("pad driver") &&
+          strstr(result.report, "Another driver uses it"));
+    /* A maker's file under our driver's name stays, whether a listed pad uses it or not, and
+     * the result says so. One of ours, or rdc-usb-windows', is written over. */
+    world(5, 1, 0);
+    fakeinf_write_file(image[PAD], "maker");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(!fakeinf.device[padusb].installs && image_holds("maker") &&
+          strstr(result.report, "Another driver uses it"));
+    world(5, 1, 0);
+    marked_image();
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(runs(padusb, "RDCUPAD") && image_holds("pad driver"));
+    /* A maker's file put there since is not deleted by the removal. */
+    next_start();
+    fakeinf_write_file(image[PAD], "maker");
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(image_holds("maker") && !key_there(RECORD));
+    /* A maker's pad on our service would load our file: no pad driver is placed then. */
+    world(5, 1, 0);
+    DeleteFileA(image[PAD]);
+    {
+        unsigned second = (unsigned)fakeinf_device(PAD_ID "\\2", -1, PAD_ID, "", SYSTEM, 1);
+        fakeinf_driver_key(second, "oem8.inf", "Install", PAD_ID, "1.0.0.0", "Maker");
+        strcpy(fakeinf.device[second].service, "RDCUPAD");
+    }
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(!fakeinf.device[padusb].installs && GetFileAttributesA(image[PAD]) == (DWORD)-1);
+    /* Our file is out of the way when rdc-usb-windows' driver goes back, and leaves at the
+     * restart. */
+    world(5, 1, 0);
+    rdc_package_pad("Retro Driver Consortium");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    found_ours = 0;
+    fakeinf.hook = other_copies;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    fakeinf.hook = NULL;
+    CHECK(!found_ours && image_holds("theirs"));
+    {
+        unsigned k;
+        int goes = 0;
+        for (k = 0; k < waits; ++k)
+            goes |= strstr(waiting[k].from, "rdcupad.sys.was") != NULL && !waiting[k].to[0];
+        CHECK(goes);
+    }
+    next_start();
+    CHECK(image_holds("theirs"));
+    /* The driver has its file at the next start wherever the power goes meanwhile. */
+    {
+        static unsigned at, calls;
+        static int kind, came;
+        static char left[MAX_PATH + 8];
+        /* 1: what is not flushed of the SYSTEM hive goes too. 2: no restart, Setup is run again. */
+        for (kind = 0; kind < 3; ++kind) for (at = calls = 0; at <= calls; ++at) {
+            world(5, 1, 0);
+            sprintf(left, "%s.was", image[PAD]);
+            rdc_package_pad("Retro Driver Consortium");
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            next_start();
+            bare_calls = 0;
+            cut_at = at;
+            disk = live;
+            memcpy(device_disk, fakeinf.device, sizeof(device_disk));
+            if (!setjmp(dead)) {
+                fakeinf.hook = cut_while_bare;
+                run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+            } else
+                fakeinf.open_lists = fakeinf.open_infs = fakeinf.open_keys = 0;
+            fakeinf.hook = NULL;
+            cut_at = 0;
+            if (at && kind == 1) {
+                copy_hive(&live, &disk, 1);
+                if (!find(PENDING, "PendingFileRenameOperations"))
+                    waits = 0;
+                memcpy(fakeinf.device, device_disk, sizeof(device_disk));
+            }
+            if (at && kind == 2) {
+                if (GetFileAttributesA(image[PAD]) == (DWORD)-1) {
+                    marked_image();             /* as a real driver, it names us */
+                    DeleteFileA(left);
+                    MoveFileA(image[PAD], left);
+                }
+                run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+                next_start();
+                CHECK(GetFileAttributesA(image[PAD]) != (DWORD)-1 && GetFileAttributesA(left) == (DWORD)-1);
+                continue;
+            }
+            if (!at) {
+                calls = bare_calls;
+                /* Their install brought no file: ours was back at once. */
+                CHECK(image_holds("pad driver"));
+            }
+            came = kind == 1 && at == calls;    /* theirs is there when the power goes */
+            if (came)
+                fakeinf_write_file(image[PAD], "theirs");
+            next_start();
+            CHECK(image_holds(came ? "theirs" : "pad driver") && (GetFileAttributesA(left) != (DWORD)-1) == came);
+            if (came) {
+                DeleteFileA(left);
+                continue;
+            }
+            run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+            next_start();
+            CHECK(image_holds("pad driver") && !strcmp(fakeinf.device[padusb].inf_path, "oem9.inf") &&
+                  !key_there(RECORD));
+        }
+        CHECK(calls > 0);
+    }
+    /* A file of somebody's beside it is not written over; one of ours is. */
+    {
+        static char aside[MAX_PATH + 8];
+        static int ours;
+        for (ours = 0; ours < 2; ++ours) {
+            world(5, 1, 0);
+            sprintf(aside, "%s.was", image[PAD]);
+            rdc_package_pad("Retro Driver Consortium");
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            next_start();
+            if (ours) {
+                marked_image();
+                CopyFileA(image[PAD], aside, FALSE);
+                fakeinf_write_file(image[PAD], "pad driver");
+            } else
+                fakeinf_write_file(aside, "somebody's");
+            run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+            next_start();
+            CHECK((GetFileAttributesA(aside) != (DWORD)-1) == !ours && image_holds("pad driver") &&
+                  !strcmp(fakeinf.device[padusb].inf_path, "oem9.inf"));
+            DeleteFileA(aside);
+        }
+    }
+    /* A first installation that fails keeps the record of a driver that came after the plan,
+     * until that driver is back. */
+    world(5, 1, 0);
+    unpick = 1U << DEVICE_PS2;                  /* the pad is all there is to install */
+    late_provider = "Retro Driver Consortium";
+    refused = 1;
+    fakeinf.hook = other_goes;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.hook = NULL;
+    refused = 0;
+    CHECK(!late_provider && result.code == EXIT_FAILED && pad_recorded_over("oem9.inf"));
+    /* One that cannot be read at the change is not touched. */
+    world(5, 1, 0);
+    fakeinf.hook = pad_binding_late;
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    fakeinf.hook = NULL;
+    CHECK(!fakeinf.device[padusb].installs && !strcmp(fakeinf.device[padusb].service, "xusb21"));
+    /* A driver that Windows binds while the removal asks stays. */
+    world(5, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    bound_at_question = 1;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    bound_at_question = 0;
+    CHECK(!strcmp(fakeinf.device[padusb].service, "xusb21") &&
+          !strcmp(fakeinf.device[padusb].inf_path, "xusb21.inf"));
+    /* One that is being bound then, with no INF named yet, is not touched either. */
+    world(5, 1, 0);
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    bound_at_question = 2;
+    run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+    bound_at_question = 0;
+    CHECK(!strcmp(fakeinf.device[padusb].service, "xusb21") && !fakeinf.device[padusb].driver_key &&
+          strstr(result.report, "The device stays as it is"));
     gamepad = x64 = 0;
 }
 
@@ -5087,6 +7320,8 @@ static void setup_serial(void)
         CHECK(serial_is("COM2") && has_filter("RDCPS2"));
         next_start();
         serial_run(SETUP_INSTALL, -1, "", 0);
+        CHECK(!asks_installs && strstr(plan, "Continue?") && !strstr(plan, "Install?") &&
+              strstr(plan, "Removed: driver for serial touch screens"));
         CHECK(holds(SERIAL_PARAMETERS, "SerialTouch", NULL) && !has_item("Calibrate touch screen") &&
               has_filter("RDCPS2") && programs_are(1) && !find("Software\\RDC\\WinHid\\Setup\\Serial", "Port"));
         serial_run(SETUP_UNINSTALL, 0, "", 0);
@@ -5096,7 +7331,17 @@ static void setup_serial(void)
         /* /noserial where serial touch is the only thing. */
         serial_world(systems[i][0], systems[i][1], 1);
         serial_run(SETUP_INSTALL, 1, "COM2", 0);
+        CHECK(asks_installs && strstr(plan, "Install?"));
+        /* The record of a cut run: a removal is still headed as one. */
+        CHECK(find(RECORD, "State") != NULL);
+        if (find(RECORD, "State")) {
+            find(RECORD, "State")->size = sizeof("installing");
+            strcpy((char *)find(RECORD, "State")->data, "installing");
+        }
         serial_run(SETUP_INSTALL, -1, "", 0);
+        CHECK(!strstr(plan, "An earlier installation was interrupted"));
+        CHECK(!asks_installs && strstr(plan, "Remove?") && !strstr(plan, "Install?") &&
+              strstr(plan, "Setup removes the driver for serial touch screens."));
         CHECK(holds(SERIAL_PARAMETERS, "SerialTouch", NULL) && !has_item("Calibrate touch screen") &&
               state("installed"));
 
@@ -5658,15 +7903,16 @@ int main(int argc, char **argv)
         { "setup_maker_later", setup_maker_later }, { "setup_maker_filter", setup_maker_filter }, { "setup_maker_filters", setup_maker_filters }, { "setup_missing", setup_missing },
         { "setup_maker_cut", setup_maker_cut }, { "setup_inf_held", setup_inf_held },
         { "setup_unattended", setup_unattended }, { "setup_holds", setup_holds },
-        { "setup_loaded_image", setup_loaded_image }, { "setup_blank", setup_blank }, { "setup_upgrade", setup_upgrade }, { "setup_declined", setup_declined }, { "setup_refused", setup_refused }, { "setup_i2c_moment", setup_i2c_moment }, { "setup_devices", setup_devices },
-        { "setup_compiled", setup_compiled }, { "setup_trust", setup_trust }, { "setup_copy_fails", setup_copy_fails }, { "setup_empty", setup_empty }, { "setup_token_away", setup_token_away },
+        { "setup_loaded_image", setup_loaded_image }, { "setup_blank", setup_blank }, { "setup_upgrade", setup_upgrade }, { "setup_declined", setup_declined }, { "setup_refused", setup_refused }, { "setup_tried", setup_tried }, { "setup_owed", setup_owed }, { "setup_rolled_back", setup_rolled_back }, { "setup_stripped", setup_stripped }, { "setup_i2c_moment", setup_i2c_moment }, { "setup_devices", setup_devices },
+        { "setup_compiled", setup_compiled }, { "setup_trust", setup_trust }, { "setup_newer", setup_newer }, { "setup_given_back", setup_given_back }, { "setup_kept", setup_kept }, { "setup_test_mode", setup_test_mode }, { "setup_copy_fails", setup_copy_fails }, { "setup_empty", setup_empty }, { "setup_token_away", setup_token_away },
         { "setup_cut_upgrade", setup_cut_upgrade },
+        { "setup_cut_left", setup_cut_left }, { "setup_cut_choice", setup_cut_choice }, { "setup_cut_recorded", setup_cut_recorded }, { "setup_left_rolled_back", setup_left_rolled_back }, { "setup_child_refused", setup_child_refused }, { "setup_refusals", setup_refusals }, { "setup_untried_keys", setup_untried_keys },
         { "setup_cut_install", setup_cut_install }, { "setup_cut_remove", setup_cut_remove },
         { "setup_smbus", setup_smbus }, { "setup_smbus_none", setup_smbus_none },
         { "setup_cut_smbus", setup_cut_smbus }, { "setup_fault_smbus", setup_fault_smbus }, { "setup_listed", setup_listed },
         { "setup_i2c", setup_i2c }, { "setup_i2c_none", setup_i2c_none },
         { "setup_i2c_same", setup_i2c_same }, { "setup_i2c_two", setup_i2c_two }, { "setup_i2c_hubs", setup_i2c_hubs }, { "setup_i2c_ctrls", setup_i2c_ctrls }, { "setup_i2c_used", setup_i2c_used }, { "setup_i2c_left", setup_i2c_left },
-        { "setup_cut_i2c", setup_cut_i2c }, { "setup_elan", setup_elan }, { "setup_cut_elan", setup_cut_elan }, { "setup_touch", setup_touch }, { "setup_cut_touch", setup_cut_touch }, { "setup_touchpad", setup_touchpad }, { "setup_cut_touchpad", setup_cut_touchpad },
+        { "setup_cut_i2c", setup_cut_i2c }, { "setup_elan", setup_elan }, { "setup_elan_once", setup_elan_once }, { "setup_cut_elan", setup_cut_elan }, { "setup_touch", setup_touch }, { "setup_cut_touch", setup_cut_touch }, { "setup_touchpad", setup_touchpad }, { "setup_cut_touchpad", setup_cut_touchpad },
         { "setup_screens", setup_screens }, { "setup_cut_screens", setup_cut_screens }, { "setup_screens_windows", setup_screens_windows }, { "setup_worker_pair", setup_worker_pair }, { "setup_programs", setup_programs }, { "setup_fault_i2c_1", setup_fault_i2c_1 }, { "setup_fault_i2c_2", setup_fault_i2c_2 }, { "setup_fault_i2c_3", setup_fault_i2c_3 }, { "setup_fault_i2c_4", setup_fault_i2c_4 }, { "setup_fault_i2c_5", setup_fault_i2c_5 }, { "setup_fault_i2c_6", setup_fault_i2c_6 }, { "setup_fault_i2c_7", setup_fault_i2c_7 }, { "setup_fault_i2c_8", setup_fault_i2c_8 }, { "setup_cut_maker", setup_cut_maker }, { "setup_fault", setup_fault }, { "setup_pads", setup_pads }, { "setup_untried_touch", setup_untried_touch }, { "setup_untried_apple", setup_untried_apple },
         { "setup_held", setup_held }, { "setup_hidfiles", setup_hidfiles },
         { "setup_serial", setup_serial }, { "setup_serial_window", setup_serial_window }, { "setup_serial_refused", setup_serial_refused },

@@ -318,9 +318,11 @@ def shipped_entry_layout(work, implementation=package):
     for name, arch, other in (("nt-x86/RDCUPADX.INF", b"NTx86", b"NTamd64"),
                               ("nt-x64/RDCUPADX.INF", b"NTamd64", b"NTx86")):
         data = (build / entries[name].source).read_bytes()
-        assert b"%Provider%=Models," + arch + b"\r\n" in data, name
-        assert b"[Models." + arch + b"]" in data, name
-        assert b"[Models." + other + b"]" not in data, name
+        decorations = (arch, arch + b".6.0", arch + b".6.2")
+        assert b"%Provider%=Models," + b",".join(decorations) + b"\r\n" in data, name
+        for decoration in decorations:
+            assert b"[Models." + decoration + b"]" in data, name
+        assert b"[Models." + other not in data, name
 
     pad_rows = {"rdcupad2.cat": ("2000-SP4",),
                 "rdcupadx.cat": ("XP-SP3", "Server2003-SP2", "Vista-SP2", "7-SP1")}

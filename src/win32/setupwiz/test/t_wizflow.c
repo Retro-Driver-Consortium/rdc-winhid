@@ -65,13 +65,15 @@ static void texts(void)
         "  PS/2 touch pad or mouse\r\n    ACPI\\PNP0F13\\4&1\r\n    Present driver: Microsoft, msmouse.inf\r\n"
         "    This driver stops working.\r\n"
         "  Driver for serial touch screens\r\n    COM2 elo\r\n"
-        "  USB touch screen\r\n    USB\\VID_1\r\n    Windows itself serves this USB touch screen. It keeps its driver.\r\n";
+        "  USB touch screen\r\n    USB\\VID_1\r\n    Windows itself serves this USB touch screen. It keeps its driver.\r\n"
+        "  PCI Device\r\n    PCI\\VEN_8086\\3&1\r\n    Not selected: it keeps its driver.\r\n";
     static const char summary[] =
         "Setup installs the drivers for these devices.\r\n"
         "  PS/2 touch pad or mouse\r\n"
         "    This driver stops working.\r\n"
         "  Driver for serial touch screens\r\n    COM2 elo\r\n"
-        "  USB touch screen\r\n    Windows itself serves this USB touch screen. It keeps its driver.\r\n";
+        "  USB touch screen\r\n    Windows itself serves this USB touch screen. It keeps its driver.\r\n"
+        "  PCI Device\r\n    Not selected: it keeps its driver.\r\n";
     char out[1024], small[8];
 
     CHECK(wiz_summary_text(plan, out, sizeof(out)) && !strcmp(out, summary));

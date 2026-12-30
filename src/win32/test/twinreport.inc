@@ -18,6 +18,9 @@ static unsigned setup_opens;
 static DWORD report_version;
 static DWORD setup_size, setup_position;
 static const char *setup_text;
+static int setup_temp;                  /* 1: a newer log in Windows' Temp */
+#define SETUP_ROOT_LOG "A:\\RDCHINST.LOG"
+#define SETUP_TEMP_LOG "A:\\WINNT\\Temp\\RDCHINST.LOG"
 static const char *setting_name, *setting_data;
 static DWORD setting_type, setting_size;
 static int setting_user, use_vxd_defaults;
@@ -432,6 +435,16 @@ HANDLE WINAPI mock_create_file(LPCSTR name, DWORD access, DWORD share,
                                      LPSECURITY_ATTRIBUTES security, DWORD creation,
                                      DWORD flags, HANDLE template_file)
 {
+    if (strstr(name, "RDCHINST.LOG")) {
+        if (setup_error == ERROR_SUCCESS && (!strcmp(name, SETUP_ROOT_LOG) ||
+                                             (setup_temp && !strcmp(name, SETUP_TEMP_LOG)))) {
+            ++setup_opens;
+            setup_position = 0;
+            return (HANDLE)&setup_file_token;
+        }
+        mock_set_last_error(setup_error);
+        return INVALID_HANDLE_VALUE;
+    }
     (void)access;
     (void)share;
     (void)security;
@@ -486,19 +499,14 @@ HANDLE WINAPI mock_create_file(LPCSTR name, DWORD access, DWORD share,
         return &image_id;
     }
 
-    if (setup_error == ERROR_SUCCESS && !strcmp(name, "A:\\RDC\\RDCHSETUP.LOG")) {
-        ++setup_opens;
-        setup_position = 0;
-        return (HANDLE)&setup_file_token;
-    }
-    mock_set_last_error(!strcmp(name, "A:\\RDC\\RDCHSETUP.LOG") ? setup_error : ERROR_INVALID_NAME);
+    mock_set_last_error(ERROR_INVALID_NAME);
     return INVALID_HANDLE_VALUE;
 }
 
 DWORD WINAPI mock_get_file_size(HANDLE file, LPDWORD high)
 {
     check(file == (HANDLE)&setup_file_token, "setup file size uses the open handle");
-    *high = 0;
+    if (high) *high = 0;
     return setup_size;
 }
 
@@ -857,6 +865,34 @@ DWORD WINAPI mock_report_version(void)
 
 #define RegOpenKeyExA mock_start_open
 #define RegQueryValueExA mock_start_query
+static HANDLE WINAPI setup_find(LPCSTR path, LPWIN32_FIND_DATAA found)
+{
+    int temp = !strcmp(path, SETUP_TEMP_LOG);
+
+    if ((!temp && strcmp(path, SETUP_ROOT_LOG)) || (temp && !setup_temp) ||
+        (!setup_size && setup_error != ERROR_ACCESS_DENIED) || setup_error == ERROR_FILE_NOT_FOUND) {
+        mock_set_last_error(ERROR_FILE_NOT_FOUND);
+        return INVALID_HANDLE_VALUE;
+    }
+    memset(found, 0, sizeof *found);
+    found->ftLastWriteTime.dwLowDateTime = temp ? 2 : 1;
+    strcpy(found->cFileName, "RDCHINST.LOG");
+    return (HANDLE)1;
+}
+
+static BOOL WINAPI setup_find_next(HANDLE find, LPWIN32_FIND_DATAA found)
+{
+    (void)find;
+    (void)found;
+    return FALSE;
+}
+
+static BOOL WINAPI setup_find_close(HANDLE find)
+{
+    (void)find;
+    return TRUE;
+}
+
 static LONG WINAPI mock_report_close(HKEY key)
 {
     if ((key == (HKEY)&machine_usb_key || key == (HKEY)&machine_replacement_key)) ++machine_usb_closes;
@@ -872,6 +908,9 @@ static LONG WINAPI mock_report_close(HKEY key)
 #define SetLastError mock_set_last_error
 #define GetLastError mock_get_last_error
 #define GetPrivateProfileStringA mock_profile
+#define FindFirstFileA setup_find
+#define FindNextFileA setup_find_next
+#define FindClose setup_find_close
 #define DeviceIoControl fixture_control
 #define GetLocalTime fixture_clock
 #define GetTickCount fixture_ticks
@@ -960,7 +999,11 @@ static int fixture_cal_read(struct cal_status *status, enum cal_source source, H
 #define cf_r4_win_io fixture_r4_io
 #define GlobalAlloc inventory_alloc
 #define GlobalFree inventory_free
+#ifdef RDCH_VIEW_MUTANT
+#include "winreport-pertype-mutant.c"
+#else
 #include "../winreport.c"
+#endif
 #undef cal_device_open
 #undef cal_device_close
 #undef cal_status_read
@@ -988,6 +1031,9 @@ static int fixture_cal_read(struct cal_status *status, enum cal_source source, H
 #undef CloseHandle
 #undef RegCloseKey
 #undef RegQueryValueExA
+#undef FindFirstFileA
+#undef FindNextFileA
+#undef FindClose
 #undef RegOpenKeyExA
 #undef SetLastError
 #undef GetLastError
@@ -1333,21 +1379,27 @@ static void test_devices_capture(void)
     cf_devices_capture = kinds_listed = 0;
     source_captures = 1;
     reset();
-    status_rows(&out, &status, CAL_SMB, 1);
+    {
+        static struct view captured;
+        viewing = &captured;
+        captured.rows = 0;
+        view_status(&status, CAL_SMB);
+        viewing = NULL;
+    }
     check(cf_devices_capture == screen && !(cf_devices_capture & pen),
           "only the first entry of a kind decides its Calibrate button");
 
     cf_devices_capture = kinds_listed = 0;
     source_captures = 0;
     reset();
-    status_rows(&out, &status, CAL_SMB, 1);
+    status_rows(&out, &status);
     check(!cf_devices_capture, "a driver without capture gives no Calibrate button");
 
     cf_devices_capture = kinds_listed = 0;
     source_captures = 1;
     status.rows[1].state |= RDCH_ST_S_NATIVE;
     reset();
-    status_rows(&out, &status, CAL_SMB, 1);
+    status_rows(&out, &status);
     check(!cf_devices_capture, "a screen Windows calibrates itself has no Calibrate button");
     cf_devices_capture = kinds_listed = 0;
 }
@@ -1529,10 +1581,6 @@ static void test_refusal_origin(void)
     test_refusal_reply = 1;
     test_refusal_flags = 0x210; /* Origin valid, second refusal current. */
     reset();
-    ok = cf_read_refusals(&out) && refusal_order(earlier, current);
-    check(ok, "Devices uses explicit refusal origin without a matching device");
-    if (ok) puts("PASS Devices uses explicit refusal origin without a matching device");
-    reset();
     read_part(&ctx, CF_READ_DEVICES, &out);
     reset();
     ok = read_part(&ctx, CF_READ_REFUSALS, &out) && refusal_order(earlier, current);
@@ -1540,8 +1588,6 @@ static void test_refusal_origin(void)
     if (ok) puts("PASS report uses explicit refusal origin without a matching device");
     test_refusal_flags = 0x200;
     reset();
-    check(cf_read_refusals(&out) && refusal_order(current, earlier),
-          "old diagnostics answer uses device matching");
     test_refusal_reply = 0;
     app.caps = 0;
 }
@@ -1922,34 +1968,6 @@ static void test_i2c_interface_reason(void)
     app.vxd = 0;
 }
 
-static void test_devices_page_evidence(void)
-{
-    struct report_context report = {0};
-    char page[sizeof(output)];
-    int ok;
-
-    app.vxd = 1;
-    app.caps = RDCHCAP_LIST_DEVICES;
-    test_refusal_reply = 2;
-    reset();
-    cf_read_devices(&out);
-    strcpy(page, output);
-    reset();
-    read_part(&report, CF_READ_DEVICES, &out);
-    ok = !out.failed && report.device_count == 1 &&
-         strstr(output, "Model: Example Pad\r\n") &&
-         strstr(output, "PNP id: ABC0001\r\n") &&
-         strstr(output, "Route: ") && strstr(output, "Capabilities: ") &&
-         strstr(output, "Buttons: 3\r\n") &&
-         strstr(output, "Recovered PS/2 aux bytes: 12\r\n") &&
-         !strncmp(page, output, strlen(page)) && strstr(output, "Status\r\n");
-    check(ok, "Devices page shows the same detection evidence as the report");
-    if (ok) puts("PASS Devices page shows the same detection evidence as the report");
-    test_refusal_reply = 0;
-    app.caps = 0;
-    app.vxd = 0;
-}
-
 static unsigned touch9x_me, touch9x_mode;
 static const char touch9x_usb[] = "USB\\VID_1209&PID_0005\\TW0001-0000:00:03.0-1";
 /* Modes 4 to 6 put a USB interface node between the second collection
@@ -2233,18 +2251,9 @@ static void test_report_stack_cases(void)
           "Details context allocation failure leaves no rows");
     inventory_allocations = 0;
     reset();
-    check(!cf_read_devices(&out) && !used && inventory_allocations == 1 && !inventory_live,
+    check(!cf_view_devices(&out) && !used && !inventory_live,
           "Devices context allocation failure releases scratch");
-    inventory_allocations = 0;
-    reset();
-    check(!cf_read_refusals(&out) && inventory_allocations == 1 && !inventory_live,
-          "Refusals context allocation failure releases scratch");
-    inventory_fail_at = 2;
-    inventory_allocations = 0;
     app.caps = RDCHCAP_LIST_DEVICES;
-    reset();
-    check(!cf_read_refusals(&out) && inventory_allocations == 2 && !inventory_live,
-          "Refusals list allocation failure releases its context");
     inventory_fail_at = 1;
     inventory_allocations = 0;
     check(!collect_devices(&ctx) && !ctx.detail_count && inventory_allocations == 1 && !inventory_live,
@@ -2253,10 +2262,6 @@ static void test_report_stack_cases(void)
     inventory_allocations = 0;
     app.vxd = 0;
     app.os.dwMajorVersion = 3;
-    reset();
-    check(!read_devices(&out, NULL) && inventory_allocations == 1 && !inventory_live,
-          "Devices list allocation failure releases scratch");
-    inventory_allocations = 0;
     check(!registry_refusals(&out, (HKEY)CLASS_KEY, cf_refusal, &shown, NULL, 0) &&
           inventory_allocations == 1 && !inventory_live,
           "Registry refusal scratch allocation failure leaves no rows");

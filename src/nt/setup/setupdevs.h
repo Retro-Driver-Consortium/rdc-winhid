@@ -32,6 +32,7 @@ struct setup_device_row {
     char provider[SETUP_DEVICE_TEXT];   /* present driver; "RDC WinHID" for ours, empty for none */
     char driver[SETUP_DEVICE_TEXT];     /* its INF on 2000 to 7, its service or file on NT 3.1 to 4.0 */
     char reason[SETUP_DEVICE_TEXT + 64];/* why "selected" cannot be changed, else empty */
+    int by_hand;        /* found is 0 and "selected" can still be changed */
 };
 
 struct setup_devices {

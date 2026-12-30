@@ -78,7 +78,7 @@ RDC WinHID is already installed. Nothing needs to be changed.
 RDC WinHID is not installed.
 Not possible now: %s. %s
 Setup cannot make this change. %s
-This change was started earlier and is not finished.
+This change was started earlier.
 RDC WinHID Setup has finished.
 RDC WinHID Setup is almost finished.
 Restart Windows to finish.
@@ -106,12 +106,12 @@ The USB host driver on this computer cannot be used for this.
 Setup left a file or setting as it is, because it does not know it or may not replace it.
 Something changed while Setup was running. Run Setup again.
 This change needs your agreement. Run Setup without /yes and /unattended.
+RDC WinHID is not tested much on this version of Windows. If a device stops working, remove RDC WinHID.
+Newer system: RDC WinHID is not tested much on this version of Windows. If a device stops working, remove RDC WinHID.
 
 # Draft
 Setup could not put back an earlier driver file. The newer file stays, so Setup removes that driver and Windows uses its own. Run Setup again to install it.
 Windows installation was cancelled. Use the installed recovery command.
-This system is newer than the supported range
-Newer system: This system is newer than the supported range
 Remove the older platform input drivers first.
 The RDCHMON status program is still running. Close it in every session, then run Setup again.
 RDCHMON did not confirm that it released its keys. Restart Windows, then run Setup again.
@@ -124,3 +124,7 @@ Shell item %u, status %u
 Touchpad settings
 Calibrate touch screen
 TrackPoint settings
+Keep Test Mode on as long as RDC WinHID is installed. Without it, Windows does not load these drivers, and your keyboard, touch pad or touch screen can stop working. To turn Test Mode off, remove RDC WinHID first.
+Windows does not load these drivers while Secure Boot is on. To use them, turn Secure Boot off in the computer's BIOS or UEFI settings, then run Setup again. Secure Boot protects Windows against changed startup files. If BitLocker protects this PC, have its recovery key ready first. Turn it off only if you accept that.
+Windows does not load these drivers while Memory integrity is on. To use them, open Windows Security, Device security, Core isolation, and turn Memory integrity off. Restart Windows, then run Setup again. Memory integrity protects Windows against harmful drivers. Turn it off only if you accept that.
+Windows runs this device with its own driver.

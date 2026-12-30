@@ -39,11 +39,110 @@ int s9x_folder_ok(const char *version_number, int *edition)
     return 0;
 }
 
+/* Whether Setup has its window: a console run keeps the IDs. */
+int s9x_windowed(const struct s9x_eng *e)
+{
+    return e->opt->yes != 1 && e->opt->list != 1;
+}
+
+/* Windows' name as a page shows it: one line, no blanks around it, cut to
+   fit S9X_PAGE_NAME with "..." between two characters. 0 where nothing is
+   left. */
+static int page_cut(const struct s9x_eng *e, const char *from, char *out)
+{
+    unsigned n = 0, i = 0, cut = 0;
+    while (*from && (unsigned char)*from <= ' ') from++;
+    while (from[i]) {
+        unsigned wide = 1;
+        if (e->sys->lead_byte && from[i + 1] &&
+            e->sys->lead_byte(e->sys->ctx, (unsigned char)from[i]))
+            wide = 2;
+        if (i + wide <= S9X_PAGE_NAME - 4) cut = i + wide;
+        i += wide;
+    }
+    while (i && (unsigned char)from[i - 1] <= ' ') i--;
+    if (i < S9X_PAGE_NAME) cut = i;
+    for (n = 0; n < cut; n++) out[n] = (unsigned char)from[n] < ' ' ? ' ' : from[n];
+    if (i >= S9X_PAGE_NAME) {
+        out[n++] = '.';
+        out[n++] = '.';
+        out[n++] = '.';
+    }
+    out[n] = 0;
+    return n != 0;
+}
+
+/* How many of the devices named so far have this name. */
+static unsigned same_name(const struct s9x_eng *e, const char *name, unsigned upto)
+{
+    unsigned i, n = 0;
+    for (i = 0; i < upto; i++)
+        if (s9x_ieq(e->paged[i].name, name)) n++;
+    return n;
+}
+
+/* The plan's page is made: two of one name are numbered, and stay so. */
+void s9x_set_labels(struct s9x_eng *e)
+{
+    unsigned i;
+    for (i = 0; i < e->paged_count; i++)
+        e->paged[i].number = same_name(e, e->paged[i].name, e->paged_count) > 1
+                                 ? same_name(e, e->paged[i].name, i + 1)
+                                 : 0;
+    e->labels_set = 1;
+}
+
+/* What a page calls the device of an Enum path or instance: Windows' name,
+   else other, with its number where the plan had two of one name. A device
+   named later takes the next number; no label changes. NULL where there is
+   neither: not a device. */
+const char *s9x_page_label(struct s9x_eng *e, const char *path, const char *other,
+                           char *out, unsigned size)
+{
+    char key[S9X_PATH], read[256], number[12];
+    struct s9x_paged one, *p = 0;
+    unsigned i, at;
+
+    if (s9x_istarts(path, "Enum\\")) path += 5;
+    for (i = 0; i < e->paged_count && !p; i++)
+        if (s9x_ieq(e->paged[i].path, path)) p = &e->paged[i];
+    if (!p) {
+        if (!s9x_join(key, sizeof(key), S9X_ENUM, path) ||
+            s9x_reg_string(e->sys, key, "DeviceDesc", read, sizeof(read)) != S9X_OK ||
+            !page_cut(e, read, one.name)) {
+            if (!other) return 0;
+            s9x_copy(one.name, sizeof(one.name), other);
+        }
+        s9x_copy(one.path, sizeof(one.path), path);
+        at = same_name(e, one.name, e->paged_count);
+        one.number = e->labels_set && at ? at + 1 : 0;
+        if (e->paged_count < S9X_PAGED) {
+            e->paged[e->paged_count] = one;
+            p = &e->paged[e->paged_count++];
+        } else p = &one;
+    }
+    s9x_copy(out, size, p->name);
+    if ((at = p->number) != 0) {
+        unsigned len = s9x_len(out), digits = 0;
+        do number[digits++] = (char)('0' + at % 10); while ((at /= 10) != 0);
+        if (len + digits + 4 <= size) {
+            out[len++] = ' ';
+            out[len++] = '(';
+            while (digits) out[len++] = number[--digits];
+            out[len++] = ')';
+            out[len] = 0;
+        }
+    }
+    return out;
+}
+
 void s9x_name(struct s9x_eng *e, const char *what, const char *path)
 {
-    char id[S9X_PATH];
+    char id[S9X_PATH], label[S9X_LABEL];
+    const char *shown = path ? s9x_shown(path, id, sizeof(id)) : "";
+    if (path && s9x_windowed(e) && s9x_page_label(e, path, 0, label, sizeof(label))) shown = label;
     s9x_buf_str(&e->named, what);
-    s9x_buf_line(&e->named, path ? s9x_shown(path, id, sizeof(id)) : "");
+    s9x_buf_line(&e->named, shown);
     s9x_log(e->sys, what, path, 0);
 }
 
@@ -176,8 +275,21 @@ static int build_nodes(struct s9x_eng *e, int uninstall, unsigned parts)
             nd->ps2_instance = d->path;
             nd->ps2_driver = d->driver;
         } else if (kind == RDCHUP_SMBUS) {
+            char key[S9X_PATH], mark[8];
+            int rc;
             nd->smbus.instance = d->path;
-            if (!d->devloader && !d->infpath) {
+            if (!s9x_join(key, sizeof(key), S9X_ENUM, d->path)) return 0;
+            rc = s9x_reg_string(e->sys, key, RDCHUP_HANDBACK, mark, sizeof(mark));
+            if (rc != S9X_OK && rc != S9X_ABSENT) return 0;
+            nd->handback = rc == S9X_OK;
+            if (s9x_bind_was_cut(e, d)) {
+                /* Ours to take off, or a controller without a driver to an
+                   install, which binds it again. */
+                nd->devloader = uninstall ? "RDCHID.VXD" : 0;
+                nd->smbus.state = uninstall ? RDCHUP_SMBUS_BOUND : RDCHUP_SMBUS_UNBOUND;
+                nd->smbus.inf = uninstall ? "RDCSMBD.INF" : 0;
+                nd->smbus.driver = nd->devloader;
+            } else if (!d->devloader && !d->infpath) {
                 nd->smbus.state = RDCHUP_SMBUS_UNBOUND;
             } else {
                 nd->smbus.state = RDCHUP_SMBUS_BOUND;
@@ -476,13 +588,25 @@ static void esc_str(struct s9x_buf *b, const char *s)
     }
 }
 
+/* One REGEDIT4 value line, none for an empty value. */
+static void add_value(struct s9x_buf *b, const char *name, const char *value)
+{
+    if (!value[0]) return;
+    s9x_buf_str(b, "\"");
+    s9x_buf_str(b, name);
+    s9x_buf_str(b, "\"=\"");
+    esc_str(b, value);
+    s9x_buf_str(b, "\"\r\n");
+}
+
 static int add_lost_ps2(struct s9x_eng *e, const struct s9x_dev *d)
 {
     struct rdchup_ps2_backup *v;
     /* The class is the mouse's either way, so the live node's values. */
     static const char *const kept[2] = { "Class", "ClassGUID" };
     struct s9x_buf b;
-    char key[S9X_PATH], value[S9X_PATH], desc[128], ids[S9X_PATH], path[S9X_PATH];
+    char key[S9X_PATH], value[S9X_PATH], ids[S9X_PATH], path[S9X_PATH];
+    struct s9x_model m;
     char *inf = 0;
     unsigned long len = 0;
     unsigned i;
@@ -493,21 +617,26 @@ static int add_lost_ps2(struct s9x_eng *e, const struct s9x_dev *d)
     if (s9x_reg_string(e->sys, key, "HardwareID", ids, sizeof(ids)) == S9X_OK &&
         s9x_join(path, sizeof(path), e->env->windir, "INF\\MSMOUSE.INF") &&
         s9x_read(e->sys, path, &inf, &len) == S9X_OK) {
-        if (!s9x_inf_desc(inf, ids, desc, sizeof(desc))) desc[0] = 0;
+        if (!s9x_inf_desc(inf, ids, &m)) m.desc[0] = m.section[0] = m.id[0] = m.provider[0] = 0;
         s9x_free(e->sys, inf);
-    } else desc[0] = 0;
-    if (!desc[0]) s9x_copy(desc, sizeof(desc), "Standard PS/2 Port Mouse");
+    } else m.desc[0] = m.section[0] = m.id[0] = m.provider[0] = 0;
+    if (!m.desc[0]) s9x_copy(m.desc, sizeof(m.desc), "Standard PS/2 Port Mouse");
     s9x_buf_init(&b, e->sys);
     s9x_buf_str(&b, "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\" S9X_CLASS "\\");
     s9x_buf_str(&b, d->driver);
     s9x_buf_str(&b, "]\r\n\"DevLoader\"=\"*vmouse\"\r\n\"DriverDesc\"=\"");
-    esc_str(&b, desc);
-    s9x_buf_str(&b, "\"\r\n\"InfPath\"=\"MSMOUSE.INF\"\r\n\r\n[HKEY_LOCAL_MACHINE\\" S9X_ENUM "\\");
+    esc_str(&b, m.desc);
+    s9x_buf_str(&b, "\"\r\n\"InfPath\"=\"MSMOUSE.INF\"\r\n");
+    /* What a later driver update in Device Manager goes by. */
+    add_value(&b, "InfSection", m.section);
+    add_value(&b, "MatchingDeviceId", m.id);
+    add_value(&b, "ProviderName", m.provider);
+    s9x_buf_str(&b, "\r\n[HKEY_LOCAL_MACHINE\\" S9X_ENUM "\\");
     s9x_buf_str(&b, d->path);
     s9x_buf_str(&b, "]\r\n\"Driver\"=\"");
     esc_str(&b, d->driver);
     s9x_buf_str(&b, "\"\r\n\"DeviceDesc\"=\"");
-    esc_str(&b, desc);
+    esc_str(&b, m.desc);
     s9x_buf_str(&b, "\"\r\n\"Mfg\"=\"(Standard mouse types)\"\r\n");
     for (i = 0; i < 2; i++) {
         if (s9x_reg_string(e->sys, key, kept[i], value, sizeof(value)) != S9X_OK) continue;
@@ -713,6 +842,7 @@ int s9x_facts(struct s9x_eng *e)
     if (e->edition == 0) e->infput = e->infdir;
 #endif
     e->stopped = e->rec.phase && (s9x_ieq(e->rec.phase, "applying") || s9x_ieq(e->rec.phase, "removing"));
+    e->earlier = s9x_owed_earlier(e);
     if (!e->uninstall && e->opt->verify != 1 &&
         s9x_kit_read(e->sys, env->kitroot, &e->kit) != S9X_OK)
         e->kit.readable = 0;
@@ -940,6 +1070,13 @@ int s9x_fingerprint(struct s9x_eng *e, char hex[65])
         fp_str(&b, d->infpath);
         fp_str(&b, d->infsection);
         fp_str(&b, d->devloader);
+        /* A removal binds a marked controller again (RDCHUP_HANDBACK). */
+        if (d->kind == RDCHUP_SMBUS) {
+            char key[S9X_PATH], mark[8];
+            fp_str(&b, s9x_join(key, sizeof(key), S9X_ENUM, d->path) &&
+                       s9x_reg_string(e->sys, key, RDCHUP_HANDBACK, mark, sizeof(mark)) == S9X_OK
+                           ? mark : 0);
+        }
         s9x_buf_dec(&b, (unsigned long)d->present);
         s9x_buf_dec(&b, d->problem);    /* a node disabled meanwhile */
         if (moves && !takes_out(e)) continue;
@@ -949,6 +1086,8 @@ int s9x_fingerprint(struct s9x_eng *e, char hex[65])
     for (i = 0; i < RDCHUP_BACKUPS; i++) fp_hash(&b, e->rdchps[i], e->rdchps_len[i]);
     fp_hash(&b, e->pairs_text, e->pairs_text ? s9x_len(e->pairs_text) : 0);
     fp_hash(&b, e->smbus_text, e->smbus_text ? s9x_len(e->smbus_text) : 0);
+    /* The exports made up for lost originals are restored like the saved. */
+    for (i = 0; i < e->lost_count; i++) fp_hash(&b, e->lost_text[i], s9x_len(e->lost_text[i]));
     fp_str(&b, e->rdchps_dir);
     for (o = e->rec.objs; o; o = o->next) {
         fp_str(&b, o->path);
@@ -1037,6 +1176,9 @@ static int plan_input(struct s9x_eng *e, int uninstall, unsigned parts)
     in->smbus_backup = e->smbus;
     in->smbus_backup_count = e->smbus_count;
     in->remove_settings = e->opt->purge == 1;
+#ifndef S9X_FAMILY_95
+    in->hid_mouse = uninstall;
+#endif
     return 1;
 }
 
@@ -1062,6 +1204,10 @@ int s9x_plan_pointing(struct s9x_eng *e, int uninstall)
         return 1;
     }
     e->in.vxd_only = !(e->parts & S9X_P_MOUSE);
+#ifndef S9X_FAMILY_95
+    /* On 95 their pointer takes RDCMOU.DRV, or rdc-usb-windows' own way. */
+    e->in.hid_mouse = e->comp[S9X_C_USB].selected || e->comp[S9X_C_TPADS].selected;
+#endif
     e->plan_result = rdchup_install(&e->in, e->plan);
     if (e->plan_result == RDCHUP_OK && !(e->parts & S9X_P_WHEEL)) plan_no_wheel(e->plan);
     if (!(e->parts & S9X_P_VXD)) e->plan->install_vxd = 0;
@@ -1402,6 +1548,14 @@ void s9x_components(struct s9x_eng *e)
     c->detected = any_eligible(e, c, usb_sys(S9X_C_PADS));
     s9x_joy_facts(e);
     needs_host(e, c);
+    /* A HID game pad is not among Windows' devices under the pad driver: the
+       HID class stand-in tells of it. */
+    e->pads_by_hand = 0;
+    if (c->available && e->sys->hid_pads) {
+        int pads = e->sys->hid_pads(e->sys->ctx);
+        if (pads > 0) c->detected = 1;
+        else if (!pads && !c->detected) e->pads_by_hand = 1;
+    }
 #endif
 
     c = &e->comp[S9X_C_TPADS];
@@ -1510,11 +1664,23 @@ static void describe_removal(struct s9x_eng *e, struct s9x_buf *b)
     if (comp_rows(e, "status")) line2(b, "Remove the RDC WinHID status program (RDCHMON.EXE)", "");
 }
 
+/* A device Setup binds: by its ID in the plan, by name on a page. */
+static void bind_line(struct s9x_eng *e, struct s9x_buf *b, const char *plan, const char *instance,
+                      int role)
+{
+    char label[S9X_LABEL];
+    if (e->paging)
+        line2(b, "Install for: ",
+              s9x_page_label(e, instance, s9x_conn_label(role), label, sizeof(label)));
+    else line2(b, plan, instance);
+}
+
 void s9x_describe(struct s9x_eng *e, struct s9x_buf *b)
 {
     unsigned i;
     const struct rdchup_plan *p = e->plan;
 
+    e->takes_back = e->retire_text.len != 0;
     s9x_buf_str(b, "RDC WinHID Setup " RDCH_PRODUCT_VERSION " (" S9X_FOLDER ") on Windows ");
     s9x_buf_line(b, e->env->version_number);
     if (e->lost.len) s9x_buf_add(b, e->lost.data, e->lost.len);
@@ -1577,17 +1743,24 @@ void s9x_describe(struct s9x_eng *e, struct s9x_buf *b)
     if (e->retire_text.len) s9x_buf_add(b, e->retire_text.data, e->retire_text.len);
     if (p->install_vxd) line2(b, "Install RDCHID.VXD and register it to start with Windows", "");
     if (e->opt->vxdonly != 1) {
-        if (p->edit_count) line2(b, "Select the RDC mouse driver in SYSTEM.INI", "");
+        if (p->edit_count)
+            line2(b, e->parts & S9X_P_MOUSE ? "Select the RDC mouse driver in SYSTEM.INI" :
+                                              "Put Windows' own mouse line back in SYSTEM.INI", "");
         if (p->set_win_load) line2(b, "Start the wheel helper from WIN.INI", "");
-        for (i = 0; i < p->ps2_count; i++) line2(b, "Bind the PS/2 device with RDCMOU.INF: ", p->ps2[i].instance);
+        for (i = 0; i < p->ps2_count; i++)
+            bind_line(e, b, "Bind the PS/2 device with RDCMOU.INF: ", p->ps2[i].instance, RK_R_PS2_POINTER);
         for (i = 0; i < p->smbus_target_count; i++)
-            line2(b, "Bind the SMBus controller with RDCSMBD.INF: ", p->smbus_targets[i].instance);
+            bind_line(e, b, "Bind the SMBus controller with RDCSMBD.INF: ", p->smbus_targets[i].instance,
+                      RK_R_SMB_PAD);
     }
     for (i = 1; i < S9X_C_COUNT; i++) {
         const struct s9x_comp *c = &e->comp[i];
         unsigned j;
         if (!c->offered) continue;
-        if (!c->selected && comp_rows(e, c->id) && e->opt->vxdonly != 1) line2(b, "Remove: ", c->name);
+        if (!c->selected && comp_rows(e, c->id) && e->opt->vxdonly != 1) {
+            e->takes_back = 1;
+            line2(b, "Remove: ", c->name);
+        }
         if (!c->selected) continue;
         if (!c->install) {
             line2(b, "Kept as installed: ", c->name);
@@ -1605,17 +1778,42 @@ void s9x_describe(struct s9x_eng *e, struct s9x_buf *b)
         if (!usb_sys((enum s9x_comp_id)i)) continue;
         for (j = 0; j < e->devs.count; j++) {
             const struct s9x_dev *d = &e->devs.v[j];
-            char id[S9X_PATH];
+            char id[S9X_PATH], label[S9X_LABEL];
             if (d->present && s9x_comp_serves(c, d) &&
                 s9x_node_owner(e, c, d, usb_sys((enum s9x_comp_id)i)) == S9X_OWNER_OTHER)
-                line2(b, "Left alone (another driver serves it): ", s9x_shown(d->path, id, sizeof(id)));
+                line2(b, "Left alone (another driver serves it): ",
+                      e->paging ? s9x_page_label(e, d->path, c->name, label, sizeof(label))
+                                : s9x_shown(d->path, id, sizeof(id)));
         }
     }
     s9x_serial_describe(e, b);
-    if (!e->app_keep && comp_rows(e, "app")) line2(b, "Remove the RDC WinHID settings program (RDCHCF32.EXE)", "");
-    if (!e->mon_keep && comp_rows(e, "status")) line2(b, "Remove the RDC WinHID status program (RDCHMON.EXE)", "");
+    if (!e->app_keep && comp_rows(e, "app")) {
+        e->takes_back = 1;
+        line2(b, "Remove the RDC WinHID settings program (RDCHCF32.EXE)", "");
+    }
+    if (!e->mon_keep && comp_rows(e, "status")) {
+        e->takes_back = 1;
+        line2(b, "Remove the RDC WinHID status program (RDCHMON.EXE)", "");
+    }
     if (e->mon_install && !s9x_vxd_plan(e)) line2(b, "Install the RDC WinHID status program (RDCHMON.EXE)", "");
     if (!s9x_vxd_plan(e)) s9x_app_describe(e, b);
+}
+
+/* The plan as the window shows it: the devices by name. The first pass
+   learns which names two devices share, the second writes them. The plan
+   itself keeps the IDs: the consent under the lock compares it. */
+void s9x_describe_page(struct s9x_eng *e, struct s9x_buf *b)
+{
+    struct s9x_buf first;
+    s9x_buf_init(&first, e->sys);
+    e->paged_count = 0;
+    e->labels_set = 0;
+    e->paging = 1;
+    s9x_describe(e, &first);
+    s9x_set_labels(e);
+    s9x_describe(e, b);
+    e->paging = 0;
+    s9x_buf_free(&first);
 }
 
 /* What leaves with a kind that was cleared; e->plan is the plan of

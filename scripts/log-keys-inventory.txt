@@ -12,8 +12,8 @@ seal 5044367c2e66a021a0bbf78205afb62888c067891abaf5b52f7a72f421479954 src/core/d
 seal 8b0c7625e4d391a2efb627b38faeec94ac6d4628af6b9e0c455a8f74352e9e2c src/core/diag/rptout.h
 seal 572bb7477f0af11aeb331acc9c3e987f920bed7da9665ecababb05e5ac30bc61 src/core/diag/snapexport.h
 seal a40fa09efc96f44d9dd3d4268a0235b7907495b664419e4140b54c5ab4ca6ad1 src/core/engine/dos9x/ptp.c
-seal 5b4acb5f74d4fb94dc23c8e418b70d6a112cb0978f84af8f3504b2cfe6d0680d src/core/engine/nt/ptp.c
-seal b0a2ce0566895de04407496fb4d6bde777325c58eae5b6a88dd6033fb48a06a4 src/core/engine/nt/ptp.h
+seal 46ce240232c9a7847f5f5e729c11f3f812203f3011e811ce6e35fc7753c37164 src/core/engine/nt/ptp.c
+seal bd4ed7ebd1e0f7f53a5ec88400b5ea5d325525b44bb59ea7889385aa3d34843c src/core/engine/nt/ptp.h
 seal 4c730ed83fb064db69d3c8f5f81cd0da2156c4437b3fc82cc1fbde4db8c9895b src/core/hid/hidkeyboard.c
 seal 3ef390dea5783ffc73c5a55cbd90f2aabba7024934696c1e74f6c99539366ba1 src/core/hid/hidkeyboard.h
 seal 452996e40c03d9880ce52b40179553dd6e5fd3e0d33554894ab096cc4d1a7ccc src/core/hid/hidwalk.c
@@ -25,34 +25,34 @@ seal 53338d1dc05b757fc60af03cf8656f1e9a913336786e3741e88dd5d456c7e4b4 src/core/h
 seal eed2a47a5f24e1529763b90ae31b4fe115587fa8ac253753b03001ffb5735397 src/core/host/core.h
 seal 68597f4818c8928cd76e68dd684d484441e057f845b0b0fa4c6d8dd87daca281 src/core/host/winusbnt.h
 seal 16dff1ef9e6d9b3e16032a5296b93221f06ea63539e1fa45c71c6a2fa43480e6 src/core/i2chid/dos9x/i2c-cal.inc
-seal 621b2478c1d5523b5de445345588f236edb544fe973a22fa96f2307d3eead0b5 src/core/i2chid/dos9x/i2c-client.inc
-seal 2af8a2f25dcf4885d6b0ac7c32cd53c055f5fa8d7c7d41ab9b7203b9927fb3bd src/core/i2chid/dos9x/i2c-kbd.inc
-seal 4f5930b7b8d5e14e93eeece78a123c49dd204236f69814a2f8c52790ebc4b169 src/core/i2chid/dos9x/i2c.c
+seal d58cf69b42e6e1b467fdb447005c14ecdada9a197c9b6ef7e9c0dca6de373549 src/core/i2chid/dos9x/i2c-client.inc
+seal 398c5dc66d76db82193a767312449e5579656da187ba5cf97036feacae0abb33 src/core/i2chid/dos9x/i2c-kbd.inc
+seal 7710d2bd31a5b300ab375d7316faad36814ad5920d88fe684a5ecd6232ced77f src/core/i2chid/dos9x/i2c.c
 seal 5887b5d3a203d5494e5db227c311f2cc7e254a267554277338900510ed93f844 src/core/i2chid/nt/i2chid.c
 seal 050c86090b9846982274c6f0eae3dc93eb520d7e848c5ac955eb3d54e6de5e3e src/core/i2chid/nt/i2chid.h
 seal 427e87e88bdea203eae16e4b72959f2d362e71e353c5422fcf74fbecbc3996d6 src/core/i2chid/quirks/i2cquirk.h
 seal 0deefbeead322f8d182b990d99a4aed320105538803ad2aeb55d9c87115b66b6 src/core/i2chid/quirks/i2cseq.h
 seal e3671f196741d160e8d7e09e41a3a8464212c07d910bf61f00e0bc5ec4c4657a src/core/kinds/rdchkind.h
 seal 132c201aa088ae13e5e022eb7a681817f917870ba484a74ffc6341ef9a6e1f59 src/core/kinds/rdchkind_tab.h
-seal 3cf9df1b601f661847249716b7029393332a48cc2f836bcbf0874069ecf6eb15 src/core/ps2/dos9x/kbc.c
+seal 7748b4a1c0c88ad9f9b67d4ff94f44f4e13a057af3bd7849e499cf06c538b951 src/core/ps2/dos9x/kbc.c
 seal 414494ec8393520847014360a9afad1b482d506cc61962530152df7a766d2292 src/core/ps2/dos9x/kbcoutcome.h
 seal 40cf6e1676b0adf5a19d8edb11bf8301902df33ba5b77cb76d8d23dd62fa5bf1 src/core/ps2/dos9x/ps2.c
 seal 9faed001b2e0b9bf0b0bafe15233c1c23287d5864139096bb4a65378aa9834e1 src/core/ps2/dos9x/ps2host.h
-seal 77168efc2b76af2ff85a6338eb9ecdb215bc12b76f946dcd4ce3f2df28f8e523 src/core/ps2/dos9x/ps2tp.c
+seal 5704aa2dd964b7d83225d4eb203441ca49d71dac527a9d92ccdfb2398de18e94 src/core/ps2/dos9x/ps2tp.c
 seal 9ac08ab9ce8c11b56f248b865bee9a77979476a27ff0ea736c5e202841c5760c src/core/ps2/dos9x/vmwhost.c
 seal 6f228b4db20bdc8cb518f0bc775c105a6b21b38fe5ee85c253b2ba9f2cddb46b src/core/ps2/mouse.h
 seal 1f2229d4622f4f654f97a1b398f00491bf48cc187b5a60cd347ffbffecec953e src/core/ps2/ntwireclock.h
 seal 8641b73ad87760e92e98ba9f2f3211d3f01e73fa323f7432b42f2208435863e6 src/core/ps2/ps2.h
-seal b25902c883e0053b1bedc1e051fafc515a5e04b47432d5e4460fbe5ad8e24bb2 src/core/ps2/ps2priv.h
+seal 992a3e853284294da61da8004f6f2ba28ec59eac249e004df3010b4ea0f5b471 src/core/ps2/ps2priv.h
 seal ad5399289c4d72d4ec551aabb004aaecbc92041fd43c291fb54a036aad114af1 src/core/ps2/stickscroll.h
 seal a1a2618916e88f0e217d265a80e73efcd5d42a52ecc019545c3e9b1ae81d6c22 src/core/ps2/tpguest.h
 seal 40dab8fb9a9cb53111a9ae40b9f3cd219ada7fb0744686242e52cadfa2b71ac3 src/core/ps2/tpoint.h
-seal 2c508c0bdea96ae7897c86dbe3068ceafd1975fa34b763e4d281f6b5fa245067 src/core/smbus/dos9x/smbf03.h
-seal 44dc068c2a073b674b1107f87b3283e1d50cef5d0ed914c6d8af53b329bd0a58 src/core/smbus/dos9x/smbtp.c
+seal eec9f242a74fb6e2adabd0ad4a9cd5be782f5eb50e6086888e33ac673a02c026 src/core/smbus/dos9x/smbf03.h
+seal 078892b38ea36ae9d4799cbae1cd6daa463cc6c6b706fe42c5faf93dbf18719b src/core/smbus/dos9x/smbtp.c
 seal b4d317e5514fef10af7b0fc2c2eb75e7412040e3c29b2a334f8a5fb570d39ff9 src/core/smbus/nt/smbpci.h
-seal d16a07af0120e5e7b21f0d37342f74e6daf7e9c51950ecf89efe28de0122e760 src/core/smbus/nt/smbtp.h
-seal 88f7d7df1cf4f4c091d33aa48c241965b3b8785b44ff6f83c20922ce1c59167b src/core/smbus/nt/smbus.c
-seal bcc794d84a03c4251c8771a0cd4effd7acf28c76f48e454be6b06c78398e31c1 src/core/smbus/rmif03.h
+seal 97ccaa92d99893125d712c144caa36339fe87be8e504607bceeba4df7b269388 src/core/smbus/nt/smbtp.h
+seal 07e259ceea6813b1ccb73db2bd7efc33fa6a03a7a5dfe8c06f2caf3d6dc4fd27 src/core/smbus/nt/smbus.c
+seal fb0c59a55f40da5aa1a06341d5e5529737e5f5e10d2093f879d0e2d69f2f962d src/core/smbus/rmif03.h
 seal 2a3478a3c4d6433e769f090f81976650cb2d7582f11dd8056a8074136c3b973f src/core/status/rdchstat.h
 seal 928aa42170f3a144506c28bf9761599dcd7849fc1435408b46a6438a412f7f36 src/core/store/inifmt.h
 seal 530d736d44013675fd0e8d10e04c04b2e9b6772c728a9a0d86e2f880e7de8585 src/core/store/rdchbind.h
@@ -89,13 +89,13 @@ seal 5cc558c59cf4076dc7c04e2984315d1cf06f4e2ead1283f6e4c1935aafaf6a39 src/dos/co
 seal c3ac4e9bdfb3c92390d31df6d31e9a3d45bc3852be1a940df113a3f11263814b src/dos/core/hidmouse.c
 seal b1a759ed356ce89fddaa5f21e70efe8c6405b9206ba28256b4024b111cdeba3a src/dos/core/hostopt.c
 seal 6305eecda6b288a5b3d153f49a27e386a261469c5c9a5eb8f6df859c3cd3b0c3 src/dos/core/hostopt.h
-seal 3222f2e7f329368f3dbb24c5d6c002817ffae2b47c2ccda30f7c63ef7ab1e87f src/dos/core/usb.h
+seal dea4d4684f2081cb1c75ed816d7ce960862e6aafa3610c40308b2da9f19e0797 src/dos/core/usb.h
 seal 5eb54dba8ffcadc43220afd0b5f223fb5250409d7c380a896ddcf7110190b1e0 src/dos/dosaux.h
 seal 82c80c7b6039cc90aafb6ac323a6af0bbf8a9bf6ef2658290db02293d618bd7e src/dos/win/mouseevents.inc
 seal acb8ea4bb056e65fc5d15e95b0cd99c9bc49a306751dfbe688c48994e5baee6d src/dos/win/wheelroute.h
 seal 452c357549fb8b6cba502a951b5934c21be9a791136cc9e6f55b541ba2e9d5b1 src/dos/win/winmouse.asm
 seal aa8d330a1874f2827ff7b1f9ffd1668e5fee54b4c80728c36f8001cf342e023b src/dos/win/winwheel.c
-seal f9960c11d86d3800a93c179ad3124920a9fa876ef7d7b1ee8d58911a886cb21e src/include/hidi2c.h
+seal f7ea1644c80925ba47af2d591d40446c72da16d2c3775a640c451a9dd4c6fa01 src/include/hidi2c.h
 seal cefc301b18de938ff26e595d26bdb744dd2cfeea0a265fc2bf5ad07c994b1adb src/include/hidid.h
 seal d767f4291fc8ee2710a90b5f2acc4deacb2569fcd276e998d597317df47df613 src/include/hidid.inc
 seal 7d0dbc0d8a0daed0c920e723415024aa52e29ea8d81737a2b841c464488218f0 src/include/hidscreen.h
@@ -110,8 +110,8 @@ seal f488b3151dfa93b37db73f0f224218592d7f009ad66c799abb7879c06c666745 src/includ
 seal 131b421b372e93f34655c3409f1b7a801efd9790caaa4712704c463ccc4b2cb7 src/include/rdchpeer.h
 seal 6ef5eb0fc1578f6b0258666d7780524fba8e01910f3e69f56600b8a6305744c3 src/include/rdchproduct.h
 seal 3e0180757f2b5795f7b26f97b7a49a75e12a7099930177af8c7c8daf7874c125 src/include/rdchsession.h
-seal 2c9140adaf7a5e51c3a505ab18bc1e6b6d16ec7b2d80472ffd2746846622a7e1 src/include/rdchset.h
-seal 7ff1b1df8f7babce677a516150d772d91c9cdfbb4ae7254dcbc85fe51f5a1b06 src/include/rdchver.h
+seal 98bcb36f132b102a3c7d7044df388a6a5028f238e8bb7cc759e2144cb6506b05 src/include/rdchset.h
+seal c6d62e2c25dbfe8303cd85f6d5940cb889e0a114f55de08de832c073d6c5e548 src/include/rdchver.h
 seal 184a74173056e03e9384c9d00dd37a1fc7bbc228c5f5f93acb315e3ca077d0e8 src/include/rdcscreen95.h
 seal fe3d16e370ed16a16d72c3e8cf9b9201e971bcae97a4569148d5219a3ff8305d src/include/rdctctl.h
 seal 1dcde73c5e1aa89129db227400747337e6603a11836a515dbe0a208613ae6545 src/include/touch.h
@@ -135,15 +135,15 @@ seal 81514454fe56d513b002cb0e7964d39407cd797bbd8b2f0c19f796dd25ff0a8a src/nt/rdc
 seal 1693aad8b4c31eef60938aa890fdeefa7ab2fbf489ee2e3ba0a59a915f0dd63f src/nt/rdctser.h
 seal ee2f3958c42d82756f918a24fc022ab051944c7244b7fe25a1e98e807f93aa51 src/nt/setup/calrecord.h
 seal 56f69d41b7ce6b32bd7dbd13e180b08575c87c5bb42ecd848f8747281ca3b82e src/nt/setup/padids.h
-seal 3fddb34dcbb8952b149180633089526de63cf00291452ab25b71bcae48f996db src/nt/setup/portrestart.c
+seal 699a10ce26f90901270f2d51bee92acac5657f44597a4679d79832baf91c0b25 src/nt/setup/portrestart.c
 seal 0de76c5b427d450d103a98a0f1659147ba3dff81161f16fdb7755c82d2177f25 src/nt/setup/realsys.h
 seal b5981b910ae26bfcde4e183eaad7ce4311bb478ee2f51c920f695be8336408a5 src/nt/setup/restartlogic.h
-seal 65cf7fe8ea7d4bb40751b74df25adbb0b9802cc8a2b597c8245f837332cb1b0f src/nt/setup/setupcore.h
-seal ebd47bc3f67832700e71c94658e0f5485bc00a85289860ffe100a1ab61aa02ee src/nt/setup/setupdevs.h
+seal 6813ee19b1e296dc1e9e93a35e976c8d9baaa2c42a35dae11984df8915c70412 src/nt/setup/setupcore.h
+seal 53be50d99bb6f401c2abd630a2df62ccea93ee013469a282d6a6d3b74daf8a7b src/nt/setup/setupdevs.h
 seal 02896a16176d460999f0cd4a96bac72eee608d18d829928e9c46f343b1e0101e src/nt/setup/setuplog.c
 seal 9c006a51983d4a54b4215a915799f173f7a75b2e54150da29d3be29e5a82e488 src/nt/setup/setuplog.h
-seal aba3f8f510ffc4ccc934436014ee293021a02f2267e05282fd18bf0acb564ac9 src/nt/setup/setupreal.h
-seal 0c7ac8023ec30e29aab9c29eecafd957b9be782a28eac5d296b0dbc2718fd510 src/nt/setup/setupui.h
+seal 6b1154fc3f0fd62c67beef2742dc64c892a63d56377e11c009a93e72dd4c16ef src/nt/setup/setupreal.h
+seal 75e6dcc046202c3ab872a55c817a8c07d048f209212214ea78e0c6d74efd1cf5 src/nt/setup/setupui.h
 seal ffbb1a410586ba9b1077e0397b9897f6ddd82cf9cdb44f12c9bd77584fd994cc src/nt/setup/toolhelp64.h
 seal ae08876d8c7c59726557953ce14816c1b140c056e765f0eb1c1287664e929126 src/nt/twntser.c
 seal 87a661434dbbce4a5068105a2eb04b059390e494a1b7897d73cdf341cec4edc7 src/nt/usbinput.h
@@ -159,14 +159,14 @@ seal d98927b1707b2dbc2b8812c764f0de95dd9b678a3827927f9340a06a9d74f313 src/vxd/in
 seal c702cb406f8d8d2824d97bfd3efac7a61f7e9dd517aac91d0a7049af45fb12fa src/vxd/installer/ps2pre.h
 seal 4e9c172e4551c2197d42a87c65ce42defe262e04543e91e519767c9509acd511 src/vxd/installer/s9xargs.h
 seal 4add385b2b69610f553f01eac03c80a5f087af1061d6eef045d5cf87831bad9e src/vxd/installer/s9xdlg.h
-seal 12c0c560f5df81a8c99eace1c45eec0adebc49cbc99942e09cb3ca7dc8516eaa src/vxd/installer/s9xmain.c
-seal 0f3c46f3e67059140d38c3c7f4255ae98b5ab84ed702f1c3d4943199e0ada397 src/vxd/installer/s9xsys.h
+seal f2c961740f13796590162a94d245ed2036441c5cf3dfdc95cae968823275bbaf src/vxd/installer/s9xmain.c
+seal 9b33c306cf4875f3b50eae96cb7f65f1958b4364fad27f15956a18e5f76d35c4 src/vxd/installer/s9xsys.h
 seal 5bc3e8b9dcbb3e9109953b4cddf6c94f1234b11c0cc8e539337669c6acabb5b1 src/vxd/installer/s9xwin.h
 seal ceb67aa50a039bc0c07f081a6d3dc364823eb38f25bae96554672c7030a1b997 src/vxd/installer/setupini.h
 seal f42176653ca7d411f7f7d6dc2ce61a24bc4e04b28fdece560fd3af93a576f9cc src/vxd/installer/winfix.h
 seal f16ff4ecac9a250539e95394498b98a2f8db5175eba708754a37375271b3e664 src/vxd/installer/winsetup.c
-seal 591ec0fd9e7eed0e39d56ebac18162a617194c1897a631caa79b77070d1ef056 src/vxd/pad95/pad95.asm
-seal a8e7a4c20a0a64f1b1407a0d483ea50d17bddf762d0316e7b22e5cc53c52f3fb src/vxd/platvxd.c
+seal cc8d0b00c642f6bb4ff43e22d5c7c607fc44e2f8412a2510f4a2235de842a3fd src/vxd/pad95/pad95.asm
+seal 3c7e3ea19daf4ae3688ee7c66deb3a462342af48dba0d3fdb82d5d4bc3bf8bc7 src/vxd/platvxd.c
 seal e3955cd313d51693fb02ffde0fdc867b5258ee73b19b6ec6f8509d439760fcd0 src/vxd/pnp.c
 seal 751fcd467c39264715cd398fedd5b19317d8faa3ef51cb7b73b944c4dd1469b3 src/vxd/pnpin.c
 seal 36b463356a8ed4fb0eb1aaff5d9a99030a0cd2d49f2299d907efa4ad083b399f src/vxd/pnpint.h
@@ -185,7 +185,7 @@ seal 1b513cdfedf288683a596753258d74c3b09ec0e848e256c2b264ff14121320cc src/vxd/vx
 seal 38a62704e6fb9db757fc98008fe574672478babf19e48c86bf5dba2b246e6551 src/vxd/vxdsnap-answer.inc
 seal 67a029c584854df76376f6e90356c852f406e3029329e438b1723c7a347c99cf src/vxd/vxdsnap.inc
 seal 13ed55831dd6d55cc1b762290a8f0500a56be10bc7cf28b1da05d658d9e1c2fb src/vxd/vxdstatus.inc
-seal 5e84ec8c9b56855f323a2b92cb8365c598261e8cf1b5556ae234bf15a48ce016 src/wdm/pad/rdcupbr.h
+seal cf39fe2d12d78f93a50981b5d396fce3e2c1b6ae9facbafec009057227cbdd0f src/wdm/pad/rdcupbr.h
 seal bf86c0997e80f58329de1e10ed61917cd0b96891f3684d4d9a11de29890a4c13 src/wdm/pad/rdcupdco.h
 seal 36f2f7dc5b27657040607879d1725f6300f2d69d753d353172dd73146ade9250 src/wdm/pad/rdcupddt.c
 seal 245bd7c8272050e32f4f916c06ea8c715ab2494e810eeb6a6a1269f0f5350a9d src/wdm/pad/rdcuplat.c
@@ -201,7 +201,7 @@ seal 0b497039ac6fecbaa4ef5b8e5e3e8a4971b8be0cfb88ef4efd867300f0e083fb src/win32/
 seal 8e62649793b771c1aea4512427d4c60d7f5a18eec7e5bd69c3d3f46e251ce6d9 src/win32/calcli/calflow.h
 seal 96ee8774fc36416721c0b9bec3d9a87b4b04a26f0f82d1690080dcb7b05a6824 src/win32/calcli/callink.c
 seal 5e859632dec5d4ec61caa6831d8986ad59b3b8f97a4090fcdff2bae56bed80cc src/win32/calcli/callink.h
-seal b801599536c7f20d84e9ec57a2033b47caeb3c02f557c56e0227563b170cf506 src/win32/calcli/calmain.c
+seal 812a20fea20b272372b005f907c7df74561dbfd96c20fb314c47d839543dbbbf src/win32/calcli/calmain.c
 seal 9bd83551b09e41697913865d3f01d4fe3eaeae9b21a157cc6f1ad67328b0be60 src/win32/calcli/calmain.h
 seal 834d9f632162b8e6de93f8239897990f4511ca8cd7f2448fa6801a787cd18466 src/win32/calcli/calpipe.c
 seal f9841f0f95a0dbe419d24fc9c4f892526fa34e413665a5f3c2ad4df9b92a7d0b src/win32/calcli/calserialreg.c
@@ -214,8 +214,8 @@ seal 3b7bd5f29b8d169881331ec8b5c647ac22795279a75e5fa02b77bcc3073c3220 src/win32/
 seal c0b12dd9a5ef37fde06b95c5f0ac1ab1f3814e7460e54eccf84f8d57811f05b0 src/win32/calcli/calui.h
 seal ef5d5937cc6cf59073079dabd216f4ab70daed69556688a888c8de43a8268985 src/win32/calcli/calui_logic.c
 seal 74cf0aaeb49eea62e3f218be4eef5d87d23b5af230247d3bdb0a0218a8b0fcb4 src/win32/calcli/calui_logic.h
-seal 39222be209fb76256bbbd776ec1eb5a9bdebba57a25d625371af53135f82ea0b src/win32/client.c
-seal 5de27ca053f24fa5455e5872276d5667b50a9795fc54baaf911b48a6d312d5f4 src/win32/client.h
+seal 27c903da9f7090514e0150f503622a51be7c7c46107ffcdcf4215b46995823b0 src/win32/client.c
+seal a6c32c262ebba83bbff8fce63715ebdcc843832ed561400d68a265254a7437db src/win32/client.h
 seal 737b1a687760251aafb086d3a0327d0b2ddc95a597fca3a8b742eb35819f5daa src/win32/privacy.c
 seal 031ec1dc5f5de72650b1ea58f3f4f05028edd5aa96631d07c9229bc2685ebfbd src/win32/privacy.h
 seal 0370d7cc172b1ab6eb0dc8919e6a4acbdfc5b33ca533bd7f351e9c213537cfd0 src/win32/rdchmon/monio.h
@@ -223,7 +223,7 @@ seal 3c0fa362d1e6250bc8a1be06953f90ebd5d1c0746f65fa8fbd7e99603ed49340 src/win32/
 seal 6bd4a16419081671d7be3e8a74de5ded5fb041752e5777fb91c95582ba1ce8d1 src/win32/rdchmon/monlogic.h
 seal 33cca0b96e3afc287b1f9eb45dfa349f00349630dab562b3bd6d638b02ce7ec8 src/win32/rdchmon/monpipe.c
 seal 8fedbb72c85d32f17c6000833764d54308e43084789fb11ab5e48d2c4b891234 src/win32/rdchmon/monscroll.h
-seal d0f97244e239cb185edd269105aac972a2202f35eb0955c52de55ac5de8c1fe0 src/win32/rdchmon/monserial.c
+seal 2788601f4d8fc1521120ff99ced47d4d6fd4e72685c8b2d149961de801a0c67c src/win32/rdchmon/monserial.c
 seal b75a190356baccf761daae9b514380b4464d29e6ab4586b6b1ea4ee156dba0fd src/win32/rdchmon/monserial.h
 seal 688ed4d466a54135cc00aa92d5d54f3a885ba28538588574e378c6bd6fb17562 src/win32/rdchmon/monstream.c
 seal 3b46cc228cca50022c22a199f56d929920c0cc40636104f2cafef09c711dc58d src/win32/rdchmon/monstream.h
@@ -235,7 +235,7 @@ seal ee3288887152f966f522be5f88d56d37dc8309ab92f7d1180a87a52fec8b07c6 src/win32/
 seal b4c8c48e36cf45689979b71b6e253b5a6b5b7f6e92ffe14c9da1b7b5405ee34b src/win32/reportabi.h
 seal 4150890511826dc6c17a76bd90486528b535c03fd64e0db0318aed2fb8bfde1c src/win32/sertouch.c
 seal 5ab64695edaadbd79f318173198855a970e31199fe1391cc20daf035143da9d0 src/win32/sertouch.h
-seal 280d28c9976db7007ebf79b6cbd003f832fe6b84a6b9308e6ef54f97dbbe5a0f src/win32/setupallow.h
+seal c0eb047f4a2d059dde0334562905b429088a2adc0118c159217d751422a4e1bb src/win32/setupallow.h
 seal 4537d11accc790f9d113fe8b7cc187b259e567971773299c4db0dc7b5379866c src/win32/setupwiz/setupwiz.h
 seal 03410efec432edb15a9670fc2226ab63a2d60d394ab76e471c3fa810923822f5 src/win32/setupwiz/wizflow.h
 seal c89b4552d671ae56d2aa2e175fe3f5eeef2089a8f5dc008c3955cb559b4e3cab src/win32/setupwiz/wizradio.h
@@ -373,6 +373,7 @@ use src/core/ps2/ps2opt.c src/vxd/pnpin.c wh_ps2_identity
 use src/core/ps2/sentelic.c src/nt/ps2/ntps2.c wh_ps2_send_once
 use src/core/ps2/tpguest.c src/nt/ps2/ntps2.c Ps2ProbeTimeMs
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Activity
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Ask
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Due
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Feed
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Found
@@ -384,6 +385,13 @@ use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Refresh
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Reset
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Settle
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Setup
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Again
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Doubt
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Empty
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Hush
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03ReplayPending
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Stalled
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Unasked
 use src/core/smbus/dos9x/smbtp.c src/nt/setup/pnpinst.c memset
 use src/core/smbus/dos9x/smbtp.c src/wdm/ntcrt.c memcpy
 use src/core/smbus/dos9x/smbtp.c src/wdm/ntcrt.c memset
@@ -658,13 +666,13 @@ use src/vxd/installer/s9xmain.c src/vxd/installer/s9xwin.c s9x_win_table
 use src/vxd/installer/s9xmain.c src/win32/setupwiz/setupwiz.c setupwiz_close
 use src/vxd/installer/s9xmain.c src/win32/setupwiz/setupwiz.c setupwiz_show
 use src/vxd/installer/s9xmain.c src/win32/setupwiz/setupwiz.c setupwiz_window
-use src/vxd/installer/s9xmain.c src/win32/setupwiz/wizflow.c wiz_install_question
 use src/vxd/installer/winsetup.c src/nt/setup/pnpinst.c memset
 use src/vxd/installer/winsetup.c src/wdm/ntcrt.c memcmp
 use src/vxd/installer/winsetup.c src/wdm/ntcrt.c memcpy
 use src/vxd/installer/winsetup.c src/wdm/ntcrt.c memmove
 use src/vxd/installer/winsetup.c src/wdm/ntcrt.c memset
 use src/vxd/pad95/pad95.asm src/vxd/pad95/pad95.c Pad95Caps
+use src/vxd/pad95/pad95.asm src/vxd/pad95/pad95.c Pad95HidTable
 use src/vxd/pad95/pad95.asm src/vxd/pad95/pad95.c Pad95JoyId
 use src/vxd/pad95/pad95.asm src/vxd/pad95/pad95.c Pad95Poll
 use src/vxd/pad95/pad95.asm src/vxd/pad95/pad95.c Pad95Reset
@@ -929,6 +937,8 @@ use src/win32/client.c src/win32/report.c cf_text
 use src/win32/client.c src/win32/report.c cf_version
 use src/win32/client.c src/win32/save.c cf_quicksave
 use src/win32/client.c src/win32/save.c cf_snapshots
+use src/win32/client.c src/win32/savefile.c cf_save_beside
+use src/win32/client.c src/win32/savefile.c cf_save_place
 use src/win32/client.c src/win32/window.c cf_window
 use src/win32/client.c src/win32/window.c cf_window_pad
 use src/win32/client.c src/win32/window.c cf_window_select

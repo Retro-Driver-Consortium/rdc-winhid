@@ -13,6 +13,9 @@
 #include "i2cbus.h"
 #ifdef WIN9X
 #include "touchhost.h"
+#ifdef HID_I2C_ASK_FIRST
+#include "hidwalk.h"
+#endif
 
 extern long vxd_touch_config(const char *name, long dflt, int *found);
 int hid_mouse_fallback_id(const struct hiddev *h);      /* hidmouse.c */
@@ -36,13 +39,19 @@ void hid_mouse_use_fallback(struct hiddev *h);
 struct hid_i2c_owner;
 #endif
 #include "hidtrace.h"
-#if defined(WIN9X) && !defined(RDCH_DOS_MODULE)
-/* Keyboards are served on Windows 95, 98 and Me. */
+#if defined(WIN9X) && (!defined(RDCH_DOS_MODULE) || defined(HID_I2C_MODULE_KBD))
+/* Keyboards are served on Windows 95, 98 and Me, and by a DOS module that asks for it. */
 #define HID_I2C_KBD
 #include "hidkeyboard.h"
 u8 plat_kbd_leds(void);
 int plat_key_admit(const u8 *sc, int n);
 void plat_kbd_bound(int delta);
+#ifdef HID_I2C_MODULE_KBD
+/* The module's host: whether a keyboard is to be taken (it may change to no at any time:
+   the firmware types it after all), and the repeat's delay in ms and rate a second. */
+int plat_kbd_wanted(void);
+void plat_kbd_typematic(u32 *delay, u32 *rate);
+#endif
 #define KBD_PRESENT(d) ((d)->kbd != NULL)
 #else
 #define KBD_PRESENT(d) 0
@@ -72,8 +81,18 @@ void plat_kbd_bound(int delta);
 #define RESET_TIMEOUT_MS 1000UL
 #define TOUCH_MODE_GRACE_MS 200UL
 
+#if defined(HID_I2C_ASK_FIRST) && (!defined(PKG_HID) || !defined(RDCH_DOS_MODULE) || !defined(WIN9X))
+#error HID_I2C_ASK_FIRST is an option of the DOS module
+#endif
+
 struct hi2c {
 #ifdef PKG_HID
+#ifdef HID_I2C_ASK_FIRST
+    u8 no_sleep;                /* not known to be ours: whatever ends the set-up, no SLEEP */
+    int raw_result;             /* the last transfer's own, whatever a stop made of it */
+    u32 asked_sum;              /* of the report descriptor read before the RESET */
+    u8 garbled;                 /* its report descriptor cannot be read as one: may be a glitch */
+#endif
     i2c_handle bus;
     struct hid_i2c_owner *owner;
     int evidence, descriptor_found, raw_descriptor, closing;
@@ -101,6 +120,13 @@ struct hi2c {
     struct hiddev *mouse;
 #ifdef HID_I2C_KBD
     struct hi2c_kbd *kbd;
+#endif
+#ifdef HID_I2C_MODULE_KBD
+    u8 again;                   /* AGAIN_*: where setting it up again stands */
+    u32 again_at;
+    u8 missed;                  /* its last read failed, while a keyboard is wanted */
+    u8 waking;                  /* it has been reset, at reset_started, and is given its time */
+    u8 relight;                 /* reset: lights and modes are written once more after its time */
 #endif
 #ifdef WIN9X
     void *touch;
@@ -200,6 +226,9 @@ static int device_xfer(struct hi2c *d, const u8 *w, int wn, u8 *r, int rn)
     int result;
     const struct i2c_bus_if *bus;
     u32 f = irq_save();
+#ifdef HID_I2C_ASK_FIRST
+    d->raw_result = I2C_IF_NOT_READY;
+#endif
     if (device_unavailable(d)) {
         irq_restore(f);
         return I2C_IF_NOT_READY;
@@ -209,6 +238,9 @@ static int device_xfer(struct hi2c *d, const u8 *w, int wn, u8 *r, int rn)
     irq_restore(f);
     result = bus->xfer(d->bus, d->addr, w, wn, r, rn);
     f = irq_save();
+#ifdef HID_I2C_ASK_FIRST
+    d->raw_result = result;
+#endif
     if (!result && d == setup_device && wn == 4 && w[2] == 0 && w[3] == 8) {
         int i;
         /* A resumed instance owns power at this address as soon as SET_POWER succeeds. */
@@ -343,6 +375,82 @@ static int reset_complete(struct hi2c *d, u16 len)
     return 1;
 }
 
+#ifdef HID_I2C_MODULE_KBD
+#define AGAIN_MS 1000UL
+#define MISSED_MS 200UL         /* the next read for a RESET's end after one that failed */
+#define WAKING_MS 5000UL        /* a device that does not answer after its RESET may still be at it:
+                                   no other one before this is over */
+#define SETTLED_MS (WAKING_MS + 1000UL)
+#define SLOW_MS 10UL            /* a transfer that fails after this has taken a time-out */
+static void leave_device(struct hi2c *d);
+static void kbd_restart(struct hi2c *d);
+static void kbd_release(struct hi2c *d);
+
+/* Setting a device up again in place. Nothing here waits: a poll runs with interrupts off. */
+enum { AGAIN_NO, AGAIN_ASKED, AGAIN_RESET, AGAIN_MODES };
+
+/* The device has lost its state or does not answer. */
+static void set_up_again(struct hi2c *d)
+{
+    if (d->again == AGAIN_ASKED || d->again == AGAIN_RESET) return;
+    d->again = AGAIN_ASKED;
+    d->again_at = plat_ms() - AGAIN_MS;
+}
+
+/* The RESET has ended: the pad's modes are to be written, at the next poll. */
+static void again_done(struct hi2c *d)
+{
+    if (d->again != AGAIN_RESET) return;
+    kbd_restart(d);
+    d->again = d->ptp ? AGAIN_MODES : AGAIN_NO;
+    d->again_at = plat_ms() - AGAIN_MS;
+}
+
+/* Power and RESET, two short transfers, every second until the device takes them. Their end
+   comes with a later read (reset_complete); a device that says nothing of it is taken as
+   ready when its time is over. Then a pad's modes as at the first set-up, every second until
+   it takes them, with no further RESET. No report ends any of this. */
+static void again_poll(struct hi2c *d, u32 now)
+{
+    u8 fr[16];
+    int w, fl;
+
+    if (d->again == AGAIN_RESET && !d->reset_pending) {
+        /* its end was not told: a touch screen starts anew as in process_input */
+        if (d->touch) {
+            TouchHostReset(d->touch);
+            d->touch_mode_resent = 0;
+            d->touch_mode_due = d->touch_mode_len != 0;
+        }
+        kbd_release(d);         /* a report from before the RESET may have come since */
+        again_done(d);
+    }
+    if (d->relight && now - d->reset_started >= SETTLED_MS && d->again == AGAIN_NO) {
+        d->relight = 0;         /* a device still at its RESET refused them, or lost them by it */
+        if (plat_kbd_wanted()) {
+            kbd_restart(d);
+            if (d->ptp) d->again = AGAIN_MODES;
+        }
+    }
+    if (d->again == AGAIN_NO || d->again == AGAIN_RESET || now - d->again_at < AGAIN_MS) return;
+    d->again_at = now;
+    if (d->again == AGAIN_ASKED) {
+        if (!hid_cmd(d, 8, 0, 0, NULL, 0) && !start_reset(d)) {
+            d->again = AGAIN_RESET;
+            d->missed = 0;
+            d->waking = 1;
+            d->relight = 1;
+        }
+        return;
+    }
+    for (w = 0; w < 2; w++) {
+        fl = ptp_feature(d->ptp, w, fr, sizeof(fr));
+        if (fl && hid_cmd(d, 3, 3, fr[0], fr + 1, fl - 1)) return;
+    }
+    d->again = AGAIN_NO;
+}
+#endif
+
 #ifdef HID_I2C_KBD
 #ifdef PKG_HID
 #define KBD_GONE(d) device_unavailable(d)
@@ -365,6 +473,12 @@ static int reset_complete(struct hi2c *d, u16 len)
 #define KBD_HELD(d) ((d)->kbd && (d)->kbd->ring.Repeat.Active)
 #else
 #define KBD_HELD(d) 0
+#endif
+/* How long a device whose interrupt line is at rest is not read. */
+#ifdef HID_I2C_MODULE_KBD
+#define READ_ANYWAY_MS(d) ((d)->again == AGAIN_ASKED || (d)->again == AGAIN_RESET || (d)->reset_pending ? 0UL : kbd_down(d) ? 200UL : 1000UL)     /* 200: within four ticks of DOS's timer */
+#else
+#define READ_ANYWAY_MS(d) 1000
 #endif
 
 
@@ -483,6 +597,9 @@ static void *touch_start(struct hi2c *d, const u8 *rd, int rdlen, int *slot, int
         /* Prepare the legacy pointer before switching: when the device is seen reporting through its
            mouse collection although the mode was set (read_input), the mode is sent again once and
            then the poll path uses this pointer. */
+#ifdef HID_I2C_ASK_FIRST
+        if (!d->mouse)          /* made before the RESET */
+#endif
         d->mouse = owner_mode ? hid_mouse_new_checked(rd, rdlen, nomem) : hid_mouse_new(rd, rdlen);
         d->touch_mode_len = (u8)len;
         if (!*nomem) {
@@ -666,6 +783,9 @@ static int process_input(struct hi2c *d, u16 len, int replay)
 #ifdef HID_I2C_KBD
         kbd_release(d);
 #endif
+#ifdef HID_I2C_MODULE_KBD
+        again_done(d);
+#endif
 #ifdef WIN9X
         /* Only a RESET issued while the device runs gets here; the start-up RESET is consumed in
            try_device. Nothing issues one yet, the host test does. */
@@ -707,7 +827,12 @@ static int process_input(struct hi2c *d, u16 len, int replay)
     if (len != 0xFFFF && (len > d->inlen || len == 1 || len == 2)) kbd_fault(d);
 #endif
 #ifdef HID_I2C_KBD
-    if (d->kbd && (!len || len == 0xFFFF)) d->kbd->empty = 1;
+    if (d->kbd && (!len || len == 0xFFFF)) {
+        d->kbd->empty = 1;
+#ifdef HID_I2C_MODULE_KBD
+        d->kbd->faults = 0;     /* the device answers */
+#endif
+    }
 #endif
     if (len < 3 || len == 0xFFFF || len > d->inlen) return 0;
 #ifdef HID_I2C_KBD
@@ -821,6 +946,9 @@ enum hid_setup_result {
 enum hid_setup_step {
     HID_STEP_POWER = 1, HID_STEP_RESET, HID_STEP_REPORT_DESC, HID_STEP_FEATURE,
     HID_STEP_FUNCTION, HID_STEP_ALLOCATE, HID_STEP_HID_DESC
+#ifdef HID_I2C_MODULE_KBD
+    , HID_STEP_LETTERS          /* left alone: it can send letters, and no keyboard is wanted */
+#endif
 };
 #else
 static int setup_cancelled(struct i2cbus *bus)
@@ -865,6 +993,216 @@ static void log_setup_touch(const struct acpi_hidi2c *a, unsigned contacts)
 #endif
 #endif
 
+#ifdef HID_I2C_MODULE_KBD
+#define KBD_WANTED() plat_kbd_wanted()
+#else
+#define KBD_WANTED() 0
+#endif
+
+#ifdef HID_I2C_ASK_FIRST
+/* Devices not to be asked or touched again until the PC starts again: by controller, path
+   and address, since a bus's handle does not outlive a stop. */
+static struct left_device {
+    u32 owner;
+    u16 addr;
+    u8 used;
+    char path[sizeof(((struct hi2c *)0)->bus_path)];
+} left_alone[16];
+static int left_next;                   /* the one that makes room when all are used */
+static u32 owner_number(const struct hid_i2c_owner *o);
+
+static struct left_device *device_left(u32 owner, const char *path, unsigned addr)
+{
+    int i;
+
+    for (i = 0; i < (int)ARRAY_SIZE(left_alone); i++)
+        if (left_alone[i].used && left_alone[i].owner == owner && left_alone[i].addr == addr &&
+            !strncmp(left_alone[i].path, path, sizeof(left_alone[i].path))) return &left_alone[i];
+    return NULL;
+}
+
+static void leave_place(u32 owner, const char *path, unsigned addr)
+{
+    int i;
+
+    if (device_left(owner, path, addr)) return;
+    for (i = 0; i < (int)ARRAY_SIZE(left_alone) && left_alone[i].used; i++) ;
+    if (i == (int)ARRAY_SIZE(left_alone)) {
+        i = left_next;
+        left_next = (left_next + 1) % (int)ARRAY_SIZE(left_alone);
+    }
+    left_alone[i].used = 1;
+    left_alone[i].owner = owner;
+    left_alone[i].addr = (u16)addr;
+    strlcpy(left_alone[i].path, path, sizeof(left_alone[i].path));
+}
+
+static void leave_alone(const struct hi2c *d)
+{
+    leave_place(owner_number(d->owner), d->bus_path, d->addr);
+}
+
+static void forget_left(const struct hi2c *d)
+{
+    struct left_device *left = device_left(owner_number(d->owner), d->bus_path, d->addr);
+
+    if (left) left->used = 0;
+}
+
+/* The one try did not begin: the bus took nothing of the first command. */
+static void not_tried(const struct hi2c *d)
+{
+    if (d->no_sleep && !d->powered) forget_left(d);
+}
+
+/* The device is a pad or a pointer after all: ours, to be put to sleep and set up again. */
+static void taken_as_ours(struct hi2c *d)
+{
+    if (d->no_sleep) forget_left(d);
+    d->no_sleep = 0;
+}
+
+#ifdef HID_I2C_MODULE_KBD
+/* A device whose set-up failed while a keyboard is wanted: it may be the PC's only one, so
+   the set-up is made again about once a second without end (later_poll, i2c-client.inc), in
+   steps that do not wait. It gets no SLEEP. */
+enum { LATER_START, LATER_RESET, LATER_READY };
+struct later_device {
+    struct later_device *next;
+    struct hid_i2c_owner *owner;
+    struct acpi_hidi2c device;
+    int resource;               /* of device.resource */
+    u8 phase;                   /* LATER_RESET: sent, its end is waited for; LATER_READY: it is over */
+    u8 seen, silent, gone;
+    u8 missed;                  /* the last read for the RESET's end failed */
+    u8 tried;                   /* LATER_READY: once since the RESET */
+    u8 probed;                  /* found without a path */
+    u8 same;                    /* readings running of one descriptor that makes no sense */
+    u16 inlen;
+    u32 at, reset_at, read_at, sum;     /* sum: of that descriptor */
+};
+static struct later_device *trying;
+#define TRYING() (trying != NULL)
+#else
+#define TRYING() 0
+#endif
+
+/* Whether an input item can send a letter (key usages 04h to 1Dh), as an array or as bits. */
+static void letters_item(void *ctx, const HP_ITEM *it)
+{
+    hid_u32 k, last;
+
+    if (it->Main != 8 || (it->Flags & 1) || !it->Count) return;
+    /* The walker keeps no more of a list than this (hidwalk.c, MAX_USAGES): a letter may be
+       among what it left out, whatever the others are. */
+    if (it->NUsages >= 32) *(int *)ctx = 1;
+    for (k = 0; k < it->NUsages; k++)
+        if (it->Usages[k] >= 0x00070004UL && it->Usages[k] <= 0x0007001DUL) *(int *)ctx = 1;
+    if (it->HasRange) {
+        last = it->UMax;
+        if ((it->Flags & 2) && last - it->UMin >= it->Count) last = it->UMin + it->Count - 1;
+        if (it->UMin <= 0x0007001DUL && last >= 0x00070004UL) *(int *)ctx = 1;
+    } else if (!it->NUsages && it->G->UsagePage == 7) *(int *)ctx = 1;
+}
+
+/* A device that can send letters may be the PC's own keyboard, typed by the firmware: no
+   word to it, though it is a pad too. One with other keys (a number block, media keys) is
+   not. A descriptor the walker refuses, or leaves items out of, tells nothing: as one with
+   letters. */
+static int may_be_keyboard(const u8 *rd, int rdlen)
+{
+    HP_REPORT reports[HID_WALK_REPORTS];
+    int n, letters = 0;
+    wh_u8 ids;
+
+    if (HidWalkBounded(rd, (hid_u32)rdlen, letters_item, &letters, reports, &n, &ids) != HID_PARSE_OK)
+        return 1;
+    return letters;
+}
+
+/* The parsers of what this driver takes: 1 made, 0 it takes nothing of the device, -2 no
+   memory. A device that could not be read before its RESET comes through here after it. */
+static int make_parsers(struct hi2c *d, const u8 *rd, int rdlen)
+{
+    int nomem = 0, touch = 0;
+
+    if (ptp_is_touchpad(rd, rdlen)) d->ptp = ptp_new(rd, rdlen);
+    if (!d->ptp) d->mouse = hid_mouse_new_checked(rd, rdlen, &nomem);
+#ifdef HID_I2C_ASK_TOUCH
+    /* a screen or a pen that only the touch engine reads */
+    if (!d->ptp && !d->mouse && !nomem) {
+        struct tw_hid *h = kmalloc(sizeof(*h));
+
+        if (!h) return -2;
+        tw_hid_parse(h, rd, rdlen);
+        touch = tw_hid_find(h, TW_APP_TOUCHSCREEN) >= 0 || tw_hid_find(h, TW_APP_PEN) >= 0;
+        kfree(h);
+    }
+#endif
+#ifdef HID_I2C_MODULE_KBD
+    if (!nomem && kbd_start(d, rd, rdlen)) nomem = 1;
+#endif
+    return nomem ? -2 : d->ptp || d->mouse || touch || KBD_PRESENT(d);
+}
+
+static u32 descriptor_sum(const u8 *rd, int rdlen)
+{
+    u32 sum = (u32)rdlen;
+
+    while (rdlen-- > 0) sum = (sum << 5 | sum >> 27) ^ (sum + *rd++);
+    return sum;
+}
+
+/* Nothing for this driver was found in the descriptor. While a keyboard is wanted one that
+   is no whole descriptor counts as a glitch, however often it is read the same. */
+static int is_garbled(struct hi2c *d, const u8 *rd, int rdlen)
+{
+#ifdef HID_I2C_MODULE_KBD
+    HP_REPORT reports[HID_WALK_REPORTS];
+    int n, any = 0;
+    wh_u8 ids;
+
+    if (KBD_WANTED() && HidWalkBounded(rd, (hid_u32)rdlen, letters_item, &any, reports, &n, &ids) != HID_PARSE_OK) {
+        d->asked_sum = descriptor_sum(rd, rdlen);
+        d->garbled = 1;
+    }
+#else
+    (void)rd;
+    (void)rdlen;
+#endif
+    return d->garbled;
+}
+
+/* What a device is, asked with register reads that change nothing in it. Firmware may be
+   typing a keyboard here: what is not taken gets no SET_POWER, no RESET and no SLEEP. The
+   pad's or pointer's parser is made here, so nothing of it can fail after the RESET. 1 taken,
+   0 not, -1 not known (the descriptor cannot be read before the power is set), -2 no memory;
+   *result is the last transfer's. */
+static int asked_first(struct hi2c *d, u8 *rd, int rdlen, int *result)
+{
+    int tries, taken;
+
+    /* Another master's transfer may stand in the way of one: the platform tells a lost
+       arbitration and a time-out as a plain error. */
+    for (tries = 0; tries < 3; tries++) {
+        if (tries) mdelay(2);
+        *result = reg_read(d, le16(d->desc + 6), rd, rdlen);
+        if (TRYING() && *result) break;         /* it may have taken a time-out: once in a poll */
+        if (!*result && (!rd[0] || rd[0] == 0xFF)) continue;    /* a blank answer is none */
+        if (!*result || setup_transient(*result) || device_unavailable(d)) break;
+    }
+    if (*result || !rd[0] || rd[0] == 0xFF) return -1;
+    if (may_be_keyboard(rd, rdlen) && !KBD_WANTED()) {
+        leave_alone(d);         /* known now: not asked again, when it may not answer */
+        return 0;
+    }
+    d->asked_sum = descriptor_sum(rd, rdlen);
+    taken = make_parsers(d, rd, rdlen);
+    if (!taken && !is_garbled(d, rd, rdlen)) leave_alone(d);
+    return taken;
+}
+#endif
+
 #ifdef PKG_HID
 static enum hid_setup_result try_device(i2c_handle bus, u8 addr, u16 hint,
                                         const struct acpi_hidi2c *a, unsigned *rejected,
@@ -881,8 +1219,16 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
 #endif
 #ifdef PKG_HID
     int result, desc_busy = 0, rd_status = 0, rd_attempted = 0;
+#ifdef HID_I2C_MODULE_KBD
+    int silent = 0;             /* the end of the RESET was not told */
+    int ready = 0;              /* a set-up made again: the RESET is over */
+    u32 asked_at;
+#endif
     static u8 candidate_desc[RDCH_SN_HID_DESC_SIZE];
     enum hid_setup_result failure = HID_SETUP_TERMINAL;
+#ifdef HID_I2C_ASK_FIRST
+    int taken;
+#endif
 
     if (ndev >= MAXHI2C || setup_cancelled(bus)) return HID_SETUP_RETRY;
     d->owner = setup_owner;
@@ -903,6 +1249,9 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
         if (*rejected & (1U << (i + 1))) continue;
 #endif
         if (setup_cancelled(bus)) goto fail;
+#ifdef HID_I2C_MODULE_KBD
+        asked_at = plat_ms();
+#endif
 #ifdef PKG_HID
         result = reg_read(d, d->descreg, candidate_desc, sizeof(candidate_desc));
         if (!result) {
@@ -926,6 +1275,10 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
             /* Keep the ACPI no-device shortcut on the first pass only.
                After a busy read, other guesses may still be unresolved. */
             if (i == -1 && !tried_guesses) return HID_SETUP_NO_DESCRIPTOR;
+#ifdef HID_I2C_MODULE_KBD
+            /* The bus hangs: no time-out for each guess. All of this is tried again. */
+            if (KBD_WANTED() && plat_ms() - asked_at >= SLOW_MS) return HID_SETUP_NO_DESCRIPTOR;
+#endif
             *rejected |= 1U << (i + 1);
 #else
             if (i == -1 || (i == 0 && hint == 0xFFFF)) return -1;     /* nobody at this address */
@@ -988,11 +1341,59 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
             d->gctl[0] = 0;
         }
     }
+#ifdef HID_I2C_ASK_FIRST
+    if (setup_cancelled(bus)) goto fail;
+    d->setup_step = HID_STEP_REPORT_DESC;
+    /* What the set-up needs is there before the first command. */
+    d->buf = kmalloc(d->inlen + 2U);
+    rd = kmalloc((u32)rdlen + 2);
+    taken = d->buf && rd ? asked_first(d, rd, rdlen, &result) : -2;
+    if (setup_cancelled(bus)) goto fail;
+    if (taken == -2) {
+        d->setup_result = 0;
+        nomem = 1;
+        goto fail;
+    }
+    if (setup_transient(result)) goto transfer_failed;
+    if (!taken) {
+        d->setup_result = 0;
+        d->setup_step = HID_STEP_FUNCTION;
+#ifdef HID_I2C_MODULE_KBD
+        if (may_be_keyboard(rd, rdlen) && !KBD_WANTED()) d->setup_step = HID_STEP_LETTERS;
+#endif
+        log_setup_function(addr);
+        goto fail;              /* never powered: no SLEEP follows */
+    }
+    /* A device whose kind is not known gets one try, whatever ends it: it is remembered
+       before its power is set. */
+    if (taken < 0) {
+        d->no_sleep = 1;
+        if (!KBD_WANTED()) leave_alone(d);      /* before the one try */
+    }
+#ifdef HID_I2C_MODULE_KBD
+    if (KBD_WANTED()) d->no_sleep = 1;          /* until its set-up is whole */
+    if (TRYING() && trying->phase == LATER_READY) {
+        if (taken < 0) goto transfer_failed;
+        ready = 1;
+        d->powered = 1;         /* by the try that sent the RESET */
+        seen = trying->seen;
+        silent = trying->silent;
+        goto reset_over;
+    }
+#endif
+    if (setup_cancelled(bus)) {
+        not_tried(d);
+        goto fail;
+    }
+#endif
     /* power on, reset (the device asserts its interrupt and answers with an empty report) */
     if (setup_cancelled(bus)) goto fail;
 #ifdef PKG_HID
     d->setup_step = HID_STEP_POWER;
     result = hid_cmd(d, 8, 0, 0, NULL, 0);
+#ifdef HID_I2C_ASK_FIRST
+    if (setup_transient(d->raw_result)) not_tried(d);   /* a stop may have come over the busy bus */
+#endif
     if (result) goto transfer_failed;
 #else
     if (hid_cmd(d, 8, 0, 0, NULL, 0) && owner_mode) goto fail;
@@ -1003,13 +1404,31 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
 #ifdef PKG_HID
     d->setup_step = HID_STEP_RESET;
     result = start_reset(d);
+#ifdef HID_I2C_ASK_FIRST
+    for (i = 0; i < 20 && !TRYING() && result == I2C_XFER_BUSY; i++) {  /* as below */
+        mdelay(10);
+        if (setup_cancelled(bus)) goto fail;
+        result = start_reset(d);
+    }
+#endif
     if (result) goto transfer_failed;
 #else
     if (start_reset(d) && owner_mode) goto fail;
 #endif
     if (setup_cancelled(bus)) goto fail;
+#ifdef HID_I2C_MODULE_KBD
+    if (TRYING()) {             /* the wait for its end is later_poll's */
+        trying->phase = LATER_RESET;
+        trying->inlen = d->inlen;
+        trying->seen = trying->silent = 0;
+        failure = HID_SETUP_RETRY;
+        goto fail;
+    }
+#endif
+#ifndef HID_I2C_ASK_FIRST
     d->buf = kmalloc(d->inlen + 2U);
     rd = kmalloc((u32)rdlen + 2);
+#endif
     if (!d->buf || !rd) {
 #ifdef PKG_HID
         nomem = 1;
@@ -1032,6 +1451,9 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
                 if (!seen && elapsed < RESET_TIMEOUT_MS / 2) continue;
             }
             result = device_xfer(d, NULL, 0, d->buf, d->inlen);
+#ifdef HID_I2C_ASK_FIRST
+            if (result == I2C_XFER_BUSY) continue;      /* until its time is over */
+#endif
             if (setup_transient(result)) {
                 d->reset_waited = plat_ms() - d->reset_started;
                 goto transfer_failed;
@@ -1044,8 +1466,16 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
         if (!answered) {
             d->reset_waited = plat_ms() - d->reset_started;
             d->reset_pending = 0;
-            failure = HID_SETUP_RESET_TIMEOUT;
-            goto fail;
+#ifdef HID_I2C_MODULE_KBD
+            /* The PC's keyboard, wanted here since nobody else types it: a RESET whose end it
+               does not tell is no reason to leave it dead. */
+            silent = 1;
+            if (!plat_kbd_wanted())
+#endif
+            {
+                failure = HID_SETUP_RESET_TIMEOUT;
+                goto fail;
+            }
         }
 #else
         for (i = 0; i < 100; i++) {                 /* up to 1 s */
@@ -1064,6 +1494,9 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
         }
 #endif
     }
+#ifdef HID_I2C_MODULE_KBD
+reset_over:
+#endif
     if (setup_cancelled(bus)) goto fail;
     if (d->gctl[0]) {
 #ifdef PKG_HID
@@ -1096,14 +1529,83 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
 #endif
     d->setup_step = HID_STEP_REPORT_DESC;
     rd_attempted = 1;
+#ifdef HID_I2C_MODULE_KBD
+    if (ready) result = rd_status = 0;          /* asked_first has just read it */
+    else
+#endif
     result = rd_status = reg_read(d, le16(d->desc + 6), rd, rdlen);
+#ifdef HID_I2C_MODULE_KBD
+    /* A blank answer is none here either. */
+    for (i = 0; i < 2 && KBD_WANTED() && !result && (!rd[0] || rd[0] == 0xFF); i++) {
+        mdelay(2);
+        result = rd_status = reg_read(d, le16(d->desc + 6), rd, rdlen);
+    }
+    if (KBD_WANTED() && !result && (!rd[0] || rd[0] == 0xFF)) result = rd_status = -1;
+#endif
+#ifdef HID_I2C_ASK_FIRST
+    /* A device is in the middle of its one try: a bus in use now must not cost it its place,
+       nor bring it a SLEEP before this descriptor is known. */
+    for (i = 0; i < 20 && !TRYING() && result == I2C_XFER_BUSY; i++) {
+        mdelay(10);
+        result = rd_status = reg_read(d, le16(d->desc + 6), rd, rdlen);
+    }
+    /* Read, and a stop came over it: another descriptor than before, and not ours any more. */
+    if (result && !d->raw_result && taken > 0 && descriptor_sum(rd, rdlen) != d->asked_sum)
+        d->no_sleep = 1;
+#endif
     if (result) goto transfer_failed;
     if (setup_cancelled(bus)) goto fail;
     d->setup_step = HID_STEP_FEATURE;
 #else
     if (reg_read(d, le16(d->desc + 6), rd, rdlen) || setup_cancelled(bus)) goto fail;
 #endif
+#ifdef HID_I2C_ASK_FIRST
+    if (taken > 0 && descriptor_sum(rd, rdlen) != d->asked_sum) {
+        /* It tells something else than before its RESET: asked again, from the start. */
+        if (d->ptp) ptp_free(d->ptp);
+        if (d->mouse) hid_mouse_free(d->mouse);
+        d->ptp = NULL;
+        d->mouse = NULL;
+#ifdef HID_I2C_MODULE_KBD
+        kbd_free(d);
+#endif
+        d->no_sleep = 1;
+        if (!KBD_WANTED()) leave_alone(d);
+        taken = -1;
+    }
+    if (taken < 0 && may_be_keyboard(rd, rdlen) && !KBD_WANTED()) {
+        d->setup_step = HID_STEP_FUNCTION;
+        log_setup_function(addr);
+        goto fail;              /* powered and reset, and left like that */
+    }
+    if (taken < 0) {
+        /* By the same rule as one that could be asked: nothing for this driver, and it is
+           left too; without memory for its parser it may be tried again. */
+        taken = make_parsers(d, rd, rdlen);
+        if (taken == -2) {
+            forget_left(d);
+            nomem = 1;
+            goto fail;
+        }
+        if (!taken) {
+            if (!is_garbled(d, rd, rdlen)) leave_alone(d);
+            d->setup_step = HID_STEP_FUNCTION;
+            log_setup_function(addr);
+            goto fail;
+        }
+    }
+#ifdef HID_I2C_MODULE_KBD
+    if (silent && !KBD_PRESENT(d)) {
+        d->setup_step = HID_STEP_RESET;
+        failure = HID_SETUP_RESET_TIMEOUT;
+        goto fail;
+    }
+#endif
+    taken_as_ours(d);           /* before its first mode is written */
+    if (d->ptp) {
+#else
     if (ptp_is_touchpad(rd, rdlen) && (d->ptp = ptp_new(rd, rdlen)) != NULL) {
+#endif
         u8 fr[16];
         int w, fl;
         for (w = 0; w < 2; w++) {
@@ -1112,6 +1614,14 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
 #ifdef PKG_HID
             if (fl) {
                 result = hid_cmd(d, 3, 3, fr[0], fr + 1, fl - 1);
+#ifdef HID_I2C_MODULE_KBD
+                if (result && KBD_WANTED()) {   /* once a second, with no further RESET */
+                    if (setup_cancelled(bus)) goto fail;
+                    d->again = AGAIN_MODES;
+                    d->again_at = plat_ms();
+                    break;
+                }
+#endif
                 if (result) goto transfer_failed;
             }
 #else
@@ -1121,6 +1631,9 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
         }
 #ifdef PKG_HID
         result = read_pad_type(d);
+#ifdef HID_I2C_MODULE_KBD
+        if (KBD_WANTED() && !setup_cancelled(bus)) result = 0;  /* its type alone is not known */
+#endif
         if (result) goto transfer_failed;
 #else
         if (read_pad_type(d) && owner_mode) goto fail;
@@ -1133,6 +1646,12 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
         d->touch = touch_start(d, rd, rdlen, &buttons[i], &nomem);
         if (nomem || setup_cancelled(bus)) goto fail;
         if (d->touch) slot = i;
+#ifdef HID_I2C_ASK_FIRST
+        if (d->touch && !d->touch_mode_len && d->mouse) {
+            hid_mouse_free(d->mouse);           /* a screen without modes has no fallback */
+            d->mouse = NULL;
+        }
+#endif
         if (!d->touch && !d->mouse)
 #endif
         {
@@ -1142,6 +1661,9 @@ static int try_device(struct i2cbus *bus, u8 addr, u16 hint, const struct acpi_h
     }
 #ifdef HID_I2C_KBD
     /* A keyboard may share its device with a pad or a pointer. */
+#ifdef HID_I2C_MODULE_KBD
+    if (!d->kbd)                /* else made before the RESET */
+#endif
     if (kbd_start(d, rd, rdlen)) {
         nomem = 1;
         goto fail;
@@ -1251,6 +1773,9 @@ transfer_failed:
     if (setup_transient(result)) failure = HID_SETUP_RETRY;
 #endif
 fail:
+#ifdef HID_I2C_MODULE_KBD
+    if (KBD_WANTED()) d->no_sleep = 1;          /* it is set up again soon */
+#endif
 #ifdef PKG_HID
     if (nomem && !d->setup_result) {
         d->setup_step = HID_STEP_ALLOCATE;
@@ -1775,6 +2300,27 @@ void i2c_poll(void)
         if (i2cif_stop_pending(owner)) continue;
 #endif
         expire_reset(d, now);
+#ifdef HID_I2C_MODULE_KBD
+        kbd_wish(d);
+        if (d->closing) continue;
+        again_poll(d, now);
+        if (device_unavailable(d)) continue;
+        /* A RESET's end is not read in the poll that sent it: the device may not have begun, and
+           answer as before. A line tells it; without its word half of the time is waited. */
+        if (d->again == AGAIN_RESET && KBD_WANTED() &&
+            (d->again_at == now ||
+             d->gctl[0] && now - d->again_at < RESET_TIMEOUT_MS / 2 && irq_line(d) != 1)) {
+            KBD_TICK(d, now, 0);
+            continue;
+        }
+        /* Each read of a device that hangs may take a time-out, with interrupts off. */
+        if (d->missed && (d->again == AGAIN_ASKED && now - d->last < AGAIN_MS ||
+                          (d->again == AGAIN_RESET ||
+                           d->waking && now - d->reset_started < SETTLED_MS) && now - d->last < MISSED_MS)) {
+            KBD_TICK(d, now, 0);
+            continue;
+        }
+#endif
 #ifdef WIN9X
         if (d->touch) TouchHostTick(d->touch, now);
 #ifdef HID_I2C_STATUS
@@ -1799,7 +2345,7 @@ void i2c_poll(void)
 #ifdef PKG_HID
             if (device_unavailable(d)) continue;
 #endif
-            if (line != 1 && now - d->last < 1000) {
+            if (line != 1 && now - d->last < READ_ANYWAY_MS(d)) {
                 KBD_TICK(d, now, !line);    /* at rest, not unreadable */
                 continue;
             }
@@ -1826,6 +2372,10 @@ read_now:
             if (result > 0 && !d->reset_pending) publish_activity(d);
 #endif
             if (result <= 0) break;
+#ifdef HID_I2C_MODULE_KBD
+            kbd_wish(d);                /* the report may have shown that it is the firmware's */
+            if (d->closing) break;
+#endif
 #ifdef HID_EVENT_INPUT
             if (event && d->appy_due) break;
 #endif
@@ -1866,6 +2416,9 @@ read_now:
         }
 #endif
         d->last = now;
+#ifdef HID_I2C_MODULE_KBD
+        d->missed = result < 0 && KBD_WANTED();
+#endif
         if (k) d->idle = 0;
         else if (d->idle < 1000) d->idle++;
     }

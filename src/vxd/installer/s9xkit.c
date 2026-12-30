@@ -298,7 +298,7 @@ int s9x_inf_models(const struct s9x_sys *sys, const char *inf, const char *only,
 /* The model line with this id in the named model section; its key is the
    description. */
 static int model_key(const char *inf, struct s9x_span name, const char *id, unsigned long len,
-                     struct s9x_span *key)
+                     struct s9x_span *key, struct s9x_span *install)
 {
     struct s9x_span body, line;
     unsigned long off = 0;
@@ -312,18 +312,38 @@ static int model_key(const char *inf, struct s9x_span name, const char *id, unsi
         for (j = 1; f.has_key && j < f.n; j++)
             if (f.f[j].n == len && s9x_ieqn(f.f[j].p, id, len)) {
                 *key = f.key;
+                *install = f.f[0];
                 return 1;
             }
     }
     return 0;
 }
 
-int s9x_inf_desc(const char *inf, const char *ids, char *out, unsigned size)
+/* A value as written, or the [Strings] one a %name% stands for. */
+static int inf_text(const char *inf, struct s9x_span v, char *out, unsigned size)
 {
-    struct s9x_span body, line, key, strings;
-    unsigned long off, len, o2;
-    struct fields f, t;
+    struct s9x_span strings, line;
+    unsigned long off = 0;
+    struct fields t;
 
+    if (v.n < 3 || v.p[0] != '%' || v.p[v.n - 1] != '%') return v.n && span_dup(out, size, v);
+    if (section(inf, "Strings", &strings))
+        while (next_raw(strings, &off, &line)) {
+            split(line.p, line.n, &t);
+            if (t.has_key && t.n && t.f[0].n && t.key.n == v.n - 2 &&
+                s9x_ieqn(t.key.p, v.p + 1, t.key.n))
+                return span_dup(out, size, t.f[0]);
+        }
+    return 0;
+}
+
+int s9x_inf_desc(const char *inf, const char *ids, struct s9x_model *m)
+{
+    struct s9x_span body, line, key, install, id;
+    unsigned long off, len, o2;
+    struct fields f;
+
+    m->desc[0] = m->section[0] = m->id[0] = m->provider[0] = 0;
     /* The device's first id is its closest one. */
     for (; *ids; ids += len + (ids[len] == ',')) {
         for (len = 0; ids[len] && ids[len] != ','; len++) {}
@@ -331,18 +351,23 @@ int s9x_inf_desc(const char *inf, const char *ids, char *out, unsigned size)
         if (!len || !section(inf, "Manufacturer", &body)) continue;
         while (next_raw(body, &off, &line)) {
             split(line.p, line.n, &f);
-            if (!f.n || !model_key(inf, f.f[0], ids, len, &key)) continue;
-            if (key.n < 3 || key.p[0] != '%' || key.p[key.n - 1] != '%')
-                return key.n && span_dup(out, size, key);
+            if (!f.n || !model_key(inf, f.f[0], ids, len, &key, &install)) continue;
+            /* No name leaves the caller's; the rest is read all the same. */
+            if (!inf_text(inf, key, m->desc, sizeof(m->desc))) m->desc[0] = 0;
+            /* What cannot be read is left out, not guessed. */
+            id.p = ids;
+            id.n = len;
+            if (!span_dup(m->section, sizeof(m->section), install)) m->section[0] = 0;
+            if (!span_dup(m->id, sizeof(m->id), id)) m->id[0] = 0;
             o2 = 0;
-            if (section(inf, "Strings", &strings))
-                while (next_raw(strings, &o2, &line)) {
-                    split(line.p, line.n, &t);
-                    if (t.has_key && t.n && t.f[0].n && t.key.n == key.n - 2 &&
-                        s9x_ieqn(t.key.p, key.p + 1, t.key.n))
-                        return span_dup(out, size, t.f[0]);
+            if (section(inf, "Version", &body))
+                while (next_raw(body, &o2, &line)) {
+                    split(line.p, line.n, &f);
+                    if (f.has_key && f.n && s9x_span_is(f.key, "Provider") &&
+                        !inf_text(inf, f.f[0], m->provider, sizeof(m->provider)))
+                        m->provider[0] = 0;
                 }
-            return 0;
+            return 1;
         }
     }
     return 0;

@@ -1818,23 +1818,276 @@ static void test_busy_report(void)
 static void test_status_kinds(void)
 {
     struct report_source src = {0};
-    const char *pad, *stick;
     src.handle = &control_id[RDCH_DRV_PS2];
     src.driver = RDCH_DRV_PS2;
     src.caps = RDCHCAP_STATUS;
     full_fixture = status_kind_fixture = 1;
     reset();
-    check(status_source(&out, &src, CAL_PS2, 1) && !out.failed, "Devices page reads a reply with an unknown kind");
-    pad = strstr(output, "Type: Touch pad\r\nStatus id: 1\r\nKind: pad\r\n");
-    stick = strstr(output, "Type: TrackPoint\r\nStatus id: 1\r\nKind: stick\r\n");
-    check(pad && stick && pad < stick, "Devices page labels the pad and its stick from their kinds");
-    check(strstr(output, "Status id: 2\r\nKind: unknown 9\r\n") &&
-          !strstr(output, "Kind: unknown 9\r\nState"), "unknown kind listed with its ID and number only");
-    reset();
-    check(status_source(&out, &src, CAL_PS2, 0) && !strstr(output, "Type: ") &&
+    check(status_source(&out, &src) && !out.failed && !strstr(output, "Type: ") &&
           strstr(output, "Kind: stick\r\n") && strstr(output, "Kind: unknown 9\r\n"),
           "report keeps the wire tokens without labels");
     full_fixture = status_kind_fixture = 0;
+}
+
+/* The Devices list of the window: a device's line and its driver's. */
+static void view_device(const char *name, const char *cls, const char *service,
+                        const char *provider, const char *filters, int state)
+{
+    struct cf_seen seen;
+    seen.name = name;
+    seen.cls = cls;
+    seen.service = service;
+    seen.provider = provider;
+    seen.filters = filters;
+    seen.loader = seen.minidriver = "";
+    seen.keyed = 1;
+    seen.state = state;
+    view_seen(&seen);
+}
+
+/* A device as Windows 95 to Me give it: no service, no provider. */
+static void view_9x(const char *name, const char *loader, const char *minidriver, int state)
+{
+    struct cf_seen seen = { 0 };
+    seen.name = name;
+    seen.cls = "Mouse";
+    seen.service = seen.provider = seen.filters = "";
+    seen.loader = loader;
+    seen.minidriver = minidriver;
+    seen.keyed = 1;
+    seen.state = state;
+    view_seen(&seen);
+}
+
+static const char *view_text(void)
+{
+    unsigned i;
+    for (i = 0; i <= RDCH_ST_KIND_LAST; ++i) cf_devices_row[i] = -1;
+    reset();
+    view_join();
+    view_write(&out);
+    return output;
+}
+
+static void view_one_row(unsigned source, unsigned kind, unsigned state)
+{
+    static struct cal_status status;
+    cf_zero(&status, sizeof status);
+    status.count = 1;
+    status.rows[0].id = 1;
+    status.rows[0].kind = kind;
+    status.rows[0].state = state;
+    view_status(&status, (enum cal_source)source);
+}
+
+/* A type's switch goes to the first device of that type (record 0013, section
+ * 14). Run by itself over the altered copies of winreport.c as well. */
+static void test_devices_type_rows(void)
+{
+    static struct view view;
+    OSVERSIONINFOA os = app.os;
+    int vxd = app.vxd;
+
+    app.vxd = 0;
+    app.os.dwMajorVersion = 5;
+    viewing = &view;
+    cf_zero(&view, sizeof view);
+    view_device("PS/2 Compatible Mouse", "Mouse", "i8042prt", "Microsoft", "rdcps2\0", CF_WORKING);
+    view_one_row(CAL_PS2, RDCH_ST_KIND_PAD, RDCH_ST_S_PRESENT | RDCH_ST_S_ENABLED);
+    view_one_row(CAL_I2C, RDCH_ST_KIND_PAD, RDCH_ST_S_PRESENT | RDCH_ST_S_ENABLED);
+    view_text();
+    check(view.devices == 2 && cf_devices_row[RDCH_ST_KIND_PAD] == 0 &&
+          cf_devices_row[RDCH_ST_KIND_STICK] == -1,
+          "Devices list: of two pads the switch finds the first one's line");
+    app.vxd = vxd;
+    app.os = os;
+}
+
+static void test_devices_view(void)
+{
+    static struct view view;
+    OSVERSIONINFOA os = app.os;
+    int vxd = app.vxd;
+    const char *text;
+    char long_name[101];
+    unsigned i;
+
+    app.vxd = 0;
+    app.os.dwMajorVersion = 5;
+    viewing = &view;
+    cf_zero(&view, sizeof view);
+    view_device("Standard 101/102-Key Keyboard", "Keyboard", "i8042prt", "Microsoft", "kbdclass\0",
+                CF_WORKING);
+    view_device("PS/2 Compatible Mouse", "Mouse", "i8042prt", "Microsoft", "rdcps2\0mouclass\0",
+                CF_WORKING);
+    view_device("Vendor pad", "Mouse", "vendor", "Vendor Inc.", "\0", 10);
+    view_device("I2C HID touch pad", "HIDClass", "rdchidi", "Retro Driver Consortium", "\0",
+                CF_STATE_UNKNOWN);
+    view_one_row(CAL_PS2, RDCH_ST_KIND_PAD, RDCH_ST_S_PRESENT | RDCH_ST_S_ENABLED);
+    text = view_text();
+    check(!strcmp(text, "Standard 101/102-Key Keyboard\r\n     Windows driver, working\r\n"
+                        "PS/2 Compatible Mouse\r\n     RDC WinHID driver, working\r\n"
+                        "Vendor pad\r\n     Other driver, not working (problem 10)\r\n"
+                        "I2C HID touch pad\r\n     RDC WinHID driver\r\n"),
+          "Devices list: two lines a device, plain words, no Status part with nothing to do");
+    check(cf_devices_row[RDCH_ST_KIND_PAD] == 2 && cf_devices_row[RDCH_ST_KIND_PEN] == -1,
+          "Devices list: a type's switch finds its device's line");
+    /* The driver's own Status outranks a clean Windows state. */
+    cf_zero(&view, sizeof view);
+    view_device("PS/2 Compatible Mouse", "Mouse", "i8042prt", "Microsoft", "rdcps2\0", CF_WORKING);
+    view_device("Keyboard", "Keyboard", "rdcps2", "", "\0", CF_WORKING);
+    view_one_row(CAL_PS2, RDCH_ST_KIND_PAD, RDCH_ST_S_PRESENT | RDCH_ST_S_FAULT_OR_REFUSED);
+    text = view_text();
+    check(strstr(text, "Mouse\r\n     RDC WinHID driver, not working\r\n") &&
+          strstr(text, "Keyboard\r\n     RDC WinHID driver, working\r\n"),
+          "Devices list: a device its driver faults is not working");
+    cf_zero(&view, sizeof view);
+    view_device("PS/2 Compatible Mouse", "Mouse", "i8042prt", "Microsoft", "rdcps2\0", CF_WORKING);
+    view_one_row(CAL_PS2, RDCH_ST_KIND_REFUSAL, RDCH_ST_S_PRESENT | RDCH_ST_S_FAULT_OR_REFUSED);
+    check(!strcmp(view_text(), "PS/2 Compatible Mouse\r\n     RDC WinHID driver, working\r\n"
+                               "Status\r\nA device: refused by the driver\r\n"),
+          "Devices list: a refusal names no device and no driver");
+    /* The PS/2 pad's own row: a setting switched its input off. */
+    cf_zero(&view, sizeof view);
+    view_device("PS/2 Compatible Mouse", "Mouse", "i8042prt", "Microsoft", "rdcps2\0", CF_WORKING);
+    view_one_row(CAL_PS2, RDCH_ST_KIND_PAD, RDCH_ST_S_PRESENT);
+    view.row[0].row.reason = RDCH_ST_R_MANUAL_OFF;
+    check(!strcmp(view_text(), "PS/2 Compatible Mouse\r\n     RDC WinHID driver, switched off\r\n"),
+          "Devices list: input switched off by a setting is said so");
+    /* Nothing tells the driver: the state alone, on the second line. */
+    cf_zero(&view, sizeof view);
+    view_device("Unread one", "HIDClass", "vendorsvc", "", "\0", CF_WORKING);
+    view_device("", "", "", "", "\0", CF_STATE_UNKNOWN);
+    check(!strcmp(view_text(), "Unread one\r\n     working\r\nDevice\r\n     \r\n"),
+          "Devices list: no driver is named where none is read, and each has two lines");
+    /* The real names. A row of a screen's driver is not tied to a node. */
+    cf_zero(&view, sizeof view);
+    view_device("Screen", "HIDClass", "rdctouch", "", "\0", CF_WORKING);
+    view_device("Pad", "Mouse", "RDCUTPAD", "", "\0", CF_WORKING);
+    view_9x("Game pad", "*ntkern", "RDCUPAD.SYS", CF_STATE_UNKNOWN);
+    view_device("Other", "HIDClass", "rdctouchx", "Vendor Inc.", "\0", CF_WORKING);
+    view_one_row(CAL_USB, RDCH_ST_KIND_SCREEN, RDCH_ST_S_PRESENT | RDCH_ST_S_FAULT_OR_REFUSED);
+    check(!strcmp(view_text(), "Screen\r\n     RDC WinHID driver\r\n"
+                               "Pad\r\n     RDC WinHID driver, working\r\n"
+                               "Game pad\r\n     RDC WinHID driver\r\n"
+                               "Other\r\n     Other driver, working\r\n"
+                               "Status\r\nTouch screen: not working\r\n"),
+          "Devices list: a fault no device is tied to goes to the Status part");
+    app.vxd = 1;
+    cf_zero(&view, sizeof view);
+    view_9x("Ours", "RDCHID.VXD", "", CF_WORKING);
+    view_9x("Built in", "*vmouse", "", CF_WORKING);
+    view_9x("Stock", "*ntkern", "hidusb.sys", CF_WORKING);
+    view_9x("Foreign", "vendor.vxd", "", 10);
+    view_9x("Foreign mini", "*ntkern", "vendor.sys", CF_WORKING);
+    view_9x("Nothing", "", "", 28);
+    text = view_text();
+    check(strstr(text, "Ours\r\n     RDC WinHID driver, working\r\n") &&
+          strstr(text, "Built in\r\n     Windows driver, working\r\n") &&
+          strstr(text, "Stock\r\n     Windows driver, working\r\n") &&
+          strstr(text, "Foreign\r\n     Other driver, not working (problem 10)\r\n") &&
+          strstr(text, "Foreign mini\r\n     Other driver, working\r\n") &&
+          strstr(text, "Nothing\r\n     No driver, not working (problem 28)\r\n"),
+          "Devices list: on 95 to Me a loader Windows does not bring is another maker's");
+    app.vxd = 0;
+    /* NT 4.0 with I2C or serial alone: the ports stay with Windows. */
+    app.os.dwMajorVersion = 4;
+    cf_zero(&view, sizeof view);
+    view_device("Pointing device", "Mouse", "i8042prt", "", "\0", CF_WORKING);
+    view_device("Keyboard", "Keyboard", "i8042prt", "", "\0", CF_WORKING);
+    text = view_text();
+    check(strstr(text, "Pointing device\r\n     Windows driver, working\r\n") &&
+          strstr(text, "Keyboard\r\n     Windows driver, working\r\n"),
+          "Devices list: an NT 4.0 port left with i8042prt is Windows'");
+    cf_zero(&view, sizeof view);
+    view_device("Keyboard", "Keyboard", "RDCPS2", "", "\0", CF_WORKING);
+    check(strstr(view_text(), "Keyboard\r\n     RDC WinHID driver, working\r\n") != NULL,
+          "Devices list: an NT 4.0 keyboard port RDCPS2 took is ours");
+    app.os.dwMajorVersion = 5;
+    /* Two screens Windows does not list: a row's fault stays with its own. */
+    cf_zero(&view, sizeof view);
+    view_one_row(CAL_USB, RDCH_ST_KIND_SCREEN, RDCH_ST_S_PRESENT | RDCH_ST_S_ENABLED);
+    view_one_row(CAL_USB, RDCH_ST_KIND_SCREEN, RDCH_ST_S_PRESENT | RDCH_ST_S_FAULT_OR_REFUSED);
+    view.row[1].row.id = 2;
+    check(!strcmp(view_text(), "Touch screen (1)\r\n     RDC WinHID driver, working\r\n"
+                               "Touch screen (2)\r\n     RDC WinHID driver, not working\r\n"),
+          "Devices list: a fault is not moved to another row's device");
+    /* Our provider alone names no driver; an unknown "*" loader does not
+     * pass for Windows'; a key that cannot be read is not "No driver". */
+    app.vxd = 1;
+    cf_zero(&view, sizeof view);
+    view_device("Ours by name", "HIDClass", "", "Retro Driver Consortium", "\0", CF_WORKING);
+    view_9x("Starred", "*vendor", "", CF_WORKING);
+    {
+        struct cf_seen seen = { 0 };
+        seen.name = "Unread";
+        seen.cls = "Mouse";
+        seen.service = seen.provider = seen.filters = "";
+        seen.keyed = -1;
+        seen.state = CF_STATE_UNKNOWN;
+        view_seen(&seen);
+    }
+    check(!strcmp(view_text(), "Ours by name\r\n     working\r\n"
+                               "Starred\r\n     Other driver, working\r\n"
+                               "Unread\r\n     \r\n"),
+          "Devices list: provider, starred loader and unread key claim what they tell");
+    app.vxd = 0;
+    /* Two screens and one fault that names neither; a pad beside them. */
+    cf_zero(&view, sizeof view);
+    view_device("Screen one", "HIDClass", "rdctouch", "", "\0", CF_WORKING);
+    view_device("Screen two", "HIDClass", "rdctouch", "", "\0", CF_WORKING);
+    view_device("Pad", "Mouse", "rdcps2", "", "\0", CF_WORKING);
+    view_one_row(CAL_USB, RDCH_ST_KIND_SCREEN, RDCH_ST_S_PRESENT | RDCH_ST_S_FAULT_OR_REFUSED);
+    check(!strcmp(view_text(), "Screen one\r\n     RDC WinHID driver\r\n"
+                               "Screen two\r\n     RDC WinHID driver\r\n"
+                               "Pad\r\n     RDC WinHID driver, working\r\n"
+                               "Status\r\nTouch screen: not working\r\n"),
+          "Devices list: no device a fault could be about is said to work");
+    /* NT 4.0: a refusal of RDCPS2 does not make i8042prt's pointer ours. */
+    app.os.dwMajorVersion = 4;
+    cf_zero(&view, sizeof view);
+    view_device("Pointing device", "Mouse", "i8042prt", "", "", CF_WORKING);
+    view_device("Pointing device", "Mouse", "sermouse", "", "", CF_WORKING);
+    view_one_row(CAL_PS2, RDCH_ST_KIND_REFUSAL, RDCH_ST_S_PRESENT | RDCH_ST_S_FAULT_OR_REFUSED);
+    check(!strcmp(view_text(), "Pointing device (1)\r\n     Windows driver, working\r\n"
+                               "Pointing device (2)\r\n     Windows driver, working\r\n"
+                               "Status\r\nA device: refused by the driver\r\n"),
+          "Devices list: NT 4.0 takes a driver's name from the port alone");
+    app.os.dwMajorVersion = 5;
+    /* Names: numbered, cut and never blank. */
+    for (i = 0; i < 100; ++i) long_name[i] = 'n';
+    long_name[100] = 0;
+    cf_zero(&view, sizeof view);
+    view_device("HID-compliant mouse", "Mouse", "mouhid", "Microsoft", "\0", CF_WORKING);
+    view_device("HID-compliant mouse", "Mouse", "mouhid", "Microsoft", "\0", CF_WORKING);
+    view_device(long_name, "Mouse", "mouhid", "Microsoft", "\0", CF_WORKING);
+    view_device("  ", "HIDClass", "", "", "\0", 28);
+    text = view_text();
+    long_name[57] = 0;
+    check(strstr(text, "HID-compliant mouse (1)\r\n") && strstr(text, "HID-compliant mouse (2)\r\n"),
+          "Devices list: two of one name are numbered");
+    check(strstr(text, long_name) && strstr(text, "nnn...\r\n") &&
+          strstr(text, "HIDClass\r\n     No driver, not working (problem 28)\r\n"),
+          "Devices list: a name has 60 characters at most and blanks are none");
+    /* The serial screen has no device of Windows. */
+    cf_zero(&view, sizeof view);
+    view_one_row(CAL_SERIAL, RDCH_ST_KIND_SCREEN, RDCH_ST_S_PRESENT | RDCH_ST_S_ENABLED);
+    view.row[0].calibrate = 1;
+    text = view_text();
+    check(!strcmp(text, "Touch screen\r\n     RDC WinHID driver, working\r\n"
+                        "Status\r\nTouch screen: needs calibration\r\n"),
+          "Devices list: a screen with no Windows device, and what is left to do");
+    /* NT 3.x names no provider and tells no state. */
+    app.os.dwMajorVersion = 3;
+    cf_zero(&view, sizeof view);
+    view_device("Pointing device", "Mouse", "i8042prt", "", "", CF_STATE_UNKNOWN);
+    view_device("Pointing device", "Mouse", "vendorms", "", "", CF_STATE_UNKNOWN);
+    check(!strcmp(view_text(), "Pointing device (1)\r\n     Windows driver\r\n"
+                               "Pointing device (2)\r\n     Other driver\r\n"),
+          "Devices list: NT 3.x claims no state");
+    viewing = NULL;
+    app.os = os;
+    app.vxd = vxd;
 }
 
 static void test_serial_status(void)
@@ -1846,54 +2099,21 @@ static void test_serial_status(void)
     app.os.dwMajorVersion = 5;
     serial_closes = 0;
     reset();
-    check(serial_status(&out, 1, &unread) && !unread && !used,
-          "no serial reader adds nothing to the Devices page");
-    serial_open_error = ERROR_ACCESS_DENIED;
-    reset();
-    check(serial_status(&out, 1, &unread) && unread &&
-          strstr(output, "RDCHMON.EXE\r\nStatus unavailable, error: 5\r\n"),
-          "a serial reader of another session leaves the census incomplete");
-    serial_open_error = 0;
-    unread = 0;
+    check(serial_status(&out, &unread) && !unread && !used,
+          "no serial reader adds nothing to the report");
     serial_reads = 1;
     reset();
-    check(serial_status(&out, 1, &unread) && !unread && serial_closes == 1 &&
-          strstr(output, "RDCHMON.EXE\r\n") &&
-          strstr(output, "Type: Touch screen\r\nStatus id: 1\r\nKind: screen\r\n"),
-          "Devices page lists the serial screen of the RDCHMON reader");
+    check(serial_status(&out, &unread) && !unread && serial_closes == 1 &&
+          strstr(output, "RDCHMON.EXE\r\n") && strstr(output, "Kind: screen\r\n"),
+          "report lists the serial screen of the RDCHMON reader");
     check(!serial_open_checks, "a serial row's fit check runs after the reader's connection closes");
-    reset();
-    check(serial_status(&out, 0, &unread) && !unread && !strstr(output, "Type: ") &&
-          strstr(output, "Kind: screen\r\n"), "report lists the serial screen without a label");
-    full_fixture = 1;
-    reset();
-    cf_read_devices(&out);
-    check(serial_closes == 3 && strstr(output, "RDCHMON.EXE\r\n") &&
-          strstr(output, "Type: Touch screen\r\n") && !cf_devices_incomplete,
-          "the Devices page reads the serial reader after the drivers");
     serial_reads = 0;
     serial_open_error = ERROR_ACCESS_DENIED;
-    reset();
-    cf_read_devices(&out);
-    check(cf_devices_incomplete, "an unreadable serial reader marks the Devices page incomplete");
     unread = 0;
     reset();
-    check(!serial_status(&out, 0, &unread) && unread,
+    check(!serial_status(&out, &unread) && unread,
           "an unreadable serial reader leaves the report's Devices part incomplete");
     serial_open_error = 0;
-    full_fixture = 0;
-    serial_reads = -1;
-    unread = 0;
-    reset();
-    check(!serial_status(&out, 1, &unread) && unread && serial_closes == 4 &&
-          strstr(output, "Status could not be read.\r\n"),
-          "a failed serial Status read leaves the census incomplete");
-    serial_reads = 1;
-    app.os.dwMajorVersion = 4;
-    unread = 0;
-    reset();
-    check(serial_status(&out, 1, &unread) && !unread && !used,
-          "NT 4.0 reads the serial screen from its driver, not RDCHMON");
     serial_reads = 0;
     app.os = os;
     app.vxd = vxd;

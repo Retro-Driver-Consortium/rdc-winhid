@@ -104,7 +104,7 @@ def dos_test(source):
         code = f'printf("{name}{fmt}"{args}); trace_bytes(data, len);' if name != "hid_diag_probe" else (
             'printf("hid_diag_probe fn=%u\\n", fn);')
         declarations = r"\n    unsigned i;" if name == "hid_diag_report" else ""
-        source = entry(source, name, code)
+        source = entry(source, name, code, declarations)
     source = source.replace("    (void)fn; (void)step;",
         '    printf("hid_diag_refuse %u %u %u %u %u %u %u %u %u\\n",\n'
         '           fn, step, reason, status, detail, detail2, flags, waited, limit);\n'

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "setupcore.h"
 #include "padids.h"
+#include "../../include/rdchver.h"
 #include <stddef.h>
 
 struct setting { const char *name; unsigned long value; };
@@ -94,6 +95,7 @@ static const struct setting rdcsmb[] = {
     { "SmbOwned6", 0xffffffffUL },
     { "SmbOwned7", 0xffffffffUL },
     { "StickMiddleScroll", 0x00000001UL },
+    { "StickResetCheck", 0x00000001UL },
 #ifndef SETUP_INF_ENGINE
     { "StickPressSelect", 0xffffffffUL },
     { "StickSensitivity", 0xffffffffUL },
@@ -1063,6 +1065,29 @@ static void stop_monitor(struct planning *p, const struct setup_entry *monitor)
     stop->intended = absent;
 }
 
+/* A driver that NT 3.1 to 4.0 keep loaded from a file of one name. The port
+ * replaces such a file by one rename, or renames it aside where that is
+ * refused, and Windows loads the new one at the next start. */
+static int replaced_while_loaded(const struct setup_system *s, const char *name)
+{
+    unsigned i;
+    for (i = 0; s->family == SETUP_NT34 && i < LENGTH(drivers); ++i)
+        if (drivers[i].bit != CMP_SERIAL && equal(name, drivers[i].file))
+            return 1;
+    return 0;
+}
+
+/* Such a write takes effect only at the next start. */
+static int replaces_loaded(struct planning *p, const struct setup_step *step)
+{
+    const struct setup_entry *e;
+    if (step->action != STEP_WRITE || step->object.kind != OBJ_FILE ||
+        !replaced_while_loaded(p->sys, step->object.name))
+        return 0;
+    e = observed(p, &step->object);
+    return e && e->live.presence == STATE_PRESENT && (e->flags & ENTRY_LOADED);
+}
+
 static void payload(struct planning *p, const char *name, unsigned component)
 {
     struct setup_object o = object(OBJ_FILE, name, "");
@@ -1088,9 +1113,12 @@ static void payload(struct planning *p, const char *name, unsigned component)
         !editable(p, e))
         return;
     /* A bus driver that is there is never replaced, running or not: only a
-     * removal and a new install change it. */
+     * removal and a new install change it. One that Setup itself put there
+     * stays through an upgrade. */
     if (e && e->live.presence == STATE_PRESENT && equal(name, SETUP_BUS_IMAGE)) {
-        p->error = REASON_UNQUALIFIED;
+        if (!(e->flags & ENTRY_OWNED) || (e->flags & ENTRY_SHARED) ||
+            !same(&e->live, &e->installed))
+            p->error = REASON_UNQUALIFIED;
         return;
     }
     if (p->sys->legacy_hidi_exact && component == CMP_HIDI && equal(name, SETUP_HIDI_IMAGE)) {
@@ -1110,11 +1138,12 @@ static void payload(struct planning *p, const char *name, unsigned component)
         }
         stop_monitor(p, e);
     } else if (e && (e->flags & ENTRY_LOADED)) {
-        if (!p->sys->deferred_files) {
+        if (p->sys->deferred_files)
+            action = STEP_DEFER_FILE;
+        else if (!replaced_while_loaded(p->sys, name) || !(e->flags & ENTRY_OWNED)) {
             p->error = REASON_UNQUALIFIED;
             return;
         }
-        action = STEP_DEFER_FILE;
     }
     {
         unsigned before = p->out->count;
@@ -1274,7 +1303,8 @@ static void common(struct planning *p, unsigned installs)
     if (!p->sys->startup_disabled)
         registration(p, OBJ_SHELL, startup, "RDCHMON", SETUP_COMMAND, "RDCHMON.EXE");
     if (p->sys->os == OS_NT40) {
-        registration(p, OBJ_VALUE, ADD_REMOVE, "DisplayName", SETUP_SZ, "RDC WinHID");
+        registration(p, OBJ_VALUE, ADD_REMOVE, "DisplayName", SETUP_SZ,
+                     "RDC WinHID " RDCH_PRODUCT_VERSION);
         registration(p, OBJ_VALUE, ADD_REMOVE, "UninstallString",
                      SETUP_COMMAND, "SETUP.EXE /uninstall");
     }
@@ -4807,7 +4837,8 @@ static void plan_once(const struct setup_system *s, const struct setup_request *
             start = reverse_after = 0;
             stock_switch = 0;
         }
-        if (step->action == STEP_DEFER_FILE || step->ownership || class_write(step)) {
+        if (step->action == STEP_DEFER_FILE || step->ownership || class_write(step) ||
+            replaces_loaded(&p, step)) {
             start |= step->component;
             if (!reverse_after)
                 reverse_after = step->id;

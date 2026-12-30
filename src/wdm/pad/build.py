@@ -105,13 +105,26 @@ def check_image(image, arch, directory, env, linker, allow_name=None):
 
 def one_architecture(data, arch):
     """rdcupadx.inf for one architecture: the other one's models are left out, so a driver search of
-    the wrong folder finds no device in it instead of installing an image of the wrong machine."""
-    keep, drop = ("NTx86", "NTamd64") if arch == "x86" else ("NTamd64", "NTx86")
+    the wrong folder finds no device in it instead of installing an image of the wrong machine.
+    Vista and 7 (6.0) and Windows 8 and later (6.2) read models of their own, with fewer of the Xbox
+    360-protocol lines (those behind the compatible-only id): Vista and 7 serve other makers' pads
+    by a compatible ID of the device, which a line here would outrank, so only Microsoft's ids stay,
+    less 045E:028F, which their own INF does not name by its id either; Windows 8 and later serve
+    them all."""
+    keep, drop = (b"NTx86", b"NTamd64") if arch == "x86" else (b"NTamd64", b"NTx86")
     line = b"%Provider%=Models,NTx86,NTamd64\r\n"
-    section = re.compile(rb"\[Models\." + drop.encode() + rb"\]\r\n.*?(?=\[)", re.S)
-    if data.count(line) != 1 or len(section.findall(data)) != 1:
+    section = {name: re.compile(rb"\[Models\." + name + rb"\]\r\n.*?(?=\[)", re.S) for name in (keep, drop)}
+    if data.count(line) != 1 or any(len(found.findall(data)) != 1 for found in section.values()):
         raise ValueError("rdcupadx.inf: its Manufacturer line or models sections are not as expected")
-    return section.sub(b"", data.replace(line, b"%Provider%=Models," + keep.encode() + b"\r\n"))
+    models = section[keep].search(data)[0]
+
+    def later(version, kept):
+        rows = models.replace(b"." + keep + b"]", b"." + keep + version + b"]").splitlines(True)
+        return b"".join(row for row in rows if b",USB\\RDCUPAD_360," not in row or
+                        kept and kept in row and b"&PID_028F" not in row)
+    decorations = b",".join((keep, keep + b".6.0", keep + b".6.2"))
+    data = section[drop].sub(b"", data.replace(line, b"%Provider%=Models," + decorations + b"\r\n"))
+    return data.replace(models, models + later(b".6.0", b"USB\\VID_045E&") + later(b".6.2", None))
 
 
 def stamp_infs(directory, names, arch):
@@ -205,10 +218,13 @@ def build_joystick(directory):
                   f"/fo{resource}", PAD / "rdcupjoy.rc"], directory, env)
     compile_step([vc / "BIN/CL.EXE", "/nologo", "/c", "/W3", "/WX", "/O1", "/GF", "/Gy", "/Zl",
                   "/Forupjoy.obj", PAD / "rdcupjoy.c"], directory, env)
+    compile_step([vc / "BIN/CL.EXE", "/nologo", "/c", "/W3", "/WX", "/O1", "/GF", "/Gy", "/Zl",
+                  "/Forupmrg.obj", PAD / "rdcupmrg.c"], directory, env)
     image = directory / "rdcupjoy.dll"
     compile_step([vc / "BIN/LINK.EXE", "/nologo", "/DLL", "/NODEFAULTLIB", "/INCREMENTAL:NO",
                   "/SUBSYSTEM:WINDOWS,3.10", "/ENTRY:DllMain@12", "/RELEASE",
-                  "/OPT:REF", f"/DEF:{PAD / 'rdcupjoy.def'}", f"/OUT:{image}", "rupjoy.obj", resource,
+                  "/OPT:REF", f"/DEF:{PAD / 'rdcupjoy.def'}", f"/OUT:{image}", "rupjoy.obj", "rupmrg.obj",
+                  resource,
                   "kernel32.lib", "winmm.lib"], directory, env)
     imports = set(pe_imports(image, 0x14c))
     allowed = {tuple(line.split("!", 1)) for line in

@@ -156,6 +156,12 @@ pushd "%OUT%"
 wcl386 -bt=nt -q -DWIN9X -DPKG_HID -I"%CORE%" -I"%VXD%" -I"%INC%" -I"%COMMON%" -I"%PLATFORMDIR%\include" -I"%SMBUS%" -I"%SMBUS%\.." -I"%PS2TP%\.." "%SRC%tsmbwait.c" || (popd & goto fail)
 popd
 "%OUT%\tsmbwait.exe" || goto fail
+rem ---- the SMBus pad and stick after lost, short, late and repeated transfers ----
+pushd "%OUT%"
+wcc386 -bt=nt -q -ox -DWIN9X -DPKG_HID -DPS2_DOS9X -I"%PS2TP%\.." -I"%PS2TP%" -I"%INC%" -I"%COMMON%" -I"%PLATFORMDIR%\include" -fo=losttp.obj "%PS2TP%\..\tpoint.c" || (popd & goto fail)
+wcl386 -bt=nt -q -ox -DWIN9X -DPKG_HID -I"%SMBUS%" -I"%SMBUS%\..\test" -I"%SRC%." -I"%CORE%" -I"%VXD%" -I"%INC%" -I"%COMMON%" -I"%PLATFORMDIR%\include" -I"%SMBUS%\.." -I"%PS2TP%\.." -fe=tsmblost.exe "%SMBUS%\test\tsmblost.c" "%SMBUS%\..\rmif03.c" losttp.obj || (popd & goto fail)
+popd
+"%OUT%\tsmblost.exe" || goto fail
 rem An altered SMBus client that leaves Status touching after a successful recovery.
 if not exist "%OUT%\smbmut" mkdir "%OUT%\smbmut" || goto fail
 python -B -c "from pathlib import Path; s = Path(r'%SMBUS%\smbtp.c').read_text(encoding='ascii'); old = '                hid_status_pad_activity(HID_SMB_DIAG, 0);\n'; assert s.count(old) == 1; Path(r'%OUT%\smbmut\smbtp.c').write_text(s.replace(old, ''), encoding='ascii')" || goto fail

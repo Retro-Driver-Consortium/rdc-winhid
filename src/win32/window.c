@@ -35,7 +35,7 @@ static const char log_class[] = "RdcHidLog";
 static HANDLE calibration_child;
 static int calibrating;
 static HWND devices, level, note, apply, driver_pick, log_window, log_edit, refresh, save_log;
-static int list_view, widest_device_row;
+static int list_view, widest_device_row, widest_text;
 static HWND quick_key_label, quick_key;
 /* NULL where the system has no tray. */
 static HWND show_status;
@@ -45,7 +45,6 @@ static HWND last_focus;
 static HWND type_note;
 static unsigned select_kind;
 static int select_row = -1;
-static char select_text[32];
 /* The button and the menu item are there only where a driver of ours serves
  * a touch pad or a TrackPoint. */
 static HWND pad_button;
@@ -72,6 +71,20 @@ struct row {
     unsigned used, count;
 };
 
+/* The list box scrolls sideways only where a line does not fit. */
+static void measure_row(const char *text)
+{
+    HDC dc = GetDC(devices);
+    HGDIOBJ font = GetStockObject(DEFAULT_GUI_FONT), old;
+    SIZE size;
+    if (!dc) return;
+    old = font ? SelectObject(dc, font) : NULL;
+    if (GetTextExtentPointA(dc, text, lstrlenA(text), &size) && size.cx + 8 > widest_text)
+        widest_text = size.cx + 8;
+    if (old) SelectObject(dc, old);
+    ReleaseDC(devices, dc);
+}
+
 static void size_device_column(void)
 {
     RECT rect;
@@ -87,8 +100,6 @@ static void list_row(struct row *row)
     int width;
     if (!row->used) return;
     row->text[row->used] = 0;
-    if (select_row < 0 && select_text[0] && !lstrcmpA(row->text, select_text))
-        select_row = (int)row->count;
     if (list_view) {
         cf_zero(&item, sizeof(item));
         item.mask = LVIF_TEXT;
@@ -102,6 +113,7 @@ static void list_row(struct row *row)
     } else {
         SendMessageA(devices, LB_ADDSTRING, 0, (LPARAM)row->text);
         ++row->count;
+        measure_row(row->text);
     }
     row->used = 0;
 }
@@ -117,12 +129,6 @@ static int append_rows(void *ctx, const void *data, unsigned n)
             row->text[row->used++] = s[i];
     }
     return 1;
-}
-
-static const char *type_label(unsigned kind)
-{
-    return kind == RDCH_ST_KIND_PAD ? "Touch pad" : kind == RDCH_ST_KIND_STICK ? "TrackPoint" :
-           kind == RDCH_ST_KIND_SCREEN ? "Touch screen" : kind == RDCH_ST_KIND_PEN ? "Pen" : "";
 }
 
 static const char *type_note_text(unsigned kind, int incomplete)
@@ -145,16 +151,6 @@ static const char *no_page_text(unsigned kind, int listed, int incomplete)
                                       "There are no settings to change for this TrackPoint.";
 }
 
-static void select_begin(void)
-{
-    select_row = -1;
-    select_text[0] = 0;
-    if (select_kind) {
-        lstrcpyA(select_text, "Type: ");
-        lstrcatA(select_text, type_label(select_kind));
-    }
-}
-
 static void select_type(void)
 {
     if (!select_kind) return;
@@ -165,23 +161,22 @@ static void select_type(void)
     }
     /* One selection per window: the Devices page is read once. */
     select_kind = 0;
-    select_text[0] = 0;
 }
 
 static void populate_devices(void)
 {
     struct row row;
     struct cf_output out;
-    select_begin();
-    widest_device_row = 0;
+    widest_device_row = widest_text = 0;
     cf_zero(&row, sizeof(row));
     out.write = append_rows;
     out.context = &row;
     out.failed = 0;
-    cf_read_devices(&out);
-    cf_read_refusals(&out);
+    cf_view_devices(&out);
     list_row(&row);
+    select_row = select_kind ? cf_devices_row[select_kind] : -1;
     if (list_view) size_device_column();
+    else SendMessageA(devices, LB_SETHORIZONTALEXTENT, widest_text, 0);
 }
 
 static int file_dialog(HWND parent, char *path, const char *offered)
@@ -256,11 +251,12 @@ static int folder_dialog(HWND parent, char *folder)
     return ok;
 }
 
-static void show_result(HWND w, int result, const char *path)
+/* one: path is the file that was written, not a folder of them. */
+static void show_result(HWND w, int result, const char *path, int one)
 {
     char text[CF_PATH + 100];
     if (result == CF_DONE || result == CF_INCOMPLETE) {
-        wsprintfA(text, "The files are saved in %s.", path);
+        wsprintfA(text, one ? "Saved to %s." : "The files are saved in %s.", path);
         if (result == CF_INCOMPLETE) lstrcatA(text, "\r\nSome parts could not be saved.");
     } else {
         lstrcpyA(text, result == CF_REFUSED ? "There is nothing to take a snapshot of." :
@@ -331,7 +327,7 @@ static LRESULT CALLBACK log_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_COMMAND:
         if (LOWORD(wp) == ID_REFRESH) refresh_log();
         if (LOWORD(wp) == ID_SAVE_LOG && file_dialog(w, path, "RDCHID-LOG.TXT"))
-            show_result(w, cf_one_output(path, cf_read_log), path);
+            show_result(w, cf_one_output(path, cf_read_log), path, 1);
         return 0;
     case WM_DESTROY:
         log_window = NULL;
@@ -526,7 +522,6 @@ static void main_controls(HWND w)
     if (!list_view) {
         devices = control(w, "LISTBOX", "", WS_BORDER | WS_VSCROLL | WS_HSCROLL |
                           LBS_NOINTEGRALHEIGHT | WS_TABSTOP, 8, 28, 600, 260, 0);
-        SendMessageA(devices, LB_SETHORIZONTALEXTENT, 1000, 0);
     }
     pad_button = NULL;
     if (pad_setup.count)
@@ -618,7 +613,7 @@ static void window_quick_tick(HWND w)
         result = window_quick.result == QUICK_SAVED ? CF_DONE :
                  window_quick.result == QUICK_INCOMPLETE ? CF_INCOMPLETE : CF_FAILED;
         mon_quick_child_reap(&window_quick, &window_child, 0);
-        show_result(w, result, window_quick.path);
+        show_result(w, result, window_quick.path, 0);
     } else mon_quick_child_reap(&window_quick, &window_child, 0);
     if (!window_child.process) KillTimer(w, QUICK_TIMER);
 }
@@ -645,7 +640,7 @@ static void window_quick_start(HWND w)
         KillTimer(w, QUICK_TIMER);
     }
     mon_quick_finish(&window_quick, 0);
-    show_result(w, CF_FAILED, window_quick.path);
+    show_result(w, CF_FAILED, window_quick.path, 0);
 }
 #endif
 
@@ -690,6 +685,39 @@ static void give_focus(void)
     if (!last_focus || GetFocus() != last_focus) SetFocus(devices);
 }
 
+#ifndef CAL_NT31
+/* With a theme, XP and Server 2003 leave the row between the menu bar and the
+ * client area unpainted in a window of a program stamped for Windows 3.10, so
+ * whatever was on the screen there stays. */
+static void paint_menu_row(HWND w)
+{
+    typedef BOOL (WINAPI *themed_fn)(void);
+    HMODULE theme;
+    themed_fn themed;
+    RECT window, row;
+    POINT client = {0, 0};
+    HDC dc;
+    int on;
+
+    if (app.os.dwMajorVersion != 5 || !app.os.dwMinorVersion || IsIconic(w)) return;
+    theme = LoadLibraryA("UXTHEME.DLL");
+    if (!theme) return;
+    themed = (themed_fn)GetProcAddress(theme, "IsThemeActive");
+    on = themed && themed();
+    FreeLibrary(theme);
+    if (!on || !GetWindowRect(w, &window) || !GetClientRect(w, &row) ||
+        !ClientToScreen(w, &client)) return;
+    row.left = client.x - window.left;
+    row.right += row.left;
+    row.bottom = client.y - window.top;
+    row.top = row.bottom - 1;
+    dc = GetWindowDC(w);
+    if (!dc) return;
+    FillRect(dc, &row, (HBRUSH)(COLOR_BTNFACE + 1));
+    ReleaseDC(w, dc);
+}
+#endif
+
 static LRESULT CALLBACK main_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     int width, height, result, level_y, extra;
@@ -700,6 +728,14 @@ static LRESULT CALLBACK main_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_CREATE:
         main_controls(w);
         return 0;
+#ifndef CAL_NT31
+    case WM_NCPAINT:
+    case WM_NCACTIVATE:
+        answer = DefWindowProcA(w, m, wp, lp);
+        /* -1 with WM_NCACTIVATE: the frame is not to be painted. */
+        if (m != WM_NCACTIVATE || lp != -1) paint_menu_row(w);
+        return answer;
+#endif
     case WM_SIZE:
         width = LOWORD(lp);
         height = HIWORD(lp);
@@ -797,13 +833,13 @@ static LRESULT CALLBACK main_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             return 0;
         case ID_REPORT:
             if (file_dialog(w, path, "rdchcf32-report.txt"))
-                show_result(w, cf_save_report(path, "Save Report", CREATE_ALWAYS), path);
+                show_result(w, cf_save_report(path, "Save Report", CREATE_ALWAYS), path, 1);
             return 0;
         case ID_SNAPSHOT:
             if (folder_dialog(w, path)) {
                 result = cf_snapshots(path, why, sizeof(why));
                 if (why[0]) MessageBoxA(w, why, CF_TITLE, MB_OK | MB_ICONINFORMATION);
-                if (result != CF_REFUSED || !why[0]) show_result(w, result, path);
+                if (result != CF_REFUSED || !why[0]) show_result(w, result, path, 0);
             }
             return 0;
         case ID_QUICK:
@@ -814,7 +850,7 @@ static LRESULT CALLBACK main_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             }
 #endif
             result = cf_quicksave(path);
-            show_result(w, result, path);
+            show_result(w, result, path, 0);
             return 0;
         case ID_VIEW:
             if (!log_window) {

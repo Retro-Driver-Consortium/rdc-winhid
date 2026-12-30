@@ -35,3 +35,32 @@ to build and run the standalone module host test. Run
 and the pinned platform's `i2cif.c` with a mocked controller. Then run
 `sh src/core/i2chid/dos9x/test/i2ctouch-mutants.sh` with GCC to check
 altered copies of the glue against the same fixtures.
+
+With `HID_I2C_ASK_FIRST` (off by default; for a DOS module, whose device
+may be a keyboard the firmware types) a device's report descriptor is read
+before its power is set and before RESET. One with neither a pad nor a
+pointer is left as found: no SET_POWER, no RESET, no SLEEP. So is one that
+can send letters, though it is a pad too: it may be the PC's keyboard. Other
+keys, as of a number block, do not matter. A device whose
+report descriptor cannot be read by then is powered and reset as without
+the option, since a pad may sleep at the start; it gets no SLEEP until it
+has turned out to be a pad or a pointer, and where it is neither it is left
+powered on and not tried again before the PC starts anew. A device that
+tells another report descriptor after its RESET is judged once more by that
+one. Host test:
+`PLATFORMDIR=... sh src/core/i2chid/dos9x/test/askfirst.sh OUT`.
+
+`HID_I2C_MODULE_KBD`, off by default and used with `HID_I2C_ASK_FIRST`,
+gives a DOS module the keyboards. Its host says whether one is wanted
+(`plat_kbd_wanted`); without that a device that can send letters is left as
+found. When the host does not want it any more, it is let go with no SLEEP.
+While one is wanted no failed set-up is final, since the device may be the
+PC's only keyboard: it is made again about once a second, without end, in
+short steps from the poll and with no SLEEP (`later_poll`).
+A keyboard that stops answering, or any device after `hid_i2c_again` (a
+resume), is powered and reset again in place, with no wait in a poll. Host
+test: `PLATFORMDIR=... sh src/core/i2chid/dos9x/test/modkbd.sh OUT`.
+
+`HID_I2C_ASK_TOUCH`, off by default, lets the touch engine's own parser
+admit a screen or a pen that the pointer's does not; the module links
+`twhid.c` then. It has no host test here.

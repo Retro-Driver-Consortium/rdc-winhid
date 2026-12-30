@@ -39,6 +39,9 @@ REFUSAL_HEADING = re.compile(
     r'(?:Why: [^\r\n]+|Refusal cleared\.)$', re.M)
 SETUP_OMITTED = 'Setup log unavailable.'
 SETUP_UNAVAILABLE = (SETUP_OMITTED, 'Setup log encoding could not be read.')
+SETUP_NONE = 'No setup log.'
+# The line that names the log the report holds the last run of.
+SETUP_FILE = re.compile(r'File: .*\\(?:RDCHINST|RDCH00[0-9]{2})\.LOG\Z', re.IGNORECASE)
 PROFILE_VALUE = re.compile(r'SYSTEM\.INI (?:mouse\.drv|mouse|PLATDRV options): .+')
 DOS_PRESENCE_UNAVAILABLE = 'DOS USB driver presence could not be read.'
 REFUSALS_UNAVAILABLE = ('Live refusal records could not be read.',
@@ -1343,7 +1346,10 @@ def setup_report_ok(report, *, required=False):
         return True
     if rows.count('Setup log') != 1 or len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
         return False
-    if rows[starts[0] + 1:ends[0]] != [SETUP_OMITTED, '']:
+    section = rows[starts[0] + 1:ends[0]]
+    body = section[:-1]
+    if section[-1:] != [''] or not (body in ([SETUP_OMITTED], [SETUP_NONE]) or
+                                    len(body) > 1 and SETUP_FILE.match(body[0])):
         return False
     return all('Setup log' not in row[len('Incomplete: '):].split(', ')
                for row in rows[ends[0] + 1:] if row.startswith('Incomplete: '))

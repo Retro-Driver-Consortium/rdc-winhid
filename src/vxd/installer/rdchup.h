@@ -15,6 +15,10 @@ enum rdchup_node_kind {
     RDCHUP_PS2_MOUSE, RDCHUP_SMBUS, RDCHUP_OTHER
 };
 
+/* The value in an SMBus controller's Enum key from before a removal clears
+   its binding until the saved original is seen bound again. */
+#define RDCHUP_HANDBACK "RdcHandBack"
+
 enum rdchup_smbus_state {
     RDCHUP_SMBUS_UNKNOWN, RDCHUP_SMBUS_UNBOUND, RDCHUP_SMBUS_BOUND
 };
@@ -33,6 +37,7 @@ struct rdchup_node {
     const char *ps2_instance; /* PS/2 device ID relative to HKLM\Enum. */
     const char *ps2_driver; /* Live Enum Driver, unescaped, or NULL if absent. */
     struct rdchup_smbus_binding smbus; /* SMBus instance and observed binding. */
+    int handback;              /* SMBus: marked RDCHUP_HANDBACK */
     const char *class_driver; /* Live Enum Driver for any kind, or NULL if absent. */
 };
 
@@ -82,6 +87,8 @@ struct rdchup_input {
     const struct rdchup_smbus_binding *smbus_backup;
     unsigned smbus_backup_count;
     int vxd_only; /* Install only. Plan the VxD alone, as with a foreign mouse driver but with no message. */
+    int hid_mouse; /* On 98 and Me. Install: a device of this run gives its pointer through Windows'
+                      HID mouse driver. Uninstall: Windows has that driver. */
     int remove_settings; /* Uninstall only. Zero keeps settings and still removes Diagnostics. */
 };
 

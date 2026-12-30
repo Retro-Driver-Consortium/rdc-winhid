@@ -168,13 +168,57 @@ void *real_resolve(const char *module, const char *name, enum setup_os min_os)
     return (void *)address;
 }
 
+/* A compatibility mode names an earlier version to GetVersion, and the rules
+ * for Windows 8 and later would be lost with it. RtlGetVersion names the
+ * running one; what Windows 8.1 and later report here is 6.2. One that names
+ * NT 4.0 or earlier would also let the Setup of NT 3.1 to 4.0 take a later
+ * Windows for its own; the other Setups refuse such a name by themselves. */
+static void newer_than_reported(struct real_system *s)
+{
+    typedef LONG (WINAPI *version_query)(OSVERSIONINFOW *);
+    OSVERSIONINFOW version;
+    version_query query;
+    int old = s->os_major < 5;
+
+    if (old ? s->family != SETUP_NT34 : s->os_major > 6 || (s->os_major == 6 && s->os_minor >= 2))
+        return;
+    /* NT 3.1 to 4.0 themselves have no RtlGetVersion. */
+    query = (version_query)(old ? real_resolve("ntdll.dll", "RtlGetVersion", OS_NT31) :
+                                  real_resolve("ntdll.dll", "RtlGetVersion", OS_OTHER));
+    real_zero(&version, sizeof(version));
+    version.dwOSVersionInfoSize = sizeof(version);
+    if (!query || query(&version) != 0 || version.dwMajorVersion < 5)
+        return;
+    if (version.dwMajorVersion > 6 || (version.dwMajorVersion == 6 && version.dwMinorVersion >= 2)) {
+        s->os_major = 6;
+        s->os_minor = 2;
+    } else if (old) {
+        s->os_major = version.dwMajorVersion;
+        s->os_minor = version.dwMinorVersion;
+    } else {
+        return;
+    }
+    s->os = OS_OTHER;
+    s->os_build = version.dwBuildNumber;
+}
+
 static enum setup_arch architecture(const struct real_system *s)
 {
     SYSTEM_INFO info;
     BOOL wow = FALSE;
     wow64_query query;
     native_info native;
+    typedef BOOL (WINAPI *machine_query)(HANDLE, USHORT *, USHORT *);
+    machine_query machines;
+    USHORT process, machine;
 
+    /* On an ARM64 processor the calls below show an x86 or x64 view. */
+    if (s->os_major >= 6) {
+        machines = (machine_query)real_resolve("kernel32.dll", "IsWow64Process2", OS_OTHER);
+        if (machines && (!machines(GetCurrentProcess(), &process, &machine) ||
+                         (machine != 0x014c && machine != 0x8664)))
+            return ARCH_UNKNOWN;
+    }
     GetSystemInfo(&info);
     if (info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL &&
         (s->os_major > 5 || (s->os_major == 5 && s->os_minor >= 1))) {
@@ -287,6 +331,7 @@ int real_open(struct real_system *s, enum setup_family family)
     if (!real_nt_version(GetVersion(), &s->os_major, &s->os_minor, &s->os_build,
                          &s->os) || s->os_major < 3)
         return 1;
+    newer_than_reported(s);
     s->arch = architecture(s);
     s->terminal_server = s->os_major == 4 ? lock_global(s) : 0;
     if (s->family == SETUP_NT34 && s->arch == ARCH_X86 &&

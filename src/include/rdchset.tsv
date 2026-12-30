@@ -41,6 +41,7 @@ StickEnable	dword	1	0	1	nt3,nt4,w2k-7	ps2,smb,hidi	parameters	later	docs/using/n
 StickGain	dword	100	10	1000	nt3,nt4,w2k-7	ps2,smb,hidi	parameters	later	docs/using/nt-settings.md
 StickPressSelect	dword	unset	0	1	nt3,nt4,w2k-7	ps2,smb	parameters	winhid	docs/using/nt-settings.md
 StickMiddleScroll	dword	1	0	1	nt3,nt4,w2k-7	ps2,smb	parameters	winhid	docs/using/nt-settings.md
+StickResetCheck	dword	1	0	1	nt3,nt4,w2k-7	smb	parameters	winhid	docs/using/nt-settings.md
 StickSensitivity	dword	unset	0	255	nt3,nt4,w2k-7	ps2,smb	parameters	winhid	docs/using/nt-settings.md
 StickSpeed	dword	unset	0	255	nt3,nt4,w2k-7	ps2,smb	parameters	winhid	docs/using/nt-settings.md
 StickInertia	dword	unset	0	255	nt3,nt4,w2k-7	ps2,smb	parameters	winhid	docs/using/nt-settings.md

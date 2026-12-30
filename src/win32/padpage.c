@@ -119,6 +119,13 @@ static LRESULT CALLBACK bar_keys(HWND w, UINT m, WPARAM wp, LPARAM lp)
     return m == WM_GETDLGCODE ? answer | DLGC_WANTARROWS : answer;
 }
 
+/* NT 3.5's trackbar paints a white ground, whatever its parent answers. */
+static int trackbar_usable(DWORD version)
+{
+    return (version & 0x80000000UL) || LOBYTE(LOWORD(version)) != 3 ||
+           HIBYTE(LOWORD(version)) >= 51;
+}
+
 /* A slider: the common trackbar where the system has it (InitCommonControls
  * registers it), else a scroll bar, which the arrow, page, Home and End keys
  * move too. */
@@ -129,8 +136,10 @@ static HWND make_slider(HWND parent, unsigned field)
     HWND w = NULL;
     int steps = padmodel_steps(field);
 
-    if (!common && !no_trackbar) common = LoadLibraryA("comctl32.dll");
-    init = common && !no_trackbar ? (init_fn)GetProcAddress(common, "InitCommonControls") : NULL;
+    int usable = !no_trackbar && trackbar_usable(GetVersion());
+
+    if (!common && usable) common = LoadLibraryA("comctl32.dll");
+    init = common && usable ? (init_fn)GetProcAddress(common, "InitCommonControls") : NULL;
     if (init) {
         init();
         w = make(parent, TRACKBAR_CLASS_NAME, "", WS_TABSTOP | TRACK_NOTICKS,

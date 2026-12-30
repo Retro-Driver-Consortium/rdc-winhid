@@ -219,6 +219,24 @@ static BOOL WINAPI fake_close(HANDLE handle)
     return !close_fails;
 }
 
+/* What RtlGetVersion names, as major * 256 + minor; 0: there is none, as
+ * on NT 3.1 to 4.0. */
+static unsigned running_version;
+static LONG WINAPI fake_running_version(OSVERSIONINFOW *version)
+{
+    version->dwMajorVersion = running_version >> 8;
+    version->dwMinorVersion = running_version & 255;
+    version->dwBuildNumber = 19045;
+    return 0;
+}
+static FARPROC WINAPI fake_proc(HMODULE module, LPCSTR name)
+{
+    if (!strcmp(name, "RtlGetVersion"))
+        return running_version ? (FARPROC)fake_running_version : NULL;
+    return GetProcAddress(module, name);
+}
+
+#define GetProcAddress fake_proc
 #define CreateMutexA fake_mutex
 #define WaitForSingleObject fake_wait
 #define ReleaseMutex fake_release
@@ -262,6 +280,38 @@ static void version(unsigned long expected_major, unsigned long expected_minor,
 }
 
 #ifndef REAL_SYS_HOST_TEST
+/* A compatibility mode names an earlier Windows than the running one. */
+static void compatibility_modes(void)
+{
+    static const struct {
+        enum setup_family family;
+        unsigned named_major, named_minor, running, major, minor;
+        enum setup_os os;
+    } cases[] = {
+        { SETUP_NT34, 4, 0, 0x0A00, 6, 2, OS_OTHER },
+        { SETUP_NT34, 4, 0, 0x0601, 6, 1, OS_OTHER },
+        { SETUP_NT34, 4, 0, 0x0501, 5, 1, OS_OTHER },
+        { SETUP_NT34, 4, 0, 0, 4, 0, OS_NT40 },        /* NT 4.0 itself */
+        { SETUP_NT34, 6, 1, 0x0A00, 6, 2, OS_OTHER },
+        { SETUP_NT_X86, 6, 1, 0x0A00, 6, 2, OS_OTHER },
+        { SETUP_NT_X86, 5, 1, 0x0603, 6, 2, OS_OTHER },
+        { SETUP_NT_X86, 5, 1, 0x0601, 5, 1, OS_OTHER }, /* not newer than 7 */
+        { SETUP_NT_X86, 4, 0, 0x0A00, 4, 0, OS_NT40 }   /* refused by that name */
+    };
+    DWORD before = test_version;
+    struct real_system r;
+    unsigned i;
+
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        test_version = (1381UL << 16) | (cases[i].named_minor << 8) | cases[i].named_major;
+        running_version = cases[i].running;
+        real_open(&r, cases[i].family);
+        CHECK(r.os_major == cases[i].major && r.os_minor == cases[i].minor && r.os == cases[i].os);
+    }
+    running_version = 0;
+    test_version = before;
+}
+
 static void shell_detection(void)
 {
     struct real_system r;
@@ -376,6 +426,7 @@ int main(void)
     CHECK(real_canonical_path(L"C:\\WINNT", path, 9));
 #ifndef REAL_SYS_HOST_TEST
     shell_detection();
+    compatibility_modes();
     {
         /* No ANSI code page has all three letters, so the ANSI path would
          * name another folder. */

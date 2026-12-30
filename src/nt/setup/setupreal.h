@@ -84,6 +84,9 @@ struct real_system {
      * that is absent or starts late; *kit tells that a kit is there. */
     unsigned (*fact_host_kit)(void *, int present, int *kit);
     char host_tool[SETUP_ROOT];     /* That kit's HOSTCTL.EXE. */
+    /* The HID class stand-in's game pads (record 0037, section 8): 1 it shows
+     * one, 0 it answers and shows none, -1 it does not answer. */
+    int (*fact_hid_pads)(void *);
     enum setup_status (*fact_file_effects)(void *, const struct setup_step *);
     /* Describe exact related effects for this transition, in either
      * direction. Return OK only if both directions are qualified and any
@@ -279,6 +282,9 @@ int real_host_give_back(struct real_system *);
 /* A Start menu item in the RDC WinHID group (portshell.c). */
 enum setup_status real_menu_item(struct real_system *, const char *name, const char *target,
                                  const char *args, int remove);
+/* Asks this desktop's status program to end and waits for it (portrestart.c).
+ * Nonzero when one did. */
+int real_stop_status(const struct real_system *);
 
 /* Marks the ports that a boot.ini entry's debugger uses (SERIAL_DEBUGGER in
  * s->serial_links). 0 when no file was read. */

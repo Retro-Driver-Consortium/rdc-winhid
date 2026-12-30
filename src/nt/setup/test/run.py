@@ -2817,12 +2817,12 @@ def run_shell_fixtures(build):
 # the expression text repeats in the fixture.
 LOCK_MUTATIONS = (
     ("ignore Terminal Server namespace", 'return 1;\n    return i == size',
-     'return 0;\n    return i == size', 'line 417: !strcmp(mutex_name, "Global\\\\RDCNTSetup")'),
+     'return 0;\n    return i == size', 'line 468: !strcmp(mutex_name, "Global\\\\RDCNTSetup")'),
     ("trust a foreign existing mutex owner", '!IsValidSid(owner) || !(EqualSid(owner, admins) || EqualSid(owner, system)) ||',
-     '!IsValidSid(owner) ||', "line 405: real_lock(&r) != PORT_OK && !r.lock"),
+     '!IsValidSid(owner) ||', "line 456: real_lock(&r) != PORT_OK && !r.lock"),
     ("trust an existing null mutex DACL", '!present || !acl || !IsValidAcl(acl) || acl->AceCount != 2)\n        return 0;',
      '!present || !acl || !IsValidAcl(acl) || acl->AceCount != 2)\n        return !acl;',
-     "line 401: real_lock(&r) != PORT_OK && !r.lock"),
+     "line 452: real_lock(&r) != PORT_OK && !r.lock"),
     ("ignore an abandoned wait", 'return waited == WAIT_ABANDONED ? PORT_PENDING : PORT_OK;',
      'return PORT_OK;', "real_lock(&r) == PORT_PENDING && r.lock"),
     ("ANSI path of a folder outside the code page",
@@ -3107,23 +3107,17 @@ FILE_ROUTE_MUTATIONS = (
     ("omit the mandatory label on NT 6.x", 0x20040,
      "(r->os_major >= 6 ? LABEL_SECURITY : 0)",
      "0"),
+    ("leave the copy a cut left when the plan closes", 0x30800,
+     "i < 4 && loaded_driver(r, o->name); ++i)",
+     "i < 0 && loaded_driver(r, o->name); ++i)"),
     ("unlink before the stage is held", 0x20180,
      "    if (status == PORT_OK && s->presence == STATE_PRESENT)\n"
-     "        status = open_checked(r, o, stage, s, &staged);\n"
-     "    if (status == PORT_OK && target != INVALID_HANDLE_VALUE && staged != INVALID_HANDLE_VALUE)\n"
+     "        status = open_checked(r, o, stage, s, &staged);\n",
+     "    if (status == PORT_OK && target != INVALID_HANDLE_VALUE && s->presence == STATE_PRESENT) {\n"
      "        status = write_proof(r, o, &bind, path, before, s);\n"
-     "    if (status == PORT_OK && target != INVALID_HANDLE_VALUE) {\n"
-     "        status = unlink_handle(set, target, path);\n"
-     "        target = INVALID_HANDLE_VALUE;\n"
-     "        if (status == PORT_PENDING && s->presence == STATE_ABSENT)\n"
-     "            status = move_running(r, set, &held, o, path, before);\n    }\n",
-     "    if (status == PORT_OK && target != INVALID_HANDLE_VALUE && s->presence == STATE_PRESENT)\n"
-     "        status = write_proof(r, o, &bind, path, before, s);\n"
-     "    if (status == PORT_OK && target != INVALID_HANDLE_VALUE) {\n"
-     "        status = unlink_handle(set, target, path);\n"
-     "        target = INVALID_HANDLE_VALUE;\n"
-     "        if (status == PORT_PENDING && s->presence == STATE_ABSENT)\n"
-     "            status = move_running(r, set, &held, o, path, before);\n    }\n"
+     "        if (status == PORT_OK)\n"
+     "            status = unlink_handle(set, target, path);\n"
+     "        target = INVALID_HANDLE_VALUE;\n    }\n"
      "    if (status == PORT_OK && s->presence == STATE_PRESENT)\n"
      "        status = open_checked(r, o, stage, s, &staged);\n"),
     ("accept immediate stream EOF", 0x20400,
@@ -3243,7 +3237,7 @@ FILE_SWAP_MUTATIONS = (
      "     * NT 3.1 export, so its unlink and rename act on checked handles. */\n",
      "     * NT 3.1 export, so its unlink and rename act on checked handles. */\n"
      "    if (before->presence == STATE_PRESENT && r->family == SETUP_NT34 &&\n"
-     "        !lstrcmpiA(o->name, SETUP_HIDI_IMAGE))\n        return PORT_CONFLICT;\n"),
+     "        !lstrcmpiA(o->name, SETUP_TOUCH_IMAGE))\n        return PORT_CONFLICT;\n"),
     ("publish over a file that appears in the empty name", rows("appearing-file-kept") +
      ("nt31 first-placement-keeps-appearing-file",),
      "rename.length = (n - 1) * sizeof(WCHAR);",
@@ -3647,7 +3641,7 @@ AGENT_MUTATIONS = (
      "if (item == PORT_NO_CHANGE &&", "if (0 &&"),
     ("ignore other sessions", "another session's installed image holds the stop",
      "if (session_image(snapshot, module, flags, entry.th32ProcessID, wanted) !=\n"
-     "                PORT_NO_CHANGE) {", "if (0) {"),
+     "                PORT_NO_CHANGE && !agent->past_others) {", "if (0) {"),
     ("accept an unqualified process of another session",
      "an unqualified process of another session holds the stop",
      "    if (!process)\n        return PORT_PENDING;\n    modules = snapshot(flags, pid);",

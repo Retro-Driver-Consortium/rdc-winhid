@@ -738,6 +738,14 @@ SMB_MUTANTS = [
     ("SMBus semaphore taken by the clock alone", "if (inuse_seen < 50 || plat_ms() - inuse_since < 1000) {",
      "if (plat_ms() - inuse_since < 1000) {"),
     ("SMBus pad never told it has buttons", "ptp_set_buttons(pad, !(ps2tp_clickpad() || (k == T_SYN && btn_one)));", ""),
+    ("click lost with its list", "if (!pad || (btn_len && !rmi_click_wanted())) click_high = 0;", "click_high = 0;"),
+    ("click list not read again", "        if (!click_unread) click_unread = 20;", "        if (!click_unread) return;"),
+    ("click list forgotten by a set-up without its query", "                    click_unread = clicku0;\n", ""),
+    ("button without an interrupt held for ever", "    if (rmi_btn && !button_irq) rmi_resample = 1;       /* nothing tells of its release */\n", ""),
+    ("F12 entry without its map taken", "        if (off >= ss) break;\n        map_off = 0;", "        map_off = 0;"),
+    ("F12 entry with an open map taken", "        if (st[off - 1] & 0x80) break;\n", ""),
+    ("F12 data too small for a finger", " || d.size[i] < 8) return -1;", ") return -1;"),
+    ("F12 fingers past the data", " || nfingers * 8 > d.size[i])) nfingers--;", ")) nfingers--;"),
     ("SMBus one button not taken for a clickpad", "ps2tp_clickpad() || (k == T_SYN && btn_one)", "ps2tp_clickpad()"),
 ]
 
@@ -753,6 +761,14 @@ SMB_EXPECT = [
     ("version read ",),
     ("semaphore: taken over at the second look",),
     ("clickpad 0: left pressed", "clickpad 0: ELAN"),
+    ("click list 4: down",),
+    ("click list 0: down",),
+    ("click list and query: down",),
+    ("no interrupt: up",),
+    ("F12 descriptor 0:",),
+    ("F12 descriptor 1:",),
+    ("F12 descriptor 2:",),
+    ("F12 descriptor 4:",),
     ("one button: the engine takes it for a clickpad",),
 ]
 

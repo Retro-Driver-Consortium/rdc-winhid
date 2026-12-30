@@ -5,9 +5,10 @@
 | System | What it serves |
 |---|---|
 | Windows 95, 98, ME, 2000 and NT 3.1 to 4.0 | Xbox 360-protocol wired pads, the wireless receiver, Xbox One and Series wired pads, original Xbox pads, the DualShock 3 and Sixaxis on a cable, the Switch Pro Controller on a cable |
-| Windows XP, Vista and 7, x86 and x64 | Xbox One and Series wired pads, original Xbox pads, the DualShock 3 and Sixaxis on a cable, the Switch Pro Controller on a cable |
+| Windows XP, Server 2003 and XP x64 | Xbox 360-protocol wired pads and the wireless receiver that have no driver, Xbox One and Series wired pads, original Xbox pads, the DualShock 3 and Sixaxis on a cable, the Switch Pro Controller on a cable |
+| Windows Vista and 7, x86 and x64 | Microsoft's own Xbox 360 wired pad (`045E:028E`) and wireless receiver (`045E:0291`, `02A9`, `0719`) that have no driver, Xbox One and Series wired pads, original Xbox pads, the DualShock 3 and Sixaxis on a cable, the Switch Pro Controller on a cable |
 
-A pad is served when its id is in the INF. On Windows XP and later, Xbox 360-protocol pads are left to Microsoft's own driver, which can be installed there. The receiver appears as four game controllers, whether or not a pad is switched on.
+A pad is served when its id is in the INF. On Windows XP to 7, Setup offers this driver for an Xbox 360 pad or receiver only when it has no driver. A pad that runs Windows' own HID driver (`HidUsb`) is offered too, unticked. Microsoft's driver, or any other that serves the pad, stays. The exception is the pad driver of rdc-usb-windows: Setup offers to replace it, and the removal tries to put it back while its INF is still on the computer; if that fails, Windows chooses a driver. On Windows XP the removal can show Windows' question about an untested driver. With several pads, when `SETUP /restore` gives one of them back to the driver of rdc-usb-windows, `rdcupad.sys` changes for the others too; run Setup again then. With this driver the pad is an ordinary game controller, without rumble and XInput. Windows Vista and 7 serve many Xbox 360 wired pads themselves, and on them Setup offers nothing for another maker's pad. Windows 8 and later serve these pads themselves. The receiver appears as four game controllers, whether or not a pad is switched on.
 
 An original Xbox pad needs a plug adapter to USB. It has no Guide button, so it shows 10 buttons (12 with the trigger buttons): White is button 5 and Black button 6. On a DualShock 3, Cross, Circle, Square and Triangle are buttons 1 to 4 and the PS button is button 11; press the PS button to start the pad. On a Switch Pro Controller, B, A, Y and X are buttons 1 to 4 (by their place, as on the other pads), HOME is button 11 and ZL and ZR are buttons 12 and 13; the Capture button does nothing.
 
@@ -40,4 +41,4 @@ In the device's driver key. On Windows 95, 98 and Me it is `HKEY_LOCAL_MACHINE\S
 
 The right stick is on Rz and Slider on Windows 98 SE and ME (Slider and Dial in layout 2), and on Rx and Ry on the others, in layouts 0 and 2. On Windows 98 First Edition it is on Z and Rz, and with the default settings the triggers are buttons 12 and 13. Button order: A, B, X, Y, the two shoulder buttons, Back, Start, the two stick presses, Guide, then the trigger buttons.
 
-On Windows 2000, programs that use the older Windows joystick functions see the right stick on the U and V axes.
+On Windows 2000, programs that use the older Windows joystick functions see the right stick's left and right on the V axis and its up and down on the U axis.

@@ -112,6 +112,8 @@ typedef struct _SMB_PAD {
     UCHAR       IrqRegs;
     UCHAR       Is2D;               /* 11 or 12 */
     UCHAR       Objects;
+    UCHAR       Levels;                 /* reset at every set-up: served from its levels */
+    UCHAR       GpioKnown;              /* the button function was read whole once */
     UCHAR       HasGpio, HasF03;
     RMI_FN      F01, F2D, Gpio, F03;
     ULONG       IrqMask, IrqF01, Irq2D, IrqGpio, IrqF03;
@@ -125,7 +127,6 @@ typedef struct _SMB_PAD {
     TP_SETTINGS StickSet;           /* its Stick settings, read when the pad is found */
     SMB_PS2_PKT Pkt;
     UCHAR       StickPs2Buttons;
-    BOOLEAN     StickSkip;              /* bytes were lost: the next packet goes */
     UCHAR       ElanStick;          /* an Elan trackpoint report has arrived */
     UCHAR       StickKnown;         /* Status: the F03 stick has answered */
     UCHAR       NoScroll;           /* StickMiddleScroll is 0 */
@@ -140,10 +141,17 @@ typedef struct _SMB_PAD {
     /* polling */
     UCHAR       Buf[SMB_BLOCK_MAX];
     ULONG       NextPoll, LastActive, Errors, Reports, RetryAt, Frames;
-    UCHAR       Resync;                 /* the F03 set-up read the status: read the data once */
+    UCHAR       Resync;                 /* a status went unseen: read the data once */
     UCHAR       F03Owed;                /* the stick's read failed: read it at the next poll */
     UCHAR       StatusOwed;             /* the device status was not read while resyncing */
-    UCHAR       F03Tries;               /* set-ups that ended before a byte to the stick */
+    UCHAR       Resets;                 /* the pad's resets since F01 last read configured */
+    ULONG       LastStatus;             /* the last interrupt status that was read */
+    UCHAR       F03Tries;               /* set-ups of the stick that lost a transfer */
+    UCHAR       F03Again;               /* another one is due at F03At */
+    ULONG       F03At;
+    UCHAR       StickKept;              /* a button waits for the stick's word */
+    ULONG       F03Waited;              /* how long this set-up of the stick waited for the host */
+    UCHAR       InSetup;                /* RmiInit runs: its reads are tried again */
     UCHAR       FailNotes;              /* failed RMI transfers logged since the set-up */
     USHORT      LastRead;               /* the register the last mapped read was for */
     UCHAR       MapFailed;              /* the last failure was a mapping entry's, logged there */
@@ -724,6 +732,7 @@ static BOOLEAN Attach(SMB_PAD *p)
 /* which transfer failed, at which step and how (an SMB_ code), a few times a set-up */
 static void RmiFailed(SMB_PAD *p, BOOLEAN Write, USHORT Addr, const char *At, int r)
 {
+    RmiF03Hush(&p->F03Port);            /* the stick is asked nothing on a failing bus */
     if (p->FailNotes >= 8) return;
     p->FailNotes++;
     UsbLog(LOG_INFO, "smbus: %s: RMI4 %s of %04x failed at the %s (%d)\n", p->Name, Write ? "write" : "read",
@@ -769,7 +778,9 @@ static int RmiCode(SMB_PAD *p, USHORT Addr, UCHAR Count, BOOLEAN Read, UCHAR *Co
     return SMB_OK;
 }
 
-/* Whole: a block shorter than asked for is an error, not zeros */
+/* Whole: a block shorter than asked for is an error, not zeros. What a set-up reads
+   tells the same each time and is tried again; a block that stays short is taken as
+   it was. */
 static int RmiReadBlocks(SMB_PAD *p, USHORT Addr, UCHAR *Buf, ULONG Len, BOOLEAN Whole)
 {
     UCHAR tmp[SMB_BLOCK_MAX];
@@ -777,9 +788,12 @@ static int RmiReadBlocks(SMB_PAD *p, USHORT Addr, UCHAR *Buf, ULONG Len, BOOLEAN
     UsbMemSet(Buf, 0, Len);
     while (Len > 0) {
         UCHAR n = (UCHAR)(Len > SMB_BLOCK_MAX ? SMB_BLOCK_MAX : Len), code;
-        int r = RmiCode(p, Addr, n, TRUE, &code);
-        if (r < 0) return r;
-        r = SmbReadBlock(p->H, p->Port, p->Addr, code, tmp);
+        int r, tries = p->InSetup ? 3 : 1;
+        do {
+            r = RmiCode(p, Addr, n, TRUE, &code);
+            if (r >= 0) r = SmbReadBlock(p->H, p->Port, p->Addr, code, tmp);
+        } while (r < (int)n && --tries);
+        if (r < 0 && p->MapFailed) return r;
         if (r >= 0 && Whole && r < (int)n) r = SMB_PROTO;
         if (r < 0) {
             RmiFailed(p, FALSE, Addr, "data block", r);
@@ -919,7 +933,8 @@ static BOOLEAN RmiF11(SMB_PAD *p)
 }
 
 /* buttons: which GPIOs are buttons, and which button they are (rmi_f30.c / rmi_f3a.c) */
-static void RmiGpio(SMB_PAD *p)
+/* FALSE: a read failed */
+static BOOLEAN RmiGpioRead(SMB_PAD *p)
 {
     RMI_FN *f = &p->Gpio;
     UCHAR q[2], dir[4], btn[4], exist[4];
@@ -929,27 +944,26 @@ static void RmiGpio(SMB_PAD *p)
     p->HasGpio = 0;
     if (!p->GpioIsF3a) {
         USHORT a = f->Ctrl;
-        if (RmiRead(p, f->Query, q, 2) < 0 || !(q[0] & 0x08)) {
-            return;                                     /* no GPIOs */
-        }
+        if (RmiRead(p, f->Query, q, 2) < 0) return FALSE;
+        if (!(q[0] & 0x08)) return TRUE;                /* no GPIOs */
         count = q[0 + 1] & 0x1F;
         p->GpioRegs = (UCHAR)((count + 7) / 8);
-        if (p->GpioRegs == 0 || p->GpioRegs > 4) return;
+        if (p->GpioRegs == 0 || p->GpioRegs > 4) return TRUE;
         if (q[0] & 0x04) a = (USHORT)(a + p->GpioRegs);    /* control 0: GPIO and LED */
         a++;                                                /* control 1 */
         if (RmiRead(p, a, dir, p->GpioRegs) < 0 || RmiRead(p, (USHORT)(a + p->GpioRegs), btn, p->GpioRegs) < 0) {
-            return;
+            return FALSE;
         }
         for (i = 0; i < p->GpioRegs; i++) exist[i] = 0xFF;
     } else {
         int r = RmiRead1(p, f->Query);
-        if (r < 0) return;
+        if (r < 0) return FALSE;
         count = r & 0x7F;
         p->GpioRegs = (UCHAR)((count + 7) / 8);
-        if (p->GpioRegs == 0 || p->GpioRegs > 4) return;
+        if (p->GpioRegs == 0 || p->GpioRegs > 4) return TRUE;
         if (RmiRead(p, (USHORT)(f->Query + 1), exist, p->GpioRegs) < 0 ||
             RmiRead(p, (USHORT)(f->Ctrl + 1), dir, p->GpioRegs) < 0) {
-            return;
+            return FALSE;
         }
         for (i = 0; i < p->GpioRegs; i++) btn[i] = 0xFF;
     }
@@ -973,16 +987,63 @@ static void RmiGpio(SMB_PAD *p)
     p->GpioCount = (UCHAR)(count > 16 ? 16 : count);
     p->HasGpio = 1;
     p->IrqGpio = 1UL << f->IrqPos;
+    return TRUE;
+}
+
+/* A pad that is set up again has the buttons it had: a read that fails now does not cost
+   them, or let go of one that is down. */
+static void RmiGpio(SMB_PAD *p)
+{
+    UCHAR map[sizeof(p->GpioMap)], count = p->GpioCount, regs = p->GpioRegs;
+
+    UsbMemCpy(map, p->GpioMap, sizeof(map));
+    if (RmiGpioRead(p)) {
+        p->GpioKnown = p->HasGpio;
+    } else if (p->GpioKnown) {
+        UsbMemCpy(p->GpioMap, map, sizeof(map));
+        p->GpioCount = count;
+        p->GpioRegs = regs;
+        p->HasGpio = 1;
+        p->IrqGpio = 1UL << p->Gpio.IrqPos;
+    }
+}
+
+/* A transfer that ended with SMB_BUSY has not run: another owner holds the host. It is
+   made again until a whole set-up has waited two seconds for the host, the waits of
+   transfers that got it included: given up on, it could leave the stick inside a command,
+   which silences it for the boot. A transfer that gets the host is never held back. */
+#define F03_WAIT_MS     2000
+
+static BOOLEAN F03Refused(SMB_PAD *p, int Result, ULONG Start)
+{
+    p->F03Waited += SmbHostWaited - Start;
+    return (BOOLEAN)(Result == SMB_BUSY && p->F03Waited < F03_WAIT_MS);
 }
 
 static int F03Read(void *Ctx, wh_u16 Address, wh_u8 *Buffer, wh_u8 Length)
 {
-    return RmiReadBlocks((SMB_PAD *)Ctx, Address, Buffer, Length, TRUE) < 0 ? -1 : 0;
+    SMB_PAD *p = (SMB_PAD *)Ctx;
+    ULONG start;
+    int r;
+
+    do {
+        start = SmbHostWaited;
+        r = RmiReadBlocks(p, Address, Buffer, Length, TRUE);
+    } while (F03Refused(p, r, start));
+    return r < 0 ? -1 : 0;
 }
 
 static int F03Write(void *Ctx, wh_u16 Address, wh_u8 Byte)
 {
-    return RmiWrite((SMB_PAD *)Ctx, Address, &Byte, 1) < 0 ? -1 : 0;
+    SMB_PAD *p = (SMB_PAD *)Ctx;
+    ULONG start;
+    int r;
+
+    do {
+        start = SmbHostWaited;
+        r = RmiWrite(p, Address, &Byte, 1);
+    } while (F03Refused(p, r, start));
+    return r < 0 ? -1 : 0;
 }
 
 /* The set-up runs in the worker at passive level, where the system's clock,
@@ -1012,12 +1073,9 @@ static void StickSettings(TP_SETTINGS *s)
     TpHostSettings(s, StickConfig, NULL);
 }
 
-/* the bytes of the stick, from the output buffers of a finished read or, with
-   none, from the give-back */
-/* bytes of the stick's stream are gone: forget the packet and its buttons */
-static void F03Lost(SMB_PAD *p)
+static void StickLetGo(SMB_PAD *p)
 {
-    UsbMemSet(&p->Pkt, 0, sizeof(p->Pkt));
+    p->StickKept = 0;
     p->StickPs2Buttons = 0;
     /* a lost release is not a middle click; a wired middle button that is still
        down keeps its hold and gives none when it goes up (smbf03.c) */
@@ -1025,35 +1083,76 @@ static void F03Lost(SMB_PAD *p)
     else p->Scroll.Held = 0;
     StickOut(p, 0, 0);
     p->StickSeen = 0;               /* a loss is no activity */
-    p->F03Port.Pos = 0;
 }
 
+/* a release may be gone: the stick is asked what is down */
+static void StickDoubtful(SMB_PAD *p)
+{
+    if (p->StickPs2Buttons && RmiF03Hold(&p->F03Port, p->StickKept)) p->StickKept = 1;
+    else StickLetGo(p);
+}
+
+/* bytes of the stick's stream are gone */
+static void F03Lost(SMB_PAD *p)
+{
+    UsbMemSet(&p->Pkt, 0, sizeof(p->Pkt));
+    RmiF03Lost(&p->F03Port);
+    StickDoubtful(p);
+}
+
+/* The stick said how its buttons stand: one it calls up lost its release, which is no
+   middle click. */
+static void StickLevel(SMB_PAD *p)
+{
+    UCHAR level = RmiF03Level(&p->F03Port);
+
+    if (!(p->StickPs2Buttons & ~level)) return;
+    p->StickPs2Buttons &= level;
+    if (!((p->StickPs2Buttons | p->StickButtons | p->Buttons) & 4)) p->Scroll.Held = 0;
+    StickOut(p, 0, 0);
+}
+
+/* the bytes of the stick, from the output buffers of a finished read or, with
+   none, from the give-back */
 static void F03Feed(SMB_PAD *p, const UCHAR *Obs, ULONG Len)
 {
     UCHAR bytes[RMIF03_STREAM_MAX], btn;
     ULONG wire = p->F03Port.WireErrors;
+    UCHAR told = p->F03Port.Told;
     int n = RmiF03Attention(&p->F03Port, Obs, Len, bytes, (int)sizeof(bytes)), i;
 
+    if (RmiF03Forget(&p->F03Port)) UsbMemSet(&p->Pkt, 0, sizeof(p->Pkt));
+    if (p->F03Port.Told != told) {
+        UsbLog(LOG_INFO, "smbus: %s: F03 stick asked, status %02x: %s\n", p->Name, p->F03Port.Said,
+               RmiF03ReplayPending(&p->F03Port) ? "it was reset, set up again" :
+               p->F03Port.Word.Off ? "not taken" : "reporting");
+        if (RmiF03ReplayPending(&p->F03Port)) told = p->F03Port.Told;
+    }
     if (p->F03Port.WireErrors != wire) {
         /* A flagged byte is gone, so what is left may splice two packets. */
         F03Lost(p);
-        p->StickSkip = TRUE;            /* the next read may begin inside a packet */
         n = 0;                          /* a reset reply among it is still obeyed */
     }
     for (i = 0; i < n; i++) {
         LONG x, y;
 
+        if (p->F03Port.Told != told && i == p->F03Port.ToldAt) {
+            told = p->F03Port.Told;
+            StickLevel(p);
+        }
         if (SmbPs2Packet(&p->Pkt, bytes[i], &x, &y, &btn)) {
-            if (p->StickSkip) {
-                p->StickSkip = FALSE;
-                continue;
-            }
             p->StickPs2Buttons = btn;
+            p->StickKept = 0;
             StickOut(p, x, y);
         }
     }
+    if (p->F03Port.Told != told) StickLevel(p);
     /* a short read lost bytes, a release perhaps: what follows starts a packet */
     if (Obs != NULL && Len < p->F03Len) F03Lost(p);
+    if (RmiF03Ran(&p->F03Port)) {
+        UsbMemSet(&p->Pkt, 0, sizeof(p->Pkt));
+        StickDoubtful(p);
+    }
 }
 
 /* F01's interrupt enable with or without F03's bit */
@@ -1069,12 +1168,21 @@ static int F03Listen(void *Ctx, int On)
     if (On && (p->IrqMask & p->IrqF03)) return 0;
     if (!On) p->IrqMask &= ~p->IrqF03;
     /* whole: a short read would write back bits that were never read */
-    if (RmiReadBlocks(p, (USHORT)(p->F01.Ctrl + 1), mask, p->IrqRegs, TRUE) < 0) return -1;
+    if (F03Read(p, (wh_u16)(p->F01.Ctrl + 1), mask, p->IrqRegs) < 0) return -1;
     for (i = 0; i < p->IrqRegs; i++) {
         UCHAR bit = (UCHAR)(f03 >> (8 * i));
         mask[i] = (UCHAR)(On ? mask[i] | bit : mask[i] & ~bit);
     }
-    return RmiWrite(p, (USHORT)(p->F01.Ctrl + 1), mask, p->IrqRegs) < 0 ? -1 : 0;
+    {
+        ULONG start;
+        int r;
+
+        do {
+            start = SmbHostWaited;
+            r = RmiWrite(p, (USHORT)(p->F01.Ctrl + 1), mask, p->IrqRegs);
+        } while (F03Refused(p, r, start));
+        return r < 0 ? -1 : 0;
+    }
 }
 
 static int F03Attend(void *Ctx, wh_u32 *Bits)
@@ -1087,7 +1195,7 @@ static int F03Attend(void *Ctx, wh_u32 *Bits)
     /* This read takes what is pending, also when the stick then fails: the pad
        poll reads its data again. */
     p->Resync = 1;
-    if (RmiReadBlocks(p, (USHORT)(p->F01.Data + 1), st, p->IrqRegs, TRUE) < 0) return -1;
+    if (F03Read(p, (wh_u16)(p->F01.Data + 1), st, p->IrqRegs) < 0) return -1;
     for (i = 0; i < p->IrqRegs; i++) bits |= (wh_u32)st[i] << (8 * i);
     *Bits = bits;
     return 0;
@@ -1106,7 +1214,6 @@ static void RmiF03Setup(SMB_PAD *p, const char *When)
     int r;
 
     UsbMemSet(&p->Pkt, 0, sizeof(p->Pkt));
-    p->StickSkip = FALSE;
     p->StickPs2Buttons = 0;
     p->Scroll.Held = 0;                 /* a lost release is not a middle click */
     StickOut(p, 0, 0);
@@ -1117,6 +1224,7 @@ static void RmiF03Setup(SMB_PAD *p, const char *When)
     }
     armed = RdcF03Arm();
     r = RmiF03Configure(&p->F03Port, &p->StickTp, armed ? &p->StickSet : NULL);
+    p->LastStatus = OsTimeMs();         /* the set-up has just read the buffers */
     if (armed) RdcF03Finish((BOOLEAN)RmiF03Quiet(&p->F03Port));
     if (p->StickTp.Variant) {
         char line[64];
@@ -1155,6 +1263,15 @@ static BOOLEAN RmiIrqEnable(SMB_PAD *p)
     return (BOOLEAN)(RmiWrite(p, (USHORT)(p->F01.Ctrl + 1), mask, p->IrqRegs) >= 0);
 }
 
+/* A set-up of the stick that lost a transfer at a command boundary: a few more, later. */
+static void RmiF03Failed(SMB_PAD *p)
+{
+    if (!RmiF03Again(&p->F03Port) || p->F03Tries >= RMIF03_AGAIN_TRIES) return;
+    p->F03Tries++;
+    p->F03Again = 1;
+    p->F03At = OsTimeMs();
+}
+
 /* F03: the PS/2 pass-through and the stick behind it, opened by the worker
  * after the pad itself has started, so that neither its waits nor the
  * registry are in the path of a wake. A stick that does not answer read-ID
@@ -1163,9 +1280,12 @@ static BOOLEAN RmiIrqEnable(SMB_PAD *p)
 static void RmiF03(SMB_PAD *p)
 {
     RMI_FN *f = &p->F03;
+    RMIF03_WORD word = p->F03Port.Word;
     RMIF03_BUS bus;
+    int opened;
 
-    p->F03Due = 0;
+    p->F03Due = p->F03Again = 0;
+    p->F03Waited = 0;
     p->StickTp.Variant = 0;
     bus.Ctx = p;
     bus.Listen = F03Listen;
@@ -1174,9 +1294,13 @@ static void RmiF03(SMB_PAD *p)
     bus.Write = F03Write;
     bus.Wait = F03Wait;
     bus.Now = F03Now;
-    if (RmiF03Init(&p->F03Port, &bus, f->Query, f->Data, RdcF03Quiet()) != 0) {
+    opened = RmiF03Init(&p->F03Port, &bus, f->Query, f->Data, RdcF03Quiet());
+    p->F03Port.Word = word;
+    if (!RdcGetConfig(RDC_SET_StickResetCheck, RDC_SET_StickResetCheck_DEFAULT)) p->F03Port.Word.Off = 1;
+    if (opened != 0) {
         UsbLog(LOG_INFO, "smbus: %s: the F03 pass-through does not open%s\n", p->Name,
                RmiF03Quiet(&p->F03Port) ? ", a TrackPoint command was interrupted since Windows started" : "");
+        RmiF03Failed(p);
         return;
     }
     p->F03Len = p->F03Port.ObLength;
@@ -1188,6 +1312,8 @@ static void RmiF03(SMB_PAD *p)
         if (!p->F03Port.Sent && p->F03Port.BusErrors && p->F03Tries < 3) {
             p->F03Tries++;
             p->RetryAt = OsTimeMs() + 2000;
+        } else {
+            RmiF03Failed(p);
         }
         return;
     }
@@ -1305,6 +1431,7 @@ static BOOLEAN RmiInit(SMB_PAD *p)
         RmiGpio(p);
     }
     p->F03Due = p->HasF03;
+    p->F03Again = 0;
     p->IrqF03 = 0;
     /* interrupt sources on: device status, the 2D data, buttons; the
        pass-through follows when the stick streams */
@@ -1457,7 +1584,13 @@ static SMB_PAD *Known(SMB_HOST *H, UCHAR Port, UCHAR Addr)
 
 static BOOLEAN StartPad(SMB_PAD *p)
 {
-    return p->Kind == SMB_PAD_SYNAPTICS ? RmiInit(p) : ElanInit(p);
+    BOOLEAN ok;
+
+    if (p->Kind != SMB_PAD_SYNAPTICS) return ElanInit(p);
+    p->InSetup = 1;
+    ok = RmiInit(p);
+    p->InSetup = 0;
+    return ok;
 }
 
 /* A pad of this kind at Addr on any host and port. Addr is 2Ch or 15h, or what
@@ -1738,13 +1871,40 @@ static void QueueGiveBack(SMB_PAD *p)
     p->GiveBackFailedAt = OsTimeMs() - 2000; /* first attempt on the next pass */
 }
 
+/* A pad that does not answer holds nothing down. */
+static void ReleaseInput(SMB_PAD *p)
+{
+    p->Fr.N = 0;
+    p->PadButton = p->Buttons = p->StickButtons = p->StickPs2Buttons = 0;
+    p->Scroll.Held = 0;                 /* and gives no middle click */
+    PadFrame(p, &p->Fr, 0);
+    StickOut(p, 0, 0);
+    p->StickSeen = 0;
+}
+
+/* The interrupt status is not known, and a read may have cleared what it did not
+   tell: a reset, a release, the stick's bytes. What they are read from does not
+   change by reading. */
+static void StatusLost(SMB_PAD *p)
+{
+    if (p->Kind != SMB_PAD_SYNAPTICS) return;
+    p->Resync = 1;
+    if (RmiF03Streaming(&p->F03Port)) p->F03Owed = 1;
+}
+
+/* A pad that says after each of so many set-ups that it was reset is served as it is. */
+#define PAD_RESETS  3
+
 static void Failed(SMB_PAD *p, int r)
 {
     /* the polled data block; a mapping entry has logged itself */
     if (p->Errors == 0 && p->Kind == SMB_PAD_SYNAPTICS && !p->MapFailed) RmiFailed(p, FALSE, p->LastRead, "data block", r);
+    /* every one, not only the first: the question waits for a bus that works */
+    if (p->Kind == SMB_PAD_SYNAPTICS) RmiF03Hush(&p->F03Port);
     p->Errors++;
     p->Step = 0;
     if (p->Errors > 50) {
+        ReleaseInput(p);
         if (CanReturnOnFailure(p)) {
             UsbLog(LOG_ERR, "smbus: %s does not answer (%d), returning to PS/2\n", p->Name, r);
             QueueGiveBack(p);
@@ -1760,14 +1920,16 @@ static void Failed(SMB_PAD *p, int r)
    the interrupts that told of them are used up. TRUE when the pad is given up on. */
 static BOOLEAN JobFailed(SMB_PAD *p, int r)
 {
-    p->Resync = 1;
     if (p->Job == JOB_F03) {
-        /* The failed read may have taken bytes: the packet and its buttons
-           go, the next one counts (smbf03.c, SmbF03Lost, on 9x). */
+        /* The failed read may have taken bytes: the packet goes and the stick is
+           asked for its buttons (smbf03.c, SmbF03Lost, on 9x). It says nothing of
+           the pad, whose reads count for themselves. */
+        if (!p->F03Owed && !p->MapFailed) RmiFailed(p, FALSE, p->LastRead, "data block", r);
         F03Lost(p);
-        p->F03Port.BatSeen = 0;     /* the 00 behind an AA may be among them */
         p->F03Owed = 1;
+        return FALSE;
     }
+    p->Resync = 1;
     Failed(p, r);
     return (BOOLEAN)(p->Errors == 0 || p->Errors > 50);
 }
@@ -1799,6 +1961,21 @@ static BOOLEAN RmiNext(SMB_PAD *p)
     return FALSE;
 }
 
+/* One byte to a stick that has been silent since bytes of it were lost, behind a poll that
+   went through whole (record 0027, section 10.1). */
+static void AskStick(SMB_PAD *p)
+{
+    if (!RmiF03Ask(&p->F03Port)) return;
+    UsbMemSet(&p->Pkt, 0, sizeof(p->Pkt));      /* a half packet this old has lost its rest */
+    {
+        UCHAR ask = RMIF03_ASK_BYTE;
+        if (RmiWrite(p, p->F03.Data, &ask, 1) == SMB_BUSY) RmiF03Unasked(&p->F03Port);
+    }
+    if (p->F03Port.Missed == RMIF03_ASK_TRIES)
+        UsbLog(LOG_INFO, "smbus: %s: F03 stick asked %u times without an answer\n", p->Name,
+               (unsigned)RMIF03_ASK_TRIES);
+}
+
 static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
 {
     int r;
@@ -1806,12 +1983,17 @@ static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
     if (p->Ptp != NULL && p->Mouse != NULL) {
         PtpTick(p->Ptp, p->Mouse);
     }
+    if (p->StickKept) {
+        if (!p->F03Port.Doubt) p->StickKept = 0;
+        else if (!RmiF03Keep(&p->F03Port)) StickLetGo(p);
+    }
     if (p->RetryAt != 0) {
         if ((LONG)(Now - p->RetryAt) < 0 || !SmbHostIdle(p->H)) {
             return;
         }
         p->RetryAt = 0;
         if (!StartPad(p)) {
+            ReleaseInput(p);
             if (CanReturnOnFailure(p)) QueueGiveBack(p);
             else p->RetryAt = Now + 2000;
             return;
@@ -1819,15 +2001,25 @@ static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
 #ifdef RDC_NT_STATUS
         SmbStatusDetected(p);
 #endif
+        /* a button let go meanwhile raises no interrupt */
+        if (p->Kind == SMB_PAD_SYNAPTICS) p->Resync = 1;
+        if (p->Kind == SMB_PAD_SYNAPTICS) {
+            /* the old stream is over, whether or not the stick comes back */
+            F03Lost(p);
+            StickLetGo(p);
+            if (!p->HasGpio) ReleaseInput(p);
+        }
         UsbLog(LOG_INFO, "smbus: %s set up again\n", p->Name);
     }
     /* With no transfer in flight the worker opens F03 or, step 5, when the
        stick answered AA 00 (it was reset), replays the whole set-up. */
     if (p->Step == 0 && p->HasF03 && SmbHostIdle(p->H)) {
-        if (p->F03Due) RmiF03(p);
+        if (p->F03Due || (p->F03Again && p->Errors == 0 && Now - p->F03At >= RMIF03_AGAIN_MS)) RmiF03(p);
         else if (RmiF03ReplayPending(&p->F03Port)) {
+            p->F03Waited = 0;
             RmiF03Setup(p, "after its reset");
             F03Feed(p, NULL, 0);
+            if (!RmiF03Streaming(&p->F03Port)) RmiF03Failed(p);
         }
         if (p->RetryAt != 0) return;
     }
@@ -1850,6 +2042,7 @@ static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
             return;
         }
         if (r != SMB_OK) {
+            StatusLost(p);
             Failed(p, r);
             return;
         }
@@ -1862,14 +2055,19 @@ static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
             *Want = 2;
             return;
         }
-        if (r < 0) {
-            Failed(p, r);
+        if (r < 0 || (p->Kind == SMB_PAD_SYNAPTICS && r < p->IrqRegs)) {
+            StatusLost(p);
+            Failed(p, r < 0 ? r : SMB_ERR);
             return;
         }
         /* While the data is owed behind the F03 set-up, only reading it clears
            the count: the status read alone succeeding must not keep a failing
            read behind it from being noticed. */
         if (!p->Resync) p->Errors = 0;
+        if (p->Kind == SMB_PAD_SYNAPTICS) {
+            if (Now - p->LastStatus >= RMIF03_STALL_MS) RmiF03Stalled(&p->F03Port);
+            p->LastStatus = Now;
+        }
         p->Step = 0;
         if (p->Kind == SMB_PAD_ELAN) {
             ElanReport(p, p->Buf, r);
@@ -1880,23 +2078,37 @@ static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
             int i;
             for (i = 0; i < r && i < 4; i++) bits |= (ULONG)p->Buf[i] << (8 * i);
             bits &= p->IrqMask;
-            /* the F03 set-up's status reads took whatever was pending, a
-               reset among it, until the data has been read */
+            /* the F03 set-up's status reads, or a failed one, took whatever was
+               pending, a reset among it, until the data has been read */
             if (p->Resync) bits |= p->IrqF01 | p->Irq2D | (p->HasGpio ? p->IrqGpio : 0);
-            if (p->F03Owed) bits |= p->IrqF03;      /* a stick read that failed */
+            /* a stick read that failed, or a stick that may have reset itself */
+            if (p->F03Owed || RmiF03Doubt(&p->F03Port)) bits |= p->IrqF03;
             if (bits & p->IrqF01) {
                 /* device status: a reset of the pad makes it unconfigured - set it up again */
                 int st = RmiRead1(p, p->F01.Data);
                 /* A reset may be what is pending: the data is read as ever, and
                    the status again at the next poll. */
-                p->StatusOwed = (UCHAR)(st < 0 && p->Resync);
-                if (st >= 0 && (st & 0x80)) {
+                p->StatusOwed = (UCHAR)(st < 0);
+                if (st < 0) {
+                    p->Levels = 0;              /* asks nothing until it has been read */
+                    p->Resync = 1;
+                    bits |= p->Irq2D | (p->HasGpio ? p->IrqGpio : 0);
+                } else if (!(st & 0x80)) {
+                    p->Resets = p->Levels = 0;
+                } else if (p->Resets < PAD_RESETS) {
+                    p->Resets++;
                     UsbLog(LOG_INFO, "smbus: %s was reset\n", p->Name);
                     p->RetryAt = Now;
                     return;
+                } else {
+                    /* served as it is: its interrupts may be off, so the levels are read
+                       each time */
+                    p->StatusOwed = p->Resync = p->Levels = 1;
+                    bits |= p->Irq2D | (p->HasGpio ? p->IrqGpio : 0) | p->IrqF03;
                 }
             }
             if (!(bits & p->IrqF01)) p->StatusOwed = 0;
+            if (!(bits & p->IrqF03)) RmiF03Empty(&p->F03Port);
             p->IrqBits = bits;
             p->Pending = (UCHAR)(((bits & p->Irq2D) ? 1 << JOB_2D : 0) |
                                  ((p->HasGpio && (bits & p->IrqGpio)) ? 1 << JOB_GPIO : 0) |
@@ -1926,7 +2138,10 @@ static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
             } else {
                 p->JobLen[p->Job] = (UCHAR)r;
                 p->Got |= (UCHAR)(1 << p->Job);
-                if (p->Job == JOB_F03) p->F03Owed = 0;
+                if (p->Job == JOB_F03) {
+                    p->F03Owed = (UCHAR)(r < (int)p->F03Len);
+                    if (OsTimeMs() - p->LastStatus >= RMIF03_STALL_MS) RmiF03Stalled(&p->F03Port);
+                }
             }
         }
         p->Job++;
@@ -1943,6 +2158,7 @@ static void Service(SMB_PAD *p, ULONG Now, ULONG *Want)
             return;
         }
         if (p->Got) RmiCommit(p);
+        if ((!p->Resync || p->Levels) && !p->F03Owed && p->Errors == 0) AskStick(p);
         return;
     }
 }

@@ -1549,8 +1549,17 @@ static void hosted_facts(struct real_system *r, struct setup_system *s,
     }
     s->hosted_found = hosted_device(r, s, p);
     host_claims(r, s, p);
-    if (setup_hosted_reason(s) == REASON_NONE)
+    if (setup_hosted_reason(s) == REASON_NONE) {
+        /* A HID game pad has no record under the host's Devices key: its
+         * class stand-in tells of it. */
+        int pads = r->fact_hid_pads ? r->fact_hid_pads(p->context) : -1;
+
+        if (pads > 0)
+            s->hosted_found |= CMP_PAD;
+        else if (!pads && !(s->hosted_found & CMP_PAD))
+            s->pad_by_hand = CMP_PAD;
         s->device_found |= s->hosted_found;
+    }
 }
 
 typedef DWORD (WINAPI *dos_query)(LPCSTR, LPSTR, DWORD);
@@ -3364,8 +3373,13 @@ void setup_device_rows(const struct setup_system *s, unsigned selected, struct s
         found = rows[i].component == CMP_PS2 ||
                 (rows[i].component == CMP_HIDI ? !(s->device_missing & CMP_HIDI) :
                  (s->device_found & rows[i].component) != 0);
-        if (!found)
+        if (!found) {
+            if (s->pad_by_hand & rows[i].component) {
+                row->by_hand = row->can_leave = 1;
+                row->selected = (selected & rows[i].component) != 0;
+            }
             continue;
+        }
         row->found = 1;
         row->can_leave = 1;
         row->selected = (selected & rows[i].component) != 0;

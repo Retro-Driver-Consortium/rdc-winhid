@@ -1840,6 +1840,7 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "pertype")) {
         test_type_switches();
         test_type_switch_command();
+        test_devices_type_rows();
         return failed != 0;
     }
     if (argc == 2 && !strcmp(argv[1], "stale")) {
@@ -1865,6 +1866,8 @@ int main(int argc, char **argv)
     test_usb_boundaries();
     test_hid_ownership();
     test_status_kinds();
+    test_devices_view();
+    test_devices_type_rows();
     test_serial_status();
     test_full_report();
     test_review_report();
@@ -1874,12 +1877,12 @@ int main(int argc, char **argv)
     test_inventory_registry_reads();
     test_inventory_stack_cases();
     test_nt_inventory_long_values();
+    test_nt_started_with_problem();
     test_inventory_privacy();
     test_smbus_inventory();
     test_i2c_inventory();
     test_windows_report();
     test_system_inventory();
-    test_devices_page_evidence();
     test_touch9x_ownership();
     test_report_stack_cases();
     test_detail_allocations();
@@ -1955,7 +1958,13 @@ static HANDLE WINAPI command_create(LPCSTR path, DWORD access, DWORD share,
     return CreateFileA(path, access, share, security, creation, flags, template_file);
 }
 
-static BOOL WINAPI command_flush(HANDLE file) { return file == (HANDLE)&command_output; }
+static unsigned command_flush_refused;  /* flushes of a real file, which fail */
+static BOOL WINAPI command_flush(HANDLE file)
+{
+    if (file == (HANDLE)&command_output) return TRUE;
+    ++command_flush_refused;
+    return FALSE;
+}
 static BOOL WINAPI command_close(HANDLE file)
 {
     return file == (HANDLE)&command_output || CloseHandle(file);
@@ -1974,8 +1983,8 @@ static DWORD WINAPI command_file_type(HANDLE file)
 static BOOL WINAPI command_write(HANDLE file, LPCVOID data, DWORD size,
                                  LPDWORD wrote, LPOVERLAPPED overlapped)
 {
-    (void)overlapped;
-    if (file != (HANDLE)&command_output || !collect(NULL, data, size)) return FALSE;
+    if (file != (HANDLE)&command_output) return WriteFile(file, data, size, wrote, overlapped);
+    if (!collect(NULL, data, size)) return FALSE;
     *wrote = size;
     return TRUE;
 }
@@ -2116,6 +2125,27 @@ static void test_log_command(void)
     check(command("/log A:\\RDC\\log.txt") == CF_DONE && test_log_reads == 1 &&
           !strstr(output, test_packet),
           "/log file withholds packets from a pre-existing level 2 session");
+    /* A save over a file that fails leaves that file as it was. The writes
+     * to a real file go through here and its flush fails. */
+    {
+        char kept[8] = "";
+        FILE *file = fopen("kept-log.txt", "wb");
+        size_t n = 0;
+        if (file) {
+            fputs("old", file);
+            fclose(file);
+        }
+        reset();
+        command_flush_refused = 0;
+        ok = command("/log kept-log.txt") == CF_FAILED && command_flush_refused == 1;
+        file = fopen("kept-log.txt", "rb");
+        if (file) {
+            n = fread(kept, 1, sizeof(kept) - 1, file);
+            fclose(file);
+        }
+        check(ok && n == 3 && !strcmp(kept, "old"), "a failed /log keeps the file it was to replace");
+        remove("kept-log.txt");
+    }
     test_log_save();
     test_snapshot_menu();
     test_log_in_work_area();

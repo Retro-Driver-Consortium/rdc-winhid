@@ -144,6 +144,7 @@ The maintainers state that USBWIN 1.3 is GPL-2.0-or-later, like WINUSB, and deci
 | `src/core/smbus/test/trmif03.c` | Host fixtures; the scripted F03 function follows Linux v6.12 `drivers/input/rmi4/rmi_f03.c`, the TrackPoint behind it Linux v6.12 `drivers/input/mouse/trackpoint.c` | GPL-2.0-only |
 | `src/core/smbus/dos9x/smbf03.c`, `.h` | Glue between the 9x SMBus client and `rmif03.c`, written for this repository; the three-byte packet is read as `smbtpdec.c` reads it | GPL-2.0-only |
 | `src/core/smbus/dos9x/test/tsmbf03.c` | Host fixtures of the glue with a short scripted stick, written for this repository over `rmif03.c` | GPL-2.0-only |
+| `src/core/smbus/test/rmimodel.h`, `src/core/smbus/dos9x/test/tsmblost.c`, `src/core/smbus/nt/test/tsmblostnt.c` | Model of an RMI4 pad on SMBus with a TrackPoint behind F03 that loses transfers, and its two tests; the TrackPoint's commands follow Linux v6.12 `drivers/input/mouse/trackpoint.c` | GPL-2.0-only |
 | `src/core/smbus/nt/test/tsmbstick.c` | Host fixture of the NT SMBus pad; the scripted TrackPoint behind F03 follows Linux v6.12 `drivers/input/mouse/trackpoint.c` | GPL-2.0-only |
 
 ## USB and I2C touch decoders (records 0030, 0031, 0032)

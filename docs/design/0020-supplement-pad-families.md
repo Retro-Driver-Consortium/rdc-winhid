@@ -16,7 +16,7 @@ Only those Windows' own drivers do not serve well. From the reference drivers, n
 | Switch Pro Controller, Joy-Con grip, SNES and N64 online pads | No usable input over USB without a handshake | The handshake and the mapping |
 | DualShock 4, DualSense | Served by hidusb from Windows 2000; Windows 98 SE is expected to refuse the Rx and Ry axes (not read) | Windows 98 SE and Me only, after a reading |
 
-Left to Windows: Xbox 360-protocol pads on XP and later, Logitech DirectInput pads and wheels, SideWinder USB pads, other plain HID pads.
+Left to Windows: Xbox 360-protocol pads on Windows 8 and later, and on XP to 7 wherever Windows or another maker's driver serves one (record 0020, sections 2 and 4, which also give what Windows 2000 replaces and how rdc-usb-windows' driver is taken over); Logitech DirectInput pads and wheels, SideWinder USB pads, other plain HID pads.
 
 Each family has its decoder in its own file, its start sequence, host fixtures and a profile of the simulator, and is added alone.
 

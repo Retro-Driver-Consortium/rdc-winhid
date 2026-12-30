@@ -40,6 +40,7 @@ REGEDIT4
 "TouchpadDragLock"=dword:00000000
 "TouchpadPinch"=dword:00000000
 "StickMiddleScroll"=dword:00000001
+"StickResetCheck"=dword:00000001
 "WheelMode"=dword:00000000
 "StickPressSelect"=dword:ffffffff
 "StickSensitivity"=dword:ffffffff

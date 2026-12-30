@@ -221,6 +221,7 @@ HKR,Parameters,SmbusTouchpad,0x00010003,0
 HKR,Parameters,TouchpadDragLock,0x00010003,0
 HKR,Parameters,TouchpadPinch,0x00010003,0
 HKR,Parameters,StickMiddleScroll,0x00010003,1
+HKR,Parameters,StickResetCheck,0x00010003,1
 HKR,Parameters,WheelMode,0x00010003,0
 HKR,Parameters,StickPressSelect,0x00010003,0xffffffff
 HKR,Parameters,StickSensitivity,0x00010003,0xffffffff

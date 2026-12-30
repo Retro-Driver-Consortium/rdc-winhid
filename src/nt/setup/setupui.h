@@ -44,6 +44,11 @@ struct setup_choice {
     int untried_count;
     struct setup_serial_pick *serial;
 };
+/* What the next question's plan does, where the engine says: 0 the page reads
+ * it from the text (NT 3.x and 4.0, whose plan names no device). */
+#define SETUP_ASKS_INSTALL 1
+#define SETUP_ASKS_OTHER 2
+extern int setup_ui_asks;
 enum setup_display setup_ui(char *, int, struct setup_choice *);
 /* The Finish page. With restart it offers one: 1 when the user chose to
  * restart now, 0 when not, -1 on a failure. */

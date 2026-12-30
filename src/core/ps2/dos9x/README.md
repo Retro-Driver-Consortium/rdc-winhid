@@ -71,3 +71,11 @@ WINUSB 1.4's code, under GPL version 2 ([LICENSE](../../../../LICENSE)). The pro
 follow Linux's drivers, as the file says. `synpad.c` is written for QEMU, GPL
 version 2 or later; `tptest.c` and `tptestw.c` say "GPL-2.0-only". See
 [NOTICE.md](../../../../NOTICE.md).
+
+## A host that leaves the keyboard alone
+
+`kbc.c` has a run-time option, `kbc_no_capture`, off unless a host sets it. With it, a
+transaction holds the keyboard off (`ADh`, `AEh`) and no more: no keyboard byte is read,
+so none is saved or replayed, no `20h` is sent and no `60h` write is made, and the host
+gives the command byte in `kbc_host_ccb`. A keyboard byte already waiting refuses the
+transaction and is left to its interrupt. `test/run-kbcopt.sh` runs its test.

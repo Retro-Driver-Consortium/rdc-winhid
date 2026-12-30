@@ -113,7 +113,8 @@ Five of 47 checks failed; the old planner approved removal while
 RDCHID still owned the mouse path and the restore data was missing or
 invalid. With validation in place, all 47 passed. The final fixture set
 also checks an invalid driver name, an RDC driver named by a path, and
-an original Windows 386Enh value of *vmd.
+an original 386Enh value of *vmd, which 98 and Me no longer put back
+beside Windows' own mouse driver.
 
 The SMBus fixtures ran against the old planner with one saved binding
 for two owned instances and an installer input representing an unbound

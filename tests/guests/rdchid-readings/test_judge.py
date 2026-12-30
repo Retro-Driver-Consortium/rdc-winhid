@@ -3686,7 +3686,7 @@ int main(void)
             with self.subTest(guest=guest):
                 self.assertTrue(report_ok(saved, 3, guest))
                 self.assertFalse(report_ok(report(guest=guest, missing=('Setup log',)), 3, guest))
-                for bad in ('', 'No setup log.', '<private field>', SETUP_OMITTED + '\n<private field>',
+                for bad in ('', 'No setup log. ', '<private field>', SETUP_OMITTED + '\n<private field>',
                             SETUP_OMITTED + '\n', ' ' + SETUP_OMITTED):
                     self.assertFalse(report_ok(saved.replace(SETUP_OMITTED, bad), 3, guest))
 
@@ -3922,7 +3922,14 @@ int main(void)
 
     def test_privacy_status_must_be_in_setup_log(self):
         safe = report(guest='nt4')
-        moved = safe.replace('Setup log\n' + SETUP_OMITTED, 'Setup log\nNo setup log.')
+        for section in ('No setup log.', 'File: C:\\RDCHINST.LOG\nRDC WinHID Setup',
+                        'File: %SystemRoot%\\Temp\\RDCH0003.LOG\n' + SETUP_OMITTED):
+            self.assertTrue(setup_report_ok(safe.replace('Setup log\n' + SETUP_OMITTED,
+                                                         'Setup log\n' + section), required=True))
+        for section in ('RDC WinHID Setup', 'File: C:\\RDCHINST.LOG', 'File: C:\\OTHER.LOG\nline'):
+            self.assertFalse(setup_report_ok(safe.replace('Setup log\n' + SETUP_OMITTED,
+                                                          'Setup log\n' + section), required=True))
+        moved = safe.replace('Setup log\n' + SETUP_OMITTED, 'Setup log\nRDC WinHID Setup')
         moved = moved.replace('Made by: Command line', 'Made by: Command line\n' + SETUP_OMITTED)
         identity = block('identity', 'Computer=RDC-RIG-PC\nUser=RdcRigUser')
         quick = files('quick', quick_files('nt4', 'Quick save', '010101'))

@@ -1308,6 +1308,32 @@ int main(void)
     windowless = 0;
     window_present = 1;
 
+    /* What a removal by the 2000 to 7 Setup asks of the status program. */
+    graceful_exit = 1;
+    foreign_agent = 1;
+    CHECK("a removal leaves another copy running",
+          real_stop_status(&sys) == 0 && !close_posts && !terminations && !agent_exited);
+    foreign_agent = 0;
+    CHECK("a removal ends the installed one",
+          real_stop_status(&sys) == 1 && close_posts == 1 && agent_exited);
+    agent_exited = 0;
+    close_posts = 0;
+    session_agent = 1;
+    CHECK("another session's runs on, the one here ends",
+          real_stop_status(&sys) == -1 && close_posts == 1 && agent_exited);
+    agent_exited = graceful_exit = 0;
+    close_posts = 0;
+    window_present = 0;
+    CHECK("another session's alone runs on",
+          real_stop_status(&sys) == -1 && !close_posts && !terminations);
+    session_agent = 0;
+    CHECK("none runs", real_stop_status(&sys) == 0 && !close_posts);
+    windowless = 1;
+    CHECK("one without its window here runs on",
+          real_stop_status(&sys) == -1 && !close_posts && !terminations);
+    windowless = 0;
+    window_present = 1;
+
     sys.os_major = 3;
     sys.os = OS_NT31;
     sys.arch = ARCH_X86;

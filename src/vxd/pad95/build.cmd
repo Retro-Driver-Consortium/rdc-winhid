@@ -38,6 +38,7 @@ set "OBJ=%OUT%\obj"
 if not exist "%OBJ%" mkdir "%OBJ%" || goto fail
 set CF=-q -bt=windows -mf -s -zl -ecc -ox -wx -we -zp4 -ei -nt=_LTEXT -nc=CODE -i="%HERE%." -i="%ROOT%\src\wdm\pad" %FIXED%
 wcc386 %CF% -fo="%OBJ%\pad95.obj" "%HERE%pad95.c" || goto fail
+wcc386 %CF% -fo="%OBJ%\rdcupmrg.obj" "%ROOT%\src\wdm\pad\rdcupmrg.c" || goto fail
 "%NASM%\nasm.exe" -f obj -o "%OBJ%\pad95a.obj" "%HERE%pad95.asm" || goto fail
 pushd "%OBJ%" || goto fail
 wrc -q -r -bt=windows -zm -i="%ROOT%\src\include" -fo=pad95-version.res "%HERE%pad95-version.rc" || (popd & goto fail)
@@ -51,6 +52,7 @@ wrc -q -r -bt=windows -zm -i="%ROOT%\src\include" -fo=pad95-version.res "%HERE%p
 >> pad95.lnk echo export PAD95_DDB.1
 >> pad95.lnk echo file pad95a.obj
 >> pad95.lnk echo file pad95.obj
+>> pad95.lnk echo file rdcupmrg.obj
 wlink @pad95.lnk || (popd & goto fail)
 python -B "%FIXVXD%" RDCUPAD.VXD --version-resource pad95-version.res || (popd & goto fail)
 copy /y RDCUPAD.VXD "%OUT%\RDCUPAD.VXD" >nul || (popd & goto fail)

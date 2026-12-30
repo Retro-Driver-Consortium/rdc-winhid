@@ -66,6 +66,10 @@ static u32 setup_owner_id(void)
     return setup_owner->id;
 }
 
+#ifdef HID_I2C_ASK_FIRST
+static u32 owner_number(const struct hid_i2c_owner *o) { return o->id; }
+#endif
+
 static int scan_cancelled(void)
 {
     return !hid_bus_if || setup_stopped || !setup_owner->started || host_suspended;
@@ -122,6 +126,81 @@ static void log_address_refusal(u32 owner, unsigned address, const char *text)
             (unsigned)(owner >> 8), (unsigned)((owner >> 3) & 31),
             (unsigned)(owner & 7), address, text));
 }
+
+#ifdef HID_I2C_MODULE_KBD
+#define LATER_MS 1000UL
+#define LATER_SAME 8            /* a descriptor that makes no sense, read the same so often: */
+#define LATER_SLOW_MS 8000UL    /* asked for less often */
+static struct later_device *later_list, *later_now;
+
+/* Those marked gone are freed, but not under later_try's feet. */
+static void later_reap(void)
+{
+    struct later_device **link = &later_list, *l;
+
+    if (later_now) return;
+    while ((l = *link) != NULL) {
+        if (!l->gone) {
+            link = &l->next;
+            continue;
+        }
+        *link = l->next;
+        kfree(l);
+    }
+}
+
+static const char *later_path(const struct later_device *l)
+{
+    return l->probed ? NULL : l->device.resource[l->resource].path;
+}
+
+static struct later_device *later_find(const struct hid_i2c_owner *o, const char *path, unsigned address)
+{
+    struct later_device *l;
+
+    for (l = later_list; l; l = l->next)
+        if (!l->gone && l->owner == o && l->device.resource[l->resource].addr == address &&
+            !path == l->probed &&
+            (!path || !strncmp(later_path(l), path, sizeof(l->device.resource[0].path)))) return l;
+    return NULL;
+}
+
+/* 0 without memory: the caller has the scan come back to it. */
+static int later_add(struct hid_i2c_owner *o, const struct acpi_hidi2c *a, int resource, int probed,
+                     const struct hi2c *d)
+{
+    struct later_device *l = kmalloc(sizeof(*l)), **link;
+
+    if (!l) return 0;
+    memset(l, 0, sizeof(*l));
+    l->owner = o;
+    l->device = *a;
+    l->resource = resource;
+    l->probed = (u8)(probed != 0);
+    l->at = plat_ms();
+    if (d && d->garbled) l->sum = d->asked_sum;
+    if (d && d->reset_started && d->setup_step == HID_STEP_REPORT_DESC) {
+        /* It has had its RESET and may still be at it. */
+        l->phase = LATER_READY;
+        l->tried = 1;
+        l->reset_at = d->reset_started;
+        l->silent = d->reset_waited != 0;
+        l->seen = d->gctl[0] != 0;
+    }
+    for (link = &later_list; *link; link = &(*link)->next) ;
+    *link = l;
+    log_address_refusal(o->id, a->resource[resource].addr, "set-up failed, tried again every second");
+    return 1;
+}
+
+static void later_drop(const struct hid_i2c_owner *o)
+{
+    struct later_device *l;
+
+    for (l = later_list; l; l = l->next)
+        if (l->owner == o) l->gone = 1;
+}
+#endif
 
 static void log_candidate_refusal(const char *segment, const char *text)
 {
@@ -198,6 +277,9 @@ static int publish_device(struct hi2c *d, unsigned reason, const struct acpi_hid
     int live;
 #ifdef HID_I2C_STATUS
     unsigned calibrate = 0;    /* the Status slot */
+#endif
+#ifdef HID_I2C_MODULE_KBD
+    if (starting && !reason && KBD_WANTED()) d->waking = d->relight = 1;        /* its RESET may just begin */
 #endif
     device_identity(e, d->owner->id, NULL, d->addr);
     strlcpy(e->acpi_path, d->acpi_path, sizeof(e->acpi_path));
@@ -286,6 +368,9 @@ static int sleep_device(const struct i2c_bus_if *bus, struct hi2c *d, int revali
     int result, pending;
     u32 f, now;
 
+#ifdef HID_I2C_ASK_FIRST
+    if (d->no_sleep) return 0;
+#endif
     if (!bus || !d->sleep_due || !d->powered || d->in_xfer ||
         d->sleep_attempts >= HID_I2C_SLEEP_ATTEMPTS) return 0;
     /* A shutdown callback can be just a notification. A full platform
@@ -368,6 +453,9 @@ static void reap_closing(void)
     dropping++;
     bus = stopping_bus ? stopping_bus : hid_bus_if;
     irq_restore(f);
+#ifdef HID_I2C_MODULE_KBD
+    later_reap();
+#endif
     for (i = 0; i < ndev; i++)
         if (devs[i].closing) sleep_retries(bus, &devs[i], 1);
 
@@ -499,8 +587,59 @@ static void drop_owner_devices(const struct i2c_bus_if *bus, struct hid_i2c_owne
     }
     f = irq_save();
     dropping--;
+#ifdef HID_I2C_MODULE_KBD
+    later_drop(o);
+#endif
     irq_restore(f);
 }
+
+#ifdef HID_I2C_MODULE_KBD
+/* Lets a device go without a word to it: no SLEEP, no RESET. */
+static void leave_device(struct hi2c *d)
+{
+    struct hid_i2c_snapshot *snapshot;
+    int released;
+    u32 f = irq_save();
+
+    if (d->closing) {
+        irq_restore(f);
+        return;
+    }
+    snapshot = hid_diag_i2c_stopped(d->evidence);
+    d->closing = 1;
+    d->sleep_due = 0;
+    d->again = AGAIN_NO;
+    d->no_sleep = 1;
+    leave_alone(d);
+    if (d->buttons) {
+        released = *d->buttons;
+        *d->buttons = 0;
+        button_slots[d->buttons - buttons] = BUTTON_CLOSING;
+        if (released) deliver_buttons(0, 0, 0, 0, 0, 0);
+    }
+    irq_restore(f);
+    hid_snap_release(snapshot);
+}
+
+/* The host has seen the end of a suspend: every device may be back in its first state. */
+void hid_i2c_again(void)
+{
+    struct later_device *l;
+    int i;
+
+    for (i = 0; i < ndev; i++) {
+        if (device_unavailable(&devs[i])) continue;
+        kbd_release(&devs[i]);
+        devs[i].again = AGAIN_NO;       /* one under way was for the state before */
+        set_up_again(&devs[i]);
+    }
+    for (l = later_list; l; l = l->next) {
+        l->phase = LATER_START;
+        l->same = 0;
+        l->at = plat_ms() - LATER_MS;
+    }
+}
+#endif
 
 static int already_attached(i2c_handle bus, unsigned addr)
 {
@@ -736,7 +875,7 @@ static void scan_owner(struct hid_i2c_owner *o, enum hid_i2c_scan_request reques
             s.entries = kmalloc((u32)max * sizeof(*s.entries));
             if (!s.entries) {
                 if (!scan_cancelled()) {
-                    if (o->retries < HID_I2C_RETRY_LIMIT)
+                    if (o->retries < HID_I2C_RETRY_LIMIT || KBD_WANTED())
                         o->retry = 1;
                     else
                         client_refusal(o->id, 0, NULL, RDCH_STEP_SYSTEM, RDCH_REASON_NO_MEMORY,
@@ -757,7 +896,7 @@ static void scan_owner(struct hid_i2c_owner *o, enum hid_i2c_scan_request reques
         for (i = 0; i < s.total; ++i)
             if (!s.entries[i].probed && s.entries[i].owner == o->id) s.described = 1;
     }
-    final_retry = s.retrying && o->retries == HID_I2C_RETRY_LIMIT;
+    final_retry = s.retrying && o->retries == HID_I2C_RETRY_LIMIT && !KBD_WANTED();
     for (; s.entry < s.total; ++s.entry, s.resource = 0, s.failure = 0,
            s.pending = 0, s.desc_pending = 0) {
         const struct i2c_inventory_entry *e = &s.entries[s.entry];
@@ -812,11 +951,30 @@ static void scan_owner(struct hid_i2c_owner *o, enum hid_i2c_scan_request reques
                 attached = 1;
                 break;
             }
+#ifdef HID_I2C_ASK_FIRST
+            if (device_left(o->id, path ? path : "", address)) {
+                skipped = s.found = 1;
+                continue;
+            }
+#endif
+#ifdef HID_I2C_MODULE_KBD
+            if (later_find(o, path, address)) {
+                skipped = s.found = 1;
+                continue;
+            }
+#endif
             if (o->terminal_count == HID_I2C_TERMINAL_LIMIT) goto release;
             if (!bus) {
                 s.pending = 1;
                 hid_snap_i2c_candidate(e->probed ? NULL : a, path, o->id, address,
                                        a->descreg, RDCH_REASON_CONTROLLER_OPEN);
+#ifdef HID_I2C_MODULE_KBD
+                if (path && KBD_WANTED() && later_add(o, a, s.resource, 0, NULL)) {
+                    s.pending = 0;
+                    skipped = s.found = 1;
+                    continue;
+                }
+#endif
                 remember_failure(&s, HID_SETUP_UNOPENED, bus, path, address, NULL);
                 continue;
             }
@@ -825,6 +983,12 @@ static void scan_owner(struct hid_i2c_owner *o, enum hid_i2c_scan_request reques
                 for (j = 0; j < ndev && !devs[j].closing; j++) ;
                 /* A closing device gives its slot back after this pass yields. */
                 if (j != ndev) goto yield;
+#ifdef HID_I2C_MODULE_KBD
+                if (path && KBD_WANTED() && later_add(o, a, s.resource, 0, NULL)) {
+                    skipped = s.found = 1;  /* set up when a slot is free */
+                    continue;
+                }
+#endif
                 remember_failure(&s, HID_SETUP_NO_RESOURCES, bus, path, address, NULL);
                 break;
             }
@@ -887,6 +1051,21 @@ static void scan_owner(struct hid_i2c_owner *o, enum hid_i2c_scan_request reques
                                    result == HID_SETUP_NO_DESCRIPTOR ?
                                    (a->descreg == 0xffffU ? RDCH_REASON_HID_DESC_ADDR :
                                     RDCH_REASON_HID_DESC_INVALID) : setup_reason(d, result));
+#ifdef HID_I2C_MODULE_KBD
+            /* What is known not to be ours is left; nothing else is final. */
+            if (KBD_WANTED() && (d->setup_step != HID_STEP_FUNCTION || d->garbled)) {
+                if ((path || d->descriptor_found) && later_add(o, a, s.resource, !path, d)) {
+                    s.pending = s.desc_pending = 0;
+                    hid_snap_release(d->snapshot);
+                    d->snapshot = NULL;
+                    skipped = s.found = 1;
+                    continue;
+                }
+                /* No memory for it, or nothing known to be at a usual address: the scan comes
+                   back to it. */
+                result = HID_SETUP_RETRY;
+            }
+#endif
             if (result == HID_SETUP_RETRY) s.pending = 1;
             remember_failure(&s, result, bus, path, address, d);
             hid_snap_release(d->snapshot);
@@ -1155,6 +1334,11 @@ void hid_i2c_core_suspend(void)
     reap_closing();
 }
 
+#ifdef HID_I2C_MODULE_KBD
+#define RETRY_WAIT(o) ((o)->retries < HID_I2C_RETRY_LIMIT || !KBD_WANTED() ? HID_I2C_RETRY_MS : 2000UL)
+#else
+#define RETRY_WAIT(o) HID_I2C_RETRY_MS
+#endif
 static struct hid_i2c_owner *retry_owner(void)
 {
     int i;
@@ -1166,8 +1350,8 @@ static struct hid_i2c_owner *retry_owner(void)
         struct hid_i2c_owner *o = &owners[i];
         if (!o->held || !o->started) continue;
         if (o->fresh != SCAN_RETRY) return o;
-        if (o->retry && (o->scan.entries || o->retries < HID_I2C_RETRY_LIMIT) &&
-            now - o->retry_at >= HID_I2C_RETRY_MS)
+        if (o->retry && (o->scan.entries || o->retries < HID_I2C_RETRY_LIMIT || KBD_WANTED()) &&
+            now - o->retry_at >= RETRY_WAIT(o))
             return o;
     }
     return NULL;
@@ -1178,8 +1362,135 @@ int hid_i2c_discovery_due(void)
     return retry_owner() != NULL;
 }
 
+#ifdef HID_I2C_MODULE_KBD
+/* One step of a set-up made again. A stop during its transfers marks l gone. */
+static void later_try(struct later_device *l)
+{
+    const struct acpi_hidi2c *a = &l->device;
+    const char *path = later_path(l);
+    unsigned address = a->resource[l->resource].addr, rejected = 0;
+    u32 first = a->resource[0].addr, f = irq_save();
+    enum hid_setup_result result;
+    struct hi2c *d = &devs[ndev];
+    i2c_handle bus;
+
+    active++;
+    changing++;
+    setup_owner = l->owner;
+    setup_stopped = 0;
+    later_now = l;
+    irq_restore(f);
+    memset(d, 0, sizeof(*d));
+    d->first_address = first;
+    strlcpy(d->acpi_path, a->seg, sizeof(d->acpi_path));
+    strlcpy(d->pnp_hid, a->hid, sizeof(d->pnp_hid));
+    if (path) strlcpy(d->bus_path, path, sizeof(d->bus_path));
+    bus = hid_bus_if->open_bus(path, l->owner->id);
+    if (scan_cancelled()) goto out;
+    if (!bus) {
+        l->phase = LATER_START;
+        l->at = plat_ms();
+        goto out;
+    }
+    if ((!l->probed && described_attached(bus, a, first)) || already_attached(bus, address)) {
+        l->gone = 1;
+        goto out;
+    }
+    setup_device = d;
+    if (l->phase == LATER_RESET) {
+        d->owner = l->owner;
+        d->bus = bus;
+        d->addr = (u8)address;
+        d->no_sleep = 1;
+        if (a->gctl[0]) {
+            strlcpy(d->gctl, a->gctl, sizeof(d->gctl));
+            d->gpin = a->gpin;
+            d->gact = (u8)(((a->gflags >> 1) & 3) == 0 ? 1 : 0);
+            if (irq_line(d) == 1) l->seen = 1;
+            if (scan_cancelled()) goto out;
+            /* as at the first set-up: the line tells the end, or half of the time is over */
+            if (!l->seen && plat_ms() - l->at < RESET_TIMEOUT_MS / 2) goto out;
+        }
+        d->buf = kmalloc(l->inlen + 2U);
+        l->missed = !d->buf || device_xfer(d, NULL, 0, d->buf, l->inlen);
+        l->read_at = plat_ms();
+        if (!l->missed && !le16(d->buf)) l->phase = LATER_READY;
+        else if (plat_ms() - l->at >= (l->missed ? WAKING_MS : RESET_TIMEOUT_MS)) {
+            l->silent = 1;
+            l->phase = LATER_READY;
+        }
+        kfree(d->buf);
+        d->buf = NULL;
+        if (scan_cancelled() || l->phase != LATER_READY) goto out;
+        l->reset_at = l->at;
+        l->tried = 0;
+    }
+    trying = l;
+    result = try_device(bus, (u8)address, a->descreg, l->probed ? NULL : a, &rejected, 0);
+    trying = NULL;
+    setup_device = NULL;
+    if (!scan_cancelled()) {
+        if (result == HID_SETUP_OK) {
+            if (l->phase == LATER_READY) d->reset_started = l->reset_at;
+            publish_device(d, 0, l->probed ? NULL : a, 1);
+            l->gone = 1;
+        } else if (l->phase != LATER_RESET && d->setup_step == HID_STEP_FUNCTION && !d->garbled) {
+            l->gone = 1;                /* not ours, and left */
+        } else {
+            l->at = plat_ms();
+            l->tried = 1;
+            /* Not ready after its RESET: another one only when it has had its time. */
+            if (l->phase == LATER_START || l->phase == LATER_READY && l->at - l->reset_at >= WAKING_MS)
+                l->phase = LATER_START;
+            l->missed = 0;
+            if (!d->garbled || l->sum != d->asked_sum) l->same = 0;
+            else if (l->same < LATER_SAME) l->same++;
+            l->sum = d->garbled ? d->asked_sum : 0;
+        }
+    }
+    if (result != HID_SETUP_OK) {
+        hid_snap_release(d->snapshot);
+        d->snapshot = NULL;
+    }
+out:
+    f = irq_save();
+    setup_device = NULL;
+    setup_owner = NULL;
+    later_now = NULL;
+    changing--;
+    irq_restore(f);
+    leave_active();
+}
+
+/* From every poll: at most one step of one device, a few short transfers. */
+static void later_poll(void)
+{
+    struct later_device *l;
+    u32 now = plat_ms();
+
+    if (active || changing || dropping || setup_owner) return;
+    later_reap();
+    if (!hid_bus_if || !registered || !core_ready || host_suspended) return;
+    for (l = later_list; l; l = l->next) {
+        if (!KBD_WANTED()) {            /* let go: the firmware's, without a word */
+            leave_place(l->owner->id, l->probed ? "" : later_path(l), l->device.resource[l->resource].addr);
+            l->gone = 1;
+            continue;
+        }
+        if (!l->owner->held || !l->owner->started || ndev == MAXHI2C ||
+            ((l->phase == LATER_START || l->phase == LATER_READY && l->tried) && now - l->at < (l->same < LATER_SAME ? LATER_MS : LATER_SLOW_MS)) ||
+            (l->phase == LATER_RESET && l->missed && now - l->read_at < MISSED_MS)) continue;
+        later_try(l);
+        return;
+    }
+}
+#endif
+
 void hid_i2c_discover(void)
 {
     struct hid_i2c_owner *o = retry_owner();
     if (o) scan_owner(o, SCAN_RETRY);
+#ifdef HID_I2C_MODULE_KBD
+    else later_poll();
+#endif
 }

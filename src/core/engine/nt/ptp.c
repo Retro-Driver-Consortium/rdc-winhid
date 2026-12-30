@@ -225,6 +225,7 @@ void PtpInitHid(PTP_STATE *S, const HID_PTP_LAYOUT *L, const PTP_HID_BUTTONS *Bu
     PtpInit(S, L);
     ScanSetup(S, Buttons);
     S->Flags |= PadType == 2 ? PTP_PAD_DIRECT_BUTTON : PTP_PAD_CLICKPAD;
+    S->Typed = (UCHAR)(Buttons->PadType.Valid != 0);
     UsbMemCpy(S->ExtraButtons, Buttons->Extra, sizeof(S->ExtraButtons));
 }
 
@@ -372,9 +373,17 @@ static BOOLEAN InButtons(const PTP_STATE *S, const PTP_CONTACT *C)
 /* which button a press of the pad's button is */
 static UCHAR PadClick(const PTP_STATE *S, PTP_CONTACT **F, int N)
 {
-    int i, inArea = 0, right = 0;
+    int i, inArea = 0, right = 0, up = 0;
 
-    if (S->Flags & PTP_PAD_CLICKPAD) {
+    /* A pad whose descriptor has no Pad Type and reports a second button but no third has two switches of its
+       own: the first is the left one wherever a finger rests, so fingers in the button area are not counted. A
+       press of three fingers or more, and every pad that has a Pad Type, read or not, is read as ever. */
+    if (N < 3 && !S->Typed && S->ExtraButtons[0].Valid && !S->ExtraButtons[1].Valid) {
+        for (i = 0; i < N; i++) {
+            if (!InButtons(S, F[i])) up++;
+        }
+        N = up;
+    } else if (S->Flags & PTP_PAD_CLICKPAD) {
         for (i = 0; i < N; i++) {
             if (InButtons(S, F[i])) {
                 inArea++;

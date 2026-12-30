@@ -292,10 +292,14 @@ void s9x_serial_describe(struct s9x_eng *e, struct s9x_buf *b)
         s9x_buf_str(b, "  Serial touch screen: ");
         s9x_buf_line(b, e->serial_choice);
     } else if (!e->uninstall && e->serial < 0) {
-        if (there > 0) s9x_buf_line(b, "  Remove the serial touch screen port");
+        if (there > 0) {
+            e->takes_back = 1;
+            s9x_buf_line(b, "  Remove the serial touch screen port");
+        }
     } else if (!served && !removed_by_choice(e) && e->rec.serial_set && e->rec.serial_was && there >= 0 && ours(e, v, there) &&
                !is(e->rec.serial_was, v, there)) {
         /* What stood there before Setup comes back. */
+        e->takes_back = 1;
         if (e->rec.serial_was[0] != '=') {
             s9x_buf_line(b, "  Remove the serial touch screen port");
             return;

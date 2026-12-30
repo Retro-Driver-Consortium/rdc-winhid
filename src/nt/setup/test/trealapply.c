@@ -18,6 +18,10 @@ static struct setup_step steps[SETUP_LIMIT];
 static struct fake_system fake;
 static unsigned locks, failures;
 static int corrupt_source, monitor_on;
+/* Stops of a monitor that was running. */
+static unsigned monitor_stops;
+/* Writes of the monitor's file, and those made while it ran. */
+static unsigned monitor_writes, monitor_overwrites;
 /* The removal from the package, finished first by the installed copy. A
  * running program cannot delete its own file: the file port moves it aside
  * (tfileswap). 2 is the planted fault of a port that cannot. */
@@ -46,9 +50,19 @@ static int own_image(const struct setup_object *o, const struct setup_snapshot *
            !strcmp(o->name, "RDCHID\\SETUP.EXE");
 }
 
+static void watch_monitor_file(const struct setup_object *o)
+{
+    if (o->kind != OBJ_FILE || strcmp(o->name, "RDCHID\\RDCHMON.EXE"))
+        return;
+    ++monitor_writes;
+    if (monitor_on)
+        ++monitor_overwrites;
+}
+
 static enum setup_status replace_running(void *ctx, const struct setup_object *o,
                                          const struct setup_snapshot *to)
 {
+    watch_monitor_file(o);
     return own_image(o, to) ? PORT_PENDING : fixture_replace(ctx, o, to);
 }
 
@@ -56,6 +70,7 @@ static enum setup_status replace_checked_running(void *ctx, const struct setup_o
                                                  const struct setup_snapshot *to,
                                                  const struct setup_snapshot *before)
 {
+    watch_monitor_file(o);
     return own_image(o, to) ? PORT_PENDING : fixture_replace_checked(ctx, o, to, before);
 }
 static setup_read read_private, live_service;
@@ -67,6 +82,23 @@ static const struct setup_snapshot collateral = { STATE_PRESENT, SETUP_DWORD, 4,
 
 #define CHECK_AS(x, description) do { if (!(x)) { ++failures; printf("FAIL line %u: %s\n", (unsigned)__LINE__, description); } } while (0)
 #define CHECK(x) CHECK_AS(x, #x)
+
+/* Stopped once, and its file written, never while it ran. */
+static void check_monitor_stopped(void)
+{
+    CHECK_AS(!monitor_on && monitor_stops == 1, "the monitor is stopped once");
+    CHECK_AS(monitor_writes && !monitor_overwrites, "the monitor's file is written only while it does not run");
+}
+
+/* The same at the end of a removal, with the file gone. */
+static void check_monitor_removed(void)
+{
+    static const struct setup_object file = { OBJ_FILE, "RDCHID\\RDCHMON.EXE", "" };
+    struct setup_snapshot now;
+    check_monitor_stopped();
+    CHECK_AS(ports.files.inspect(ports.context, &file, &now) == PORT_OK && now.presence == STATE_ABSENT,
+             "the removal takes the monitor's file");
+}
 
 static enum setup_status calibration_store(int enter);
 static enum setup_status core_status = PORT_OK, admission_status = PORT_OK, store_status = PORT_OK;
@@ -355,7 +387,10 @@ static enum setup_status agent_fixture(void *ctx, const struct setup_object *o,
     CHECK(image->presence == STATE_PRESENT);
     CHECK(to->presence == STATE_ABSENT);
     CHECK(from->presence == STATE_PRESENT);
-    CHECK(monitor_on);
+    /* The monitor is asked for again before its file is written. As the
+     * real port, a stop of one that does not run has nothing to do. */
+    if (monitor_on)
+        ++monitor_stops;
     monitor_on = 0;
     return PORT_OK;
 }
@@ -1152,6 +1187,7 @@ static void legacy_install(const char *package, const char *upgrade, enum setup_
         apply.write = write_fixture_store;
         legacy_apply_core();
         monitor_on = 1;
+        monitor_stops = monitor_writes = monitor_overwrites = 0;
         real.fact_file_load = load_fixture;
         request.operation = SETUP_UNINSTALL;
         request.selected = 0;
@@ -1209,6 +1245,7 @@ static void legacy_install(const char *package, const char *upgrade, enum setup_
                      "the cut removal ends");
             CHECK(ports.restart.request(ports.context) == PORT_OK);
             CHECK_AS(fake.boot_stock && !fake.boot_rdc, "the stock input driver starts");
+            check_monitor_removed();
             real.fact_file_load = NULL;
             request.operation = SETUP_INSTALL;
             request.selected = CMP_PS2;
@@ -1251,6 +1288,7 @@ static void legacy_install(const char *package, const char *upgrade, enum setup_
             result = setup_continue(&apply, &work, &resume);
             CHECK_AS(result.code == EXIT_DONE, "the removal ends once nothing runs");
         }
+        check_monitor_removed();
         real.fact_file_load = NULL;
         request.operation = SETUP_INSTALL;
         request.selected = CMP_PS2;
@@ -1312,7 +1350,14 @@ static void legacy_install(const char *package, const char *upgrade, enum setup_
     strcpy(real.package_dir, upgrade);
     apply.write = write_fixture_store;
     legacy_apply_core();
+    fixture_replace = ports.files.replace;
+    fixture_replace_checked = ports.files.replace_checked;
+    if (fixture_replace)
+        ports.files.replace = replace_running;
+    if (fixture_replace_checked)
+        ports.files.replace_checked = replace_checked_running;
     monitor_on = 1;
+    monitor_stops = monitor_writes = monitor_overwrites = 0;
     real.fact_file_load = load_fixture;
     CHECK(real_gather_facts(&real, &ports, &facts) == PORT_OK);
     CHECK(!facts.launched_installed_setup);
@@ -1351,7 +1396,7 @@ static void legacy_install(const char *package, const char *upgrade, enum setup_
     CHECK(result.code == EXIT_DONE);
     CHECK_AS(simple_calls == 1 && simple_removals == 1 && !simple_reversals,
              "uninstall removes the simple shell list once");
-    CHECK(!monitor_on);
+    check_monitor_stopped();
     real.fact_file_load = NULL;
 }
 

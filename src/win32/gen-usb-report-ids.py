@@ -40,7 +40,8 @@ def main():
             fields = line.partition(';')[0].split(',')
             for field in fields[1:]:
                 model = field.strip()
-                if model.upper().startswith('USB\\'):
+                # The compatible-only id of rdcupadx.inf is no device's.
+                if model.upper().startswith('USB\\') and model.upper() != 'USB\\RDCUPAD_360':
                     add_model(models, model, path)
         if not models:
             raise SystemExit(f'Empty USB model list: {path.name}')

@@ -116,7 +116,7 @@ static const struct node pad = { "rdcutpad", "USB\\VID_1&PID_2\\3", "USB Touch P
 
 int main(void)
 {
-    static const unsigned long codes[] = { 10, 31, 37, 39, 52 }, others[] = { 0, 1, 14, 18, 22, 28, 38, 45 };
+    static const unsigned long codes[] = { 10, 31, 37, 39, 48, 52 }, others[] = { 0, 1, 14, 18, 22, 28, 38, 45 };
     static const char *const ours[] = { "rdcutpad", "RDCUTPAD", "RDCTOUCH", "RdcTouch", "RDCUPAD" };
     static const char *const strange[] = { "", "HidUsb", "RDCHIDI", "RDCPS2", "RDCUPADX", "RDCUTPA" };
     struct node n[12];
@@ -127,9 +127,11 @@ int main(void)
     memset(&zero, 0, sizeof zero);
     assert(MON_START_SECOND >= MON_START_FIRST + 30000U);
     assert(!mon_start_system(3, 10) && !mon_start_system(3, 51) && !mon_start_system(4, 0) &&
-           !mon_start_system(4, 90) && !mon_start_system(6, 2) && !mon_start_system(10, 0));
+           !mon_start_system(4, 90));
     assert(mon_start_system(5, 0) && mon_start_system(5, 1) && mon_start_system(5, 2) &&
            mon_start_system(6, 0) && mon_start_system(6, 1));
+    /* Setup offers the USB drivers on Windows 8 and later too. */
+    assert(mon_start_system(6, 2) && mon_start_system(10, 0));
     ++cases;
 
     for (i = 0; i < sizeof codes / sizeof codes[0]; ++i, ++cases) {

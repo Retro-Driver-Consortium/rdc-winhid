@@ -37,7 +37,7 @@ This is a community project with AI assistance, so bugs are not unexpected.
 * Windows NT 3.1, 3.5, 3.51 and 4.0
 * Windows 2000, XP, Server 2003, Vista and 7, 32-bit and 64-bit
 
-DOS and Windows 1 to 3 are not supported yet. Windows 8 and later are not supported, and Setup does not install there: they have their own support for touch pads and touch screens.
+Windows 8 and later are not supported: they have their own support for touch pads and touch screens. Setup runs there, but leaves SMBus and I2C devices and USB touch screens to Windows.
 
 ## Supported devices
 
@@ -60,7 +60,7 @@ USB touch screens, touch pads and game pads on Windows 95 and NT 3.1 to 4.0 need
 
 If Microsoft's USB supplement for Windows 95 is installed, Setup does not install these USB devices.
 
-64-bit Windows Vista and 7 load these drivers only in test-signing mode. The `readme.txt` in the package shows how to turn it on.
+64-bit Windows Vista and later load these drivers only in test-signing mode. The `readme.txt` in the package shows how to turn it on. Keep it on as long as RDC WinHID is installed: without it your keyboard, touch pad or touch screen can stop working.
 
 ## Installation
 
@@ -74,33 +74,28 @@ To uninstall, use Add/Remove Programs, or on Windows NT 3.1 to 3.51 "Uninstall R
 
 ## Known limitations
 
-- **Xbox 360 game pads on Windows XP to 7:** Setup does not set up wired Xbox 360 pads or the wireless receiver. They need Microsoft's own driver, which your Windows may not have.
-- **USB touch screens with their maker's own protocol,** such as older eGalax, 3M MicroTouch and Elo screens: they do not work on Windows 95 and NT 3.1 to 4.0. On Windows 98, Me and 2000 to 7, Setup offers a driver for some of them as "untried". Nobody has tried it on a real screen yet.
+- **Xbox 360 game pads:** On Windows XP, Setup can set up a wired pad or the wireless receiver that has no driver, as an ordinary game controller without rumble or XInput. On Windows Vista and 7 it sets up Microsoft's wireless receiver, while Microsoft's wired pad already works with the driver in Windows.
+- **USB touch screens with their maker's own protocol,** such as older eGalax, 3M MicroTouch and Elo screens: they do not work on Windows 95 and NT 3.1 to 4.0. On Windows 98, Me and 2000 to 7, Setup offers a driver for some of them under "USB touch panels and Wacom tablets". You select it yourself.
 - **USB touch screens on Windows Me:** if the screen does not react after the first restart, unplug it and plug it in again, or restart once more.
-- **HID over I2C:** the package does not support the I2C controller of every computer. On some laptops, often ThinkPads, an I2C touch screen works but cannot be calibrated.
-- **Windows 98 SE:** after some starts, Control Panel does not appear when you open it. This also happens without RDC WinHID. Open My Computer, and Control Panel appears.
+- **HID over I2C:** the package does not support the I2C controller of every computer.
 
 ### To be fixed in later versions
 
 **Setup**
 
 - You cannot choose which folder Setup installs to.
-- Windows 95 to Me: if you ticked a device that is not set up yet, and it is unplugged when you run Setup again, Setup forgets it. Connect it and tick it again.
-- Windows 2000 to 7: you can tick an ELAN I2C touch screen only after the I2C controller is installed. Tick the controller, finish Setup, restart, and run Setup again.
-- Windows 2000 to 7: two USB touch screens of the same model look the same in Setup's list.
+- Windows 95 to Me: an I2C device that is not set up yet starts unticked where Setup cannot look for it. Tick it again.
+- Windows 2000 to 7: on some computers you can tick an ELAN I2C touch screen only after the I2C controller is installed. Tick the controller, finish Setup, restart, and run Setup again.
 - Windows 2000 to 7: if Setup reports that it could not copy a driver, it can still show the device as "Installed already" the next time. Run Setup again, or remove RDC WinHID and install it again.
 - Windows 2000 to 7: if our driver does not start, Setup puts the earlier driver back. If it says that it could not, install the driver from the computer's maker again.
 - Windows 95 to Me: if the power fails during Setup, do not use `/yes` (Setup without questions) for the next run. It could install a device you left out.
+- Windows NT 3.1 to 4.0: do not switch the PC off while Setup updates RDC WinHID. If the power fails and the keyboard does not work afterwards, wait a minute at the logon screen, then switch off and on once more. If it still does not work, or Windows stops with a blue screen that names rdcps2.sys, start from a DOS disk and copy RDCPS2.SYS from the package's nt3-4 folder to System32\Drivers in the Windows folder (FAT disks only).
 
 **Touch pads and pointing sticks**
 
-- Windows 95 to Me: after repeated transfer errors, which are rare, an SMBus touch pad and its pointing stick can stop until you restart Windows.
-- Windows 95 to Me: do not hold down a button of an SMBus touch pad while Windows starts. That button would not work until the next restart.
+- Windows 95 to Me: if transfer errors, which are rare, go on, an SMBus touch pad and its pointing stick can stop until you restart Windows.
+- If a transfer error hits an SMBus touch pad while its pointing stick is being set up, the stick can stop until you restart Windows.
 - On some USB and I2C touch pads with separate buttons, the left button gives a right click while a finger rests at the bottom right of the pad.
-
-**Reports**
-
-- The report does not contain Setup's log. When you report a problem with Setup, send the log too: Setup's last page shows where it is.
 
 ## The settings program
 
@@ -110,7 +105,7 @@ For a right click, tap or press the touch pad with two fingers. If the whole pad
 
 The program is in the Start menu (in Program Manager on Windows NT 3.x). There is also an icon in Control Panel, except on 64-bit Windows and Windows NT 3.1 and 3.5.
 
-The status icon beside the clock shows the device you used last, and is green while you use it. "Quick save" in its menu saves a report and shows where it is. Click that message to open the folder. On Windows 2000 and NT 3.x, it only shows where the folder is.
+The status icon beside the clock shows the device you used last, and is green while you use it. "Quick save" in its menu saves a report and shows where it is. Click that message to open the folder. On Windows NT 3.x, it only shows where the folder is.
 
 ## Architecture
 

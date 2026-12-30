@@ -1293,7 +1293,7 @@ static int elevate(const struct cal_args *args, HANDLE *child)
     char path[MAX_PATH];
     DWORD n;
 
-    if (app.vxd || app.os.dwMajorVersion != 6 || app.os.dwMinorVersion > 1) return -1;
+    if (app.vxd || app.os.dwMajorVersion < 6) return -1;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return CAL_FAIL;
     /* TOKEN_INFORMATION_CLASS TokenElevation (Vista). */
     n = GetTokenInformation(token, (TOKEN_INFORMATION_CLASS)20, &state, sizeof state, &size);

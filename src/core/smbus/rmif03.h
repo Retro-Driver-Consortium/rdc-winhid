@@ -22,8 +22,9 @@
 #define RMIF03_OB_ERROR         0xC0    /* timeout (bit 6), parity (bit 7) */
 #define RMIF03_QUEUE_MAX        15      /* RMI_F03_QUEUE_LENGTH */
 #define RMIF03_REPLY_MAX        16
-/* RmiF03Attention's most: one read, the motion behind Enable's ACK, a held AA */
-#define RMIF03_STREAM_MAX       (RMIF03_QUEUE_MAX + RMIF03_REPLY_MAX + 1)
+/* RmiF03Attention's most: one read, the motion behind Enable's ACK, a held AA, what
+ * waited for an answer */
+#define RMIF03_STREAM_MAX       (RMIF03_QUEUE_MAX + RMIF03_REPLY_MAX + 1 + 6)
 #define RMIF03_POLL_MS          2
 /* libps2 waits 200 ms for the acknowledgement of a byte */
 #define RMIF03_ACK_MS           200
@@ -49,6 +50,37 @@
 #define RMIF03_STEP_GIVE_BACK   5
 #define RMIF03_STEP_REOPEN      6
 #define RMIF03_FIRST            4       /* the first bytes seen, kept for the log */
+
+/* The question to a silent stick: this long after the last byte of it and the last
+ * transfer that failed, and doubled up to so often while no answer comes */
+#define RMIF03_ASK_MS           1000
+/* The first one, where a button was down at the loss: longer than any pause of a stick
+ * that moves */
+#define RMIF03_ASK_HELD_MS      100
+#define RMIF03_ASK_DOUBLINGS    4
+#define RMIF03_ASK_TRIES        8
+#define RMIF03_ASK_BYTE         0xE9
+#define RMIF03_HELD_MS          500
+/* A button that was down when bytes were lost waits so long for the stick's word: two
+ * questions */
+#define RMIF03_KEEP_MS          4000
+/* A half packet this old has lost its rest: a packet comes within milliseconds. A self
+ * test takes longer. More than RMIF03_STALL_MS, so that a poll has come between. */
+#define RMIF03_HALF_MS          300
+/* Longer than any poll of a healthy PC cuts a packet */
+#define RMIF03_LATE_MS          50
+/* A poll this long after the one before it may have found buffers that ran over. */
+#define RMIF03_STALL_MS         250
+/* Set-ups made because the stick said that it does not report, with no word or
+ * packet of it since */
+#define RMIF03_REPAIRS          3
+
+/* What is known of the stick's own word, which a set-up does not change. */
+typedef struct _RMIF03_WORD {
+    wh_u8 Off;                  /* it is never asked: by the setting, or its word is wrong */
+    wh_u8 Proven;               /* it has said once that it reports */
+    wh_u8 Repairs;              /* RMIF03_REPAIRS */
+} RMIF03_WORD;
 
 /* Who owns the stream. */
 #define RMIF03_CLOSED           0
@@ -115,6 +147,28 @@ typedef struct _RMIF03 {
      * among them, the interrupt status bits seen and the last step. */
     wh_u32 Sent, Seen, Status;
     wh_u8 First[RMIF03_FIRST], Step;
+    /* Bytes of the stream may be gone, a reset reply among them (record 0027, section
+       10.1). Doubt ends with the stick's answer or its next two whole packets. */
+    wh_u8 Doubt, Whole;         /* Whole: bytes of packets begun since, without a break */
+    wh_u8 Bat;                  /* the last byte was AA, wherever it stood */
+    wh_u8 Stall;                /* 1: the buffers may have run over; 2: they came full */
+    wh_u8 Asked, Answer;        /* a question is out; the answer's bytes so far */
+    wh_u8 Held[6], HeldN;       /* then, or behind a loss: what is not told apart yet */
+    wh_u8 Said, Told, Missed;   /* its status byte; answers read; questions without one */
+    wh_u8 ToldAt;               /* how many bytes handed out stand before the last answer */
+    wh_u8 Tail, Slid;           /* bytes lost: where packets start is not known; the first
+                                   bytes behind the loss are held no more */
+    wh_u8 Late;                 /* the packet's rest came RMIF03_LATE_MS behind its start */
+    wh_u8 Forget;               /* the caller's half packet has lost its rest */
+    wh_u8 Drop;                 /* the packet under way went past the range */
+    wh_u8 Full;                 /* the last read that brought anything filled the buffers */
+    wh_u8 Ran;                  /* the last read ended with a loss */
+    wh_u8 Ever;                 /* a question went out in this stream */
+    wh_u8 Holds;                /* the caller holds a button in doubt ... */
+    wh_u32 HoldAt;              /* ... since then */
+    wh_u32 ByteAt;              /* the last read that brought anything */
+    RMIF03_WORD Word;
+    wh_u32 Heard;               /* the last byte or failed transfer */
     wh_u8 Still;                /* waits the clock has not moved in */
     wh_u32 Stopped;             /* time counted by hand on such a clock */
 } RMIF03;
@@ -149,6 +203,12 @@ int RmiF03Configure(RMIF03 *F, TP_INFO *Info, const TP_SETTINGS *Settings);
  * stick for the rest of the boot. The host records it where a restart of the
  * driver finds it and hands it to RmiF03Init. */
 int RmiF03Quiet(const RMIF03 *F);
+/* Whether a set-up that left the stick off (plain motion is not off) did so at a command
+ * boundary with a transfer lost on the way or a stick that had answered something: another
+ * one may do, some time later. */
+int RmiF03Again(const RMIF03 *F);
+#define RMIF03_AGAIN_MS         2000
+#define RMIF03_AGAIN_TRIES      3
 /* Whether the poller may read F03 and feed the stick decoder. */
 int RmiF03Streaming(const RMIF03 *F);
 /* The attention path while streaming: the device's bytes from the output
@@ -162,5 +222,36 @@ int RmiF03Streaming(const RMIF03 *F);
  * at most RMIF03_STREAM_MAX. */
 int RmiF03Attention(RMIF03 *F, const wh_u8 *Obs, wh_u32 Length, wh_u8 *Out, int Max);
 int RmiF03ReplayPending(const RMIF03 *F);
+
+/* Section 10.1. A stick that reset itself is silent, and so is one at rest: when its
+ * reset reply may have been lost, only the stick can tell the two apart. */
+/* Bytes of the stream may be gone: a read of the buffers that failed. */
+void RmiF03Lost(RMIF03 *F);
+/* A button is down that may have been let go in a loss: nonzero when it is left so, for the
+ * stick will be asked; then RmiF03Keep tells for how long. Held: it is left so already. */
+int RmiF03Hold(RMIF03 *F, int Held);
+int RmiF03Keep(const RMIF03 *F);
+/* After each RmiF03Attention, behind its bytes: nonzero when the read ended with a loss. */
+int RmiF03Ran(RMIF03 *F);
+/* A transfer of the pad failed: the question waits for a quiet bus. */
+void RmiF03Hush(RMIF03 *F);
+/* The poll comes RMIF03_STALL_MS or more behind the last one. */
+void RmiF03Stalled(RMIF03 *F);
+/* A poll found no interrupt of the stick: the buffers held nothing, whatever the gap. */
+void RmiF03Empty(RMIF03 *F);
+/* The buffers are to be read at this poll, interrupt or not. */
+int RmiF03Doubt(const RMIF03 *F);
+/* At the end of a poll that read the buffers and lost nothing: nonzero when the caller is
+ * to write RMIF03_ASK_BYTE to the transmit register and to forget a half packet. The
+ * answer comes through RmiF03Attention and is not handed on. */
+int RmiF03Ask(RMIF03 *F);
+/* The byte was not sent, for the host was another owner's: the question does not count. */
+void RmiF03Unasked(RMIF03 *F);
+/* After each RmiF03Attention, before its bytes are decoded: nonzero when the half packet
+ * of earlier reads is to be forgotten. */
+int RmiF03Forget(RMIF03 *F);
+/* The stick's buttons in its last answer, as in a packet's first byte. They hold where
+ * the answer stood: behind ToldAt bytes of the same RmiF03Attention. */
+wh_u8 RmiF03Level(const RMIF03 *F);
 
 #endif

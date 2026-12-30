@@ -60,8 +60,11 @@ struct fakeinf_device {
     unsigned hardware_len, compatible_len;
     char class_guid[FAKEINF_GUID];
     unsigned long status, problem;      /* CM_Get_DevNode_Status, when present */
+    int status_fails;                   /* and that call fails for it */
     /* Driver key (DIREG_DRV). driver_key zero means no key. */
     int driver_key;
+    int hardware_values;                /* its hardware key (DIREG_DEV) holds one */
+    int driver_values;                  /* its driver key holds one that is not Windows' */
     int key_closed;                 /* n: the nth open from now is refused */
     char inf_path[FAKEINF_NAME], inf_section[FAKEINF_NAME];
     char matching_id[FAKEINF_PATH], driver_version[FAKEINF_NAME], provider[FAKEINF_NAME];
@@ -73,7 +76,9 @@ struct fakeinf_device {
     int vetoes, leaving;                /* DIF_REMOVE waits for the restart; it was called */
     int bind_waits;                     /* its binds report DI_NEEDREBOOT */
     int bind_fails;                     /* its binds fail */
+    char fails_from[32];                /* so do those from this INF */
     unsigned long config;               /* ConfigFlags; 0 is an absent value */
+    char friendly[200], desc[200];      /* FriendlyName and DeviceDesc; "" is none */
 };
 
 struct fakeinf_class {

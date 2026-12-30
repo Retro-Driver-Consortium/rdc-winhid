@@ -3862,6 +3862,7 @@ static void hid_read_pad_settings(u32 key)
     else ptp_cfg.scroll_speed = defaults.scroll_speed;
     /* /NOSTICKSCROLL in Options turns it off too */
     if (hid_reg_value(key, RDC_SET_StickMiddleScroll, 0, 0, &v)) ps2tp_noscroll = 1;
+    if (hid_reg_value(key, RDC_SET_StickResetCheck, 0, 0, &v)) ps2tp_noask = 1;
     if (hid_reg_value(key, RDC_SET_StickSensitivity, RDC_SET_StickSensitivity_MIN, RDC_SET_StickSensitivity_MAX, &v))
         TpSetting(&ps2tp_stick_cfg, TP_SET_SENSITIVITY, v, 0);
     if (hid_reg_value(key, RDC_SET_StickSpeed, RDC_SET_StickSpeed_MIN, RDC_SET_StickSpeed_MAX, &v))
@@ -3875,7 +3876,7 @@ static u32 hid_read_own_options(void)
     u32 level, poll, level_read = RDCH_LEVEL_NORMAL;
 
     hid_own_opts = hid_own_opts2 = 0;
-    ps2tp_noscroll = 0;
+    ps2tp_noscroll = ps2tp_noask = 0;
     ps2tp_stick_cfg.Present = 0;
     ps2_set_poll(0);
     if (!vmm_reg_open(HKLM, "Software\\RDC\\WinHid", &key)) {

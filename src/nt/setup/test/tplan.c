@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "setupcore.h"
+#include "../../../include/rdchver.h"
 #ifndef PLAN_ONLY
 #include "fakesys.h"
 #endif
@@ -278,6 +279,85 @@ static void stock(void)
     ++sys.control_set;
     setup_plan(&sys, &req, &plan);
     CHECK(plan.reason == REASON_RECORD && plan.count == 0);
+}
+
+/* An upgrade over drivers that Windows has loaded, where no replacement at
+ * the next start is qualified, as on NT 3.1 to 4.0. */
+static void loaded_upgrade(void)
+{
+    const struct setup_step *s;
+    struct setup_entry *bus;
+    unsigned i, component;
+    for (component = CMP_PS2; component <= CMP_HIDI; component <<= 1) {
+        const char *image = files[component == CMP_PS2 ? 0 : component == CMP_SMB ? 1 : 2];
+        seed();
+        req.selected = component;
+        if (component == CMP_HIDI) {
+            sys.i2c_bus_offer = 1;
+            source[sys.source_count] = source[2];
+            strcpy(source[sys.source_count].object.name, SETUP_BUS_IMAGE);
+            source[sys.source_count++].live.bytes[0] = 90;
+        }
+        setup_plan(&sys, &req, &plan);
+        CHECK(!plan.blocked && find(OBJ_FILE, image, "", 0));
+        committed();
+        bus = 0;
+        for (i = 0; i < sys.entry_count; ++i)
+            if (live[i].object.kind == OBJ_FILE &&
+                (!strcmp(live[i].object.name, image) || !strcmp(live[i].object.name, SETUP_BUS_IMAGE))) {
+                live[i].flags |= ENTRY_LOADED;
+                if (!strcmp(live[i].object.name, SETUP_BUS_IMAGE))
+                    bus = &live[i];
+            }
+        CHECK(component != CMP_HIDI || bus);
+        req.operation = SETUP_UPGRADE;
+        for (i = 0; i < sys.source_count; ++i)
+            if (!strcmp(source[i].object.name, image) ||
+                !strcmp(source[i].object.name, SETUP_BUS_IMAGE))
+                source[i].live.bytes[0] ^= 0x40;
+        setup_plan(&sys, &req, &plan);
+        s = find(OBJ_FILE, image, "", 0);
+        CHECK(!plan.blocked && s && s->action == STEP_WRITE && plan.restart);
+        CHECK(plan.count && plan.steps[plan.count - 1].action == STEP_RESTART);
+        /* The bus driver that Setup put there stays. */
+        CHECK(!find(OBJ_FILE, SETUP_BUS_IMAGE, "", 0));
+        /* The next run finds nothing to replace. */
+        committed();
+        setup_plan(&sys, &req, &plan);
+        CHECK(!plan.blocked && !plan.restart && !find(OBJ_FILE, image, "", 0));
+        /* A file another one put there is not taken. */
+        for (i = 0; i < sys.entry_count; ++i)
+            if (live[i].object.kind == OBJ_FILE && !strcmp(live[i].object.name, image))
+                live[i].live.bytes[0] ^= 1;
+        setup_plan(&sys, &req, &plan);
+        CHECK(plan.blocked && !find(OBJ_FILE, image, "", 0));
+    }
+}
+
+/* NT 4.0: an upgrade renames the Add/Remove Programs entry of an installation
+ * whose name carries no version, under the same key. */
+static void arp_name(void)
+{
+    static const char key[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RDCWinHID";
+    static const char name[] = "RDC WinHID " RDCH_PRODUCT_VERSION;
+    const struct setup_step *s;
+    unsigned i;
+    seed();
+    sys.os = OS_NT40;
+    setup_plan(&sys, &req, &plan);
+    committed();
+    for (i = 0; i < sys.entry_count; ++i)
+        if (!strcmp(live[i].object.name, key) && !strcmp(live[i].object.value, "DisplayName")) {
+            memset(live[i].live.bytes, 0, sizeof(live[i].live.bytes));
+            strcpy((char *)live[i].live.bytes, "RDC WinHID");
+            live[i].live.length = sizeof("RDC WinHID");
+            live[i].installed = live[i].live;
+        }
+    req.operation = SETUP_UPGRADE;
+    setup_plan(&sys, &req, &plan);
+    s = find(OBJ_VALUE, key, "DisplayName", 0);
+    CHECK(s && s->action == STEP_WRITE && s->intended.length == sizeof(name) &&
+          !memcmp(s->intended.bytes, name, sizeof(name)) && !plan.restart);
 }
 
 static void settings(void)
@@ -1725,6 +1805,8 @@ int main(void)
     device_type_items();
     stock();
     settings();
+    loaded_upgrade();
+    arp_name();
     original_file();
     owners_and_output();
     nt31_i2c_keyboard();

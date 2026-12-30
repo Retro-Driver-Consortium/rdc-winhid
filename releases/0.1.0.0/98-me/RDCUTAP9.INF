@@ -1,0 +1,87 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; rdcutpad - Windows 98 SE and Me: Apple USB trackpads (design record 0032).
+;
+; Untried: no reading on any real trackpad. No class match: each model line names one
+; interface of a composite device, never the device as a whole, whose other interfaces are
+; its keyboard. The ids and interface numbers are recorded in design record 0032, section 3.
+; hidclass.sys and hidparse.sys are not copied: they are Microsoft's and come with the
+; system's USB HID support.
+; Copyright (C) 2026 Yeo Kheng Meng
+[Version]
+Signature="$CHICAGO$"
+Class=HIDClass
+ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider=%Provider%
+DriverVer = 12/29/2026,0.1.0.0
+
+[Manufacturer]
+%Provider%=Models
+
+[Models]
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0236&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0237&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0238&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0245&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0246&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0247&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0249&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_024A&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_024B&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_024C&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_024D&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_024E&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0252&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0253&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0254&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0259&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_025A&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_025B&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0262&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0263&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0264&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0265&MI_01
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0272&MI_02
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0273&MI_02
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0274&MI_02
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0290&MI_02
+%Pad%=RDCUTPAD,USB\VID_05AC&PID_0291&MI_02
+
+[SourceDisksNames]
+1=%Disk%,,,
+
+[SourceDisksFiles]
+rdcutpad.sys=1
+
+[DestinationDirs]
+RDCUTPAD.Copy=10,system32\drivers
+
+[RDCUTPAD]
+CopyFiles=RDCUTPAD.Copy
+AddReg=RDCUTPAD.AddReg
+
+[RDCUTPAD.Copy]
+rdcutpad.sys
+
+[RDCUTPAD.AddReg]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,rdcutpad.sys
+; The driver's settings at their defaults; 9x takes a DWORD as its four bytes.
+HKR,,TouchpadGestures,0x00000003,01,00,00,00
+HKR,,TouchpadTap,0x00000003,01,00,00,00
+HKR,,TouchpadTapTime,0x00000003,FA,00,00,00
+HKR,,TouchpadScroll,0x00000003,02,00,00,00
+HKR,,TouchpadEdgeScroll,0x00000003,02,00,00,00
+HKR,,TouchpadSpeed,0x00000003,64,00,00,00
+HKR,,TouchpadAccel,0x00000003,01,00,00,00
+HKR,,TouchpadScrollSpeed,0x00000003,64,00,00,00
+HKR,,TouchpadSwipe,0x00000003,01,00,00,00
+HKR,,TouchpadTwoFingerRight,0x00000003,01,00,00,00
+HKR,,TouchpadCornerRight,0x00000003,01,00,00,00
+HKR,,TouchpadTapDrag,0x00000003,01,00,00,00
+HKR,,TouchpadDragLock,0x00000003,00,00,00,00
+HKR,,TouchpadPinch,0x00000003,00,00,00,00
+
+[Strings]
+Provider="Retro Driver Consortium"
+Disk="Retro Driver Consortium drivers"
+Pad="Apple USB Trackpad (RDC)"

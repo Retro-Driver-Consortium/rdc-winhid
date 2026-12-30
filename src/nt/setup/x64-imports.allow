@@ -90,6 +90,7 @@ kernel32.dll GetVolumeInformationA
 kernel32.dll GetWindowsDirectoryW
 kernel32.dll HeapAlloc
 kernel32.dll HeapFree
+kernel32.dll IsDBCSLeadByte
 kernel32.dll LoadLibraryA
 kernel32.dll MoveFileA
 kernel32.dll MultiByteToWideChar
@@ -198,3 +199,8 @@ kernel32.dll GetCurrentThreadId
 kernel32.dll GetDiskFreeSpaceA
 kernel32.dll GetLocalTime
 kernel32.dll GetSystemDefaultLangID
+kernel32.dll OpenProcess
+kernel32.dll ReadProcessMemory
+kernel32.dll TerminateProcess
+kernel32.dll VirtualQueryEx
+user32.dll PostMessageA

@@ -30,6 +30,7 @@ struct fake_system {
     unsigned queued, durable_queued, fail_boot_entry;
     unsigned agent_pending, agent_starts, agent_owed, agent_timeout, agent_calls;
     unsigned agent_instance;
+    int agent_holds;                  /* a running monitor keeps its file */
     unsigned count, calls, reads, writes, flushes, restarts;
     unsigned fail_read, fail_write, fail_flush;
     unsigned long boot, control_set, previous_control_set, next_control_set;

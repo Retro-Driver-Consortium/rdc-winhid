@@ -79,6 +79,7 @@ void ps2tp_tick(void);
 /* /NOSTICKSCROLL: a stick's middle button is an ordinary button, alone on the
    port (ps2.c) or behind a pad (ps2tp.c). The host sets it from its options. */
 extern u8 ps2tp_noscroll;
+extern u8 ps2tp_noask;
 int ps2tp_enhanced(void);           /* RDCHID.386 may take this pad over */
 u32 ps2tp_stats(u32 *bad);
 /* kbc.c: the 8042 from the aux side (commands polled, aux interrupt off) */

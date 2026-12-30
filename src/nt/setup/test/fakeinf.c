@@ -848,7 +848,9 @@ static int bind_node(struct element *e, const struct node *n, int *restart)
     struct fakeinf_device *dev = &fakeinf.device[e->device];
     char actual[FAKEINF_NAME], name[FAKEINF_NAME + 16], text[FAKEINF_NAME];
     int line;
-    if (dev->bind_fails) {
+    if (dev->bind_fails ||
+        (dev->fails_from[0] && strlen(n->inf) >= strlen(dev->fails_from) &&
+         !_stricmp(n->inf + strlen(n->inf) - strlen(dev->fails_from), dev->fails_from))) {
         SetLastError(ERROR_GEN_FAILURE);
         return 0;
     }
@@ -1427,8 +1429,15 @@ static BOOL WINAPI f_SetupDiGetDeviceRegistryPropertyA(HDEVINFO h, PSP_DEVINFO_D
         bytes = dev->class_guid; length = dev->class_guid[0] ? (DWORD)strlen(bytes) + 1 : 0; break;
     case SPDRP_SERVICE:
         bytes = dev->service; length = dev->service[0] ? (DWORD)strlen(bytes) + 1 : 0; break;
+    case SPDRP_FRIENDLYNAME:
+        bytes = dev->friendly; length = dev->friendly[0] ? (DWORD)strlen(bytes) + 1 : 0; break;
+    case SPDRP_DEVICEDESC:
+        bytes = dev->desc; length = dev->desc[0] ? (DWORD)strlen(bytes) + 1 : 0; break;
     case SPDRP_CONFIGFLAGS:
         bytes = (const char *)&dev->config; length = dev->config ? sizeof(dev->config) : 0; kind = REG_DWORD; break;
+    case SPDRP_DRIVER:                  /* the driver key's place under Class */
+        bytes = "{745a17a0-74d3-11d0-b6fe-00a0c90f57da}\\0000";
+        length = dev->driver_key ? (DWORD)strlen(bytes) + 1 : 0; break;
     default:
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
@@ -1502,6 +1511,14 @@ static HKEY WINAPI f_SetupDiOpenDevRegKey(HDEVINFO h, PSP_DEVINFO_DATA d, DWORD 
     e = element_of(h, d);
     if (!e)
         return (HKEY)INVALID_HANDLE_VALUE;
+    if (scope == DICS_FLAG_GLOBAL && !profile && kind == DIREG_DEV) {
+        if (!fakeinf.device[e->device].hardware_values) {
+            SetLastError(ERROR_KEY_DOES_NOT_EXIST);
+            return (HKEY)INVALID_HANDLE_VALUE;
+        }
+        ++fakeinf.open_keys;
+        return (HKEY)(DWORD)(0x1800 + e->device);
+    }
     if (scope != DICS_FLAG_GLOBAL || profile || kind != DIREG_DRV) {
         SetLastError(ERROR_INVALID_FLAGS);
         return (HKEY)INVALID_HANDLE_VALUE;
@@ -2000,6 +2017,8 @@ static DWORD WINAPI f_CM_Get_DevNode_Status(PULONG status, PULONG problem, DWORD
     d = devinst(dev);
     if (!d || !d->present)
         return FI_CR_NO_SUCH_DEVNODE;
+    if (d->status_fails)
+        return FI_CR_FAILURE;
     *status = d->status;
     *problem = d->problem;
     return FI_CR_SUCCESS;
@@ -2460,7 +2479,8 @@ static LONG WINAPI f_RegCloseKey(HKEY key)
 {
     DWORD k = (DWORD)key;
     take("RegCloseKey");
-    if ((k >= 0x1000 && k < 0x1000 + FAKEINF_DEVICES) || (k >= 0x2000 && k < 0x2000 + FAKEINF_CLASSES) ||
+    if ((k >= 0x1000 && k < 0x1000 + FAKEINF_DEVICES) || (k >= 0x1800 && k < 0x1800 + FAKEINF_DEVICES) ||
+        (k >= 0x2000 && k < 0x2000 + FAKEINF_CLASSES) ||
         (k >= 0x3000 && k < 0x3003)) {
         --fakeinf.open_keys;
         return ERROR_SUCCESS;

@@ -32,7 +32,8 @@ TESTS = re.compile(r"/\*\s*s5-tests:\s*(.*?)\s*\*/")
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*\Z")
 # Generous, since builds share the machine and the longest power-cut sweep
 # takes minutes; a hang still ends.
-INVOKE_TIMEOUT = 1800
+# The longest cut rows take half an hour each where builds share the machine.
+INVOKE_TIMEOUT = 3600
 WORKERS = 4
 
 

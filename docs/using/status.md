@@ -35,8 +35,7 @@ installation on Vista or 7.
 A save started from the menu or the key ends with a notice at the status icon,
 also when the icon is hidden, and no window opens. A successful save shows
 `Saved to <folder>. Click to open the folder.` A failed
-save shows `The files could not be saved.` Windows 2000 reports no click on
-its balloons, so the sentence is left out there. Windows NT 3.x, which has no
+save shows `The files could not be saved.` Windows NT 3.x, which has no
 tray, shows the result in the status window. If the shortcut is already taken,
 the status window shows `Another program uses this key. Choose another in Settings.`
 once for that registration attempt.

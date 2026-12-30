@@ -41,13 +41,27 @@ struct inf_setup_ui {
     void (*detail)(const char *);
     /* Appends a file's version and size to a detail line. NULL: none. */
     void (*describe)(const char *path, char *line, unsigned size);
+    /* Before a question: nonzero where its plan installs, so that the page's
+     * button need not read the text. NULL: none. */
+    void (*asks)(int installs);
 };
 #define INF_SETUP_REPORT 4096
+/* Said before and after an installation on 64-bit Windows Vista and later. */
+#define SETUP_TEST_MODE_KEEP \
+    "Keep Test Mode on as long as RDC WinHID is installed. Without it, Windows does not load " \
+    "these drivers, and your keyboard, touch pad or touch screen can stop working. To turn " \
+    "Test Mode off, remove RDC WinHID first."
+
+/* Adds "what: object" to the report. The object, which can be a long name,
+ * gives way so that the lines of later failures have room; 0 where not even
+ * what fits. */
+int inf_report_line(char *report, const char *what, const char *object);
 struct inf_setup_result {
     enum setup_exit code;
     enum setup_reason reason;
     int restart;
     int explained;                      /* the report says why, and the reason's own text would not */
+    int keep_test_mode;                 /* drivers that Test Mode admits are installed */
     char report[INF_SETUP_REPORT];      /* steps that failed or left something */
 };
 /* The role bits to run with in place of those a guest reading has passed.

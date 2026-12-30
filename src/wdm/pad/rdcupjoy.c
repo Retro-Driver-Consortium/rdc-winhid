@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * RDCUPJOY.DLL (record 0037, section 4): WinMM's joystick driver on Windows
- * NT 3.1 to 4.0, over the legacy pad driver's control device. The messages
+ * RDCUPJOY.DLL (record 0037, sections 4 and 8): WinMM's joystick driver on
+ * Windows NT 3.1 to 4.0, over the legacy pad driver's control device and the
+ * HID class stand-in's table of HID game pads. The messages
  * are those of the Windows NT 4.0 DDK's mmddk.h; winmm.dll opens the driver
  * once per device and passes the device number at DRV_OPEN. No C runtime.
  *
@@ -13,7 +14,7 @@
 #endif
 #include <windows.h>
 #include <mmsystem.h>
-#include "rdcupbr.h"
+#include "rdcupmrg.h"
 
 /* mmddk.h */
 #define RDC_JDD_GETNUMDEVS      (DRV_RESERVED + 0x0001)
@@ -26,23 +27,42 @@
 #define JOY_DEVICES 2           /* winmm.dll opens two */
 
 #ifndef RDCUPJOY_HOST
-/* The table as it is now; FALSE when no pad's device is there. The device is
- * opened for each request, so no handle is held across an unplug. */
-static BOOL ReadBridge(XP_BRIDGE *br)
+/* One buffered request of a control device that takes no input. The device
+ * is opened for each request, so no handle is held across an unplug. 1: the
+ * answer is at out, *got bytes; 0: no such device; -1: it did not answer. */
+static int Request(const char *name, DWORD code, void *out, DWORD size, DWORD *got)
 {
-    HANDLE h = CreateFileA("\\\\.\\RdcUsbPad", 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           NULL, OPEN_EXISTING, 0, NULL);
-    DWORD got = 0;
+    HANDLE h = CreateFileA(name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0,
+                           NULL);
     BOOL ok;
 
     if (h == INVALID_HANDLE_VALUE)
-        return FALSE;
-    ok = DeviceIoControl(h, IOCTL_RDCUPAD_BRIDGE, NULL, 0, br, sizeof(*br), &got, NULL);
+        return GetLastError() == ERROR_FILE_NOT_FOUND ? 0 : -1;
+    *got = 0;
+    ok = DeviceIoControl(h, code, NULL, 0, out, size, got, NULL);
     CloseHandle(h);
-    return ok && got == sizeof(*br) && br->Size == sizeof(*br) && br->Version == XP_BR_VERSION;
+    return ok ? 1 : -1;
+}
+
+/* The pad driver's table: 1 read; 0 no pad's device is there; -1 not known. */
+static int ReadBridge(XP_BRIDGE *br)
+{
+    DWORD got;
+    int rc = Request("\\\\.\\RdcUsbPad", IOCTL_RDCUPAD_BRIDGE, br, sizeof(*br), &got);
+
+    if (rc != 1)
+        return rc;
+    return got == sizeof(*br) && br->Size == sizeof(*br) && br->Version == XP_BR_VERSION ? 1 : -1;
+}
+
+/* The stand-in's table of HID pads, as bytes: TRUE when it answered. */
+static BOOL ReadHid(void *bytes, DWORD size, DWORD *got)
+{
+    return Request("\\\\.\\RdcuHidClass", IOCTL_RDCUHC_PADS, bytes, size, got) == 1;
 }
 #else
-BOOL ReadBridge(XP_BRIDGE *br);
+int ReadBridge(XP_BRIDGE *br);
+BOOL ReadHid(void *bytes, DWORD size, DWORD *got);
 #endif
 
 static void Zero(void *p, DWORD n)
@@ -62,10 +82,47 @@ static void Copy(void *to, const void *from, DWORD n)
         *t++ = *f++;
 }
 
+/* The two tables under one set of joystick numbers. The numbers are kept for
+ * as long as this program has the DLL; its threads take turns. */
+static XP_MERGE Merge;
+static XP_BRIDGE PadTable, Merged;
+static XP_HID_PAD HidPads[XP_HID_PADS];
+static XU8 HidBytes[XP_HID_TABLE_MAX];
+
+#ifndef RDCUPJOY_HOST
+static CRITICAL_SECTION MergeLock;
+#define MERGE_LOCK()   EnterCriticalSection(&MergeLock)
+#define MERGE_UNLOCK() LeaveCriticalSection(&MergeLock)
+#else
+#define MERGE_LOCK()
+#define MERGE_UNLOCK()
+#endif
+
+/* The pad in the joystick joy as both tables have it now. */
+static BOOL ReadPad(DWORD joy, XP_BR_PAD *pad)
+{
+    const XP_BRIDGE *old;
+    const XP_HID_PAD *hid;
+    DWORD got = 0;
+    int rc;
+
+    MERGE_LOCK();
+    rc = ReadBridge(&PadTable);
+    if (rc == 0)
+        Zero(&PadTable, sizeof(PadTable));
+    old = rc >= 0 ? &PadTable : NULL;
+    hid = ReadHid(HidBytes, sizeof(HidBytes), &got) && got <= sizeof(HidBytes) &&
+          XpHidRead(HidBytes, got, HidPads) ? HidPads : NULL;
+    XpMerge(&Merge, old, hid, JOY_DEVICES, &Merged);
+    Copy(pad, &Merged.Pad[joy], sizeof(*pad));
+    MERGE_UNLOCK();
+    return pad->Present != 0;
+}
+
 static LRESULT GetDevCaps(DWORD joy, void *out, DWORD size)
 {
     static const WCHAR name[] = L"Game Pad (RDC)";
-    XP_BRIDGE br;
+    XP_BR_PAD pad;
     JOYCAPSW caps;
     const XP_JOY *j;
     unsigned i;
@@ -86,10 +143,11 @@ static LRESULT GetDevCaps(DWORD joy, void *out, DWORD size)
     caps.wMaxAxes = 6;
     caps.wNumAxes = 5;
     caps.wMaxButtons = 32;
-    if (ReadBridge(&br) && br.Pad[joy].Present) {
-        j = &br.Pad[joy].Joy;
+    if (ReadPad(joy, &pad)) {
+        j = &pad.Joy;
         caps.wNumButtons = (UINT)j->NumButtons;
-        caps.wCaps = JOYCAPS_HASPOV | JOYCAPS_POV4DIR | JOYCAPS_POVCTS;
+        caps.wCaps = j->Axes & XP_JOY_HASPOV ?
+                     JOYCAPS_HASPOV | JOYCAPS_POV4DIR | JOYCAPS_POVCTS : 0;
         caps.wNumAxes = 2;
         if (j->Axes & XP_JOY_HASZ) { caps.wCaps |= JOYCAPS_HASZ; caps.wNumAxes++; }
         if (j->Axes & XP_JOY_HASR) { caps.wCaps |= JOYCAPS_HASR; caps.wNumAxes++; }
@@ -102,12 +160,7 @@ static LRESULT GetDevCaps(DWORD joy, void *out, DWORD size)
 
 static LRESULT GetPad(DWORD joy, XP_BR_PAD *pad)
 {
-    XP_BRIDGE br;
-
-    if (!ReadBridge(&br) || !br.Pad[joy].Present)
-        return JOYERR_UNPLUGGED;
-    *pad = br.Pad[joy];
-    return JOYERR_NOERROR;
+    return ReadPad(joy, pad) ? JOYERR_NOERROR : JOYERR_UNPLUGGED;
 }
 
 static LRESULT GetPos(DWORD joy, JOYINFO *info)
@@ -206,8 +259,11 @@ LRESULT WINAPI DriverProc(DWORD id, HDRVR driver, UINT message, LPARAM p1, LPARA
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 {
     (void)instance;
-    (void)reason;
     (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH)
+        InitializeCriticalSection(&MergeLock);
+    else if (reason == DLL_PROCESS_DETACH)
+        DeleteCriticalSection(&MergeLock);
     return TRUE;
 }
 #endif

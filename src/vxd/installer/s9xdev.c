@@ -177,6 +177,23 @@ static unsigned hash(const char *s)
     return (unsigned)(h % BUCKETS);
 }
 
+/* 1 the node is there now, by the list of the running system, 0 it is not,
+   -1 the list cannot be read: an empty one is none, the system is in it. */
+int s9x_dev_present(const struct s9x_sys *sys, const char *path)
+{
+    unsigned long n;
+    char name[S9X_MAX_NAME], key[S9X_PATH], hw[S9X_PATH];
+    for (n = 0; n < S9X_MAX_DEVS * 2UL; n++) {
+        int rc = sys->reg_subkey(sys->ctx, S9X_HKDD, DYN_ENUM, n, name, sizeof(name));
+        if (rc == S9X_ABSENT) return n ? 0 : -1;
+        if (rc != S9X_OK || !s9x_join(key, sizeof(key), DYN_ENUM, name)) return -1;
+        rc = s9x_reg_string_root(sys, S9X_HKDD, key, "HardWareKey", hw, sizeof(hw));
+        if (rc == S9X_OK && s9x_ieq(hw, path)) return 1;
+        if (rc != S9X_OK && rc != S9X_ABSENT) return -1;
+    }
+    return -1;
+}
+
 static int mark_present(const struct s9x_sys *sys, struct s9x_devs *ds)
 {
     unsigned *head, *next, i;

@@ -2272,6 +2272,24 @@ static struct setup_snapshot inverse_queue_image(const struct setup_step *s)
     return queue;
 }
 
+/* The status program runs again from its Startup entry after a restart, so a
+ * run that goes on with a change, or undoes it, finds it holding its file
+ * although its stop step is done. It is stopped again before that file is
+ * written, as the first run did; a stop that does not end leaves the file to
+ * a later run. */
+static void stop_agent_again(const struct setup_apply_port *p, const struct setup_step *steps,
+                             unsigned at)
+{
+    struct setup_snapshot now;
+    const struct setup_step *stop;
+    if (!at || !p->targets->agent_state || steps[at].object.kind != OBJ_FILE)
+        return;
+    stop = &steps[at - 1];
+    if (stop->action == STEP_STOP_AGENT && same_text(stop->object.name, steps[at].object.name) &&
+        read_target(p, &steps[at].object, &now) == PORT_OK && now.presence == STATE_PRESENT)
+        (void)p->targets->agent_state(p->targets->context, &stop->object, &now, &now, &absent);
+}
+
 static enum outcome inverse_write(const struct setup_apply_port *p,
                                    const struct setup_workspace *w, const struct setup_step *s,
                                    int queued, unsigned long transaction, unsigned char *details,
@@ -4085,6 +4103,7 @@ static struct setup_result execute(const struct setup_apply_port *p, struct setu
                     goto failed;
                 continue;
             }
+            stop_agent_again(p, a.steps, j.cursor);
             effect = precheck(p, s, &denied);
             if (denied != REASON_NONE)
                 return guard_result(p, w, &j, denied, 1);
@@ -4330,6 +4349,7 @@ recover:
             (!p->arm_retirement ||
              p->arm_retirement(p->context, a.provider.owner, w->saved.transaction) != PORT_OK))
             return guard_result(p, w, &j, REASON_UNQUALIFIED, 1);
+        stop_agent_again(p, a.steps, j.cursor - 1);
         vanished = lkg_undone(p, w, s);
         if (vanished)
             effect = NOT_WRITTEN;

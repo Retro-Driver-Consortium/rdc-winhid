@@ -47,7 +47,7 @@ def good():
         if tag == 'after-staged':
             text += log('wininit-bak', '[rename]\n' + '\n'.join(
                 rf'C:\WINDOWS\SYSTEM\{name}=C:\WINDOWS\SYSTEM\{name[:7]}~{name[7:9]}' for name in rig.FILES))
-        text += log('mouse', OURS if have else STOCK) + log('runonce', 'REGEDIT4')
+        text += log('mouse', OURS if have else STOCK) + log('run', 'REGEDIT4')
         text += NO_KEY if tag in rig.REMOVED else log('vxd', 'REGEDIT4')
         if tag == 'removed-once':
             text += log('vxd-keys', OTHERS)
@@ -374,7 +374,7 @@ class Judge(unittest.TestCase):
             self.assertIn(f'{tag}.driver-set', self.edit(tag, old, old.replace('same', 'differs')))
 
     def test_evidence_that_is_not_there(self):
-        self.assertIn('installed.verified', self.edit('installed', log('runonce', 'REGEDIT4'), ''))
+        self.assertIn('installed.verified', self.edit('installed', log('run', 'REGEDIT4'), ''))
         self.assertIn('removed.keys', self.edit('removed', NO_KEY, ''))
         # a key that is still there is left, with or without its start value
         for tag in rig.REMOVED:

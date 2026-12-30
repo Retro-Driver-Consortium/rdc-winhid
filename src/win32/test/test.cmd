@@ -42,6 +42,8 @@ set CORE=%ROOT%\src\core\diag
 set ALLOC=-fi="%~dp0inventory-alloc.h"
 call :compile tcfg.exe || goto fail
 .\tcfg.exe || goto fail
+wcl386 -zq -bt=nt -l=nt -wx -we -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%ROOT%\src\core\diag" -fe=tsavefile.exe "%~dp0tsavefile.c" || goto fail
+.\tsavefile.exe || goto fail
 python -B "%~dp0checkzip.py" sample.zip || goto fail
 python -B "%~dp0check-strings.py" || goto fail
 python -B "%~dp0test_hosted.py" --watcom "%WATCOM%" --temp-root "%CD%" || goto fail
@@ -56,10 +58,10 @@ if /i not "%~1"=="baseline" (
   rem Record 0013, section 14: per-type switch and selection alterations.
   python -B "%~dp0pertype-mutant.py" "%ROOT%" client case-sensitive || goto fail
   call :reject_pertype_mutant case-sensitive "-dRDCH_CLIENT_MUTANT" "FAIL type switches match their fixed names in any case" || goto fail
-  python -B "%~dp0pertype-mutant.py" "%ROOT%" window wrong-type || goto fail
-  call :reject_pertype_mutant wrong-type "-dRDCH_WINDOW_PERTYPE_MUTANT" "FAIL /touchpad selects the first touch pad entry in the list box" || goto fail
-  python -B "%~dp0pertype-mutant.py" "%ROOT%" window last-entry || goto fail
-  call :reject_pertype_mutant last-entry "-dRDCH_WINDOW_PERTYPE_MUTANT" "FAIL /touchpad selects the first touch pad entry in the list box" || goto fail
+  python -B "%~dp0pertype-mutant.py" "%ROOT%" view wrong-type || goto fail
+  call :reject_pertype_mutant wrong-type "-dRDCH_VIEW_MUTANT" "FAIL Devices list: of two pads the switch finds" || goto fail
+  python -B "%~dp0pertype-mutant.py" "%ROOT%" view last-entry || goto fail
+  call :reject_pertype_mutant last-entry "-dRDCH_VIEW_MUTANT" "FAIL Devices list: of two pads the switch finds" || goto fail
   python -B "%~dp0pertype-mutant.py" "%ROOT%" window note-ignores-census || goto fail
   call :reject_pertype_mutant note-ignores-census "-dRDCH_WINDOW_PERTYPE_MUTANT" "FAIL a missing type notes an incomplete census apart from an absent device" || goto fail
   python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\save.c').read_text(encoding='ascii'); old = '    clear_quick_staging(root);'; assert s.count(old) == 1; Path('save-mutant.c').write_text(s.replace(old, '    if (!*root) clear_quick_staging(root);'), encoding='ascii')" || goto fail
@@ -166,6 +168,8 @@ exit /b 0
 call :compile tpertype-mutant.exe "%~2" "-i=." || exit /b 1
 .\tpertype-mutant.exe pertype > pertype-%~1.log
 if not errorlevel 1 exit /b 1
+rem Status 1 is the fixture's own failure; a fault is no reading.
+if errorlevel 2 exit /b 1
 findstr /l /c:"%~3" pertype-%~1.log >nul || exit /b 1
 echo Rejected per-type alteration: %~1
 exit /b 0
@@ -182,7 +186,7 @@ exit /b 0
 for %%F in (report zip usbview hidclass hosted padmodel padset padpage padfind) do (
   wcc386 -q -bt=nt -ze -wx -we %~2 %~3 %~4 -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" %ALLOC% "%ROOT%\src\win32\%%F.c" || exit /b 1
 )
-wcl386 -dCF_STACK_RESERVE=262144 -i=. -q -bt=nt -ze -wx -we -fe=%~1 %~2 %~3 %~4 -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" "%~dp0tcfg.c" %SOURCES% hidclass.obj usbview.obj padmodel.obj padset.obj padpage.obj padfind.obj hosted.obj "%CORE%\rdchdiag.c" "%CORE%\snapblk.c" "%CORE%\snapexport.c" "%CORE%\hiddump.c" "%CORE%\usbdump.c" "%CORE%\rptout.c" "%CORE%\findings.c" "%CORE%\sha256.c" "%ROOT%\src\win32\reportstore.c" "%ROOT%\src\core\store\inifmt.c" "%ROOT%\src\core\store\rdchcrc.c" "%ROOT%\src\core\store\rdchbind.c" "%ROOT%\src\win32\calcli\calstat.c" "%ROOT%\src\win32\calcli\callink.c" "%ROOT%\src\win32\calcli\calui_logic.c" "%ROOT%\src\win32\calcli\calpipe.c" "%ROOT%\src\win32\rdchmon\serialwire.c" "%ROOT%\src\win32\rdchmon\monquick.c" "%ROOT%\src\win32\rdchmon\quickwin.c" "%ROOT%\src\core\status\rdchstat.c" "%ROOT%\src\core\calib\calib.c" advapi32.lib user32.lib gdi32.lib comdlg32.lib uuid.lib
+wcl386 -dCF_STACK_RESERVE=262144 -i=. -q -bt=nt -ze -wx -we -fe=%~1 %~2 %~3 %~4 -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" "%~dp0tcfg.c" %SOURCES% "%ROOT%\src\win32\savefile.c" hidclass.obj usbview.obj padmodel.obj padset.obj padpage.obj padfind.obj hosted.obj "%CORE%\rdchdiag.c" "%CORE%\snapblk.c" "%CORE%\snapexport.c" "%CORE%\hiddump.c" "%CORE%\usbdump.c" "%CORE%\rptout.c" "%CORE%\findings.c" "%CORE%\sha256.c" "%ROOT%\src\win32\reportstore.c" "%ROOT%\src\core\store\inifmt.c" "%ROOT%\src\core\store\rdchcrc.c" "%ROOT%\src\core\store\rdchbind.c" "%ROOT%\src\win32\calcli\calstat.c" "%ROOT%\src\win32\calcli\callink.c" "%ROOT%\src\win32\calcli\calui_logic.c" "%ROOT%\src\win32\calcli\calpipe.c" "%ROOT%\src\win32\rdchmon\serialwire.c" "%ROOT%\src\win32\rdchmon\monquick.c" "%ROOT%\src\win32\rdchmon\quickwin.c" "%ROOT%\src\core\status\rdchstat.c" "%ROOT%\src\core\calib\calib.c" advapi32.lib user32.lib gdi32.lib comdlg32.lib uuid.lib
 exit /b %errorlevel%
 
 :montray

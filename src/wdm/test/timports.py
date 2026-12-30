@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Exercise import validation with small hand-built PE32 images."""
+"""Exercise import validation with small hand-built PE32 images.
+
+--junctions runs the folder link checks alone. It exits 3 where Windows refuses
+to follow a junction (WinError 448): those checks were not run there.
+"""
 import argparse
+from contextlib import redirect_stdout
+from io import StringIO
+import os
 from pathlib import Path
 import runpy
 import stat
@@ -31,6 +38,28 @@ def image(directory_size, populated):
         data[0x240:0x248] = b"HAL.DLL\0"
         data[0x252:0x263] = b"KeGetCurrentIrql\0"
     return data
+
+
+JUNCTION_NOT_RUN = 3  # neither a pass (0) nor a failure (1; argparse uses 2)
+
+
+def make_folder_link(link, target):
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(link), str(target)],
+                       check=True, capture_output=True, text=True)
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def remove_folder_link(link):
+    if sys.platform == "win32":
+        link.rmdir()
+    else:
+        link.unlink()
+
+
+def follow_folder_link(link):
+    os.listdir(link)
 
 
 def check_pe():
@@ -494,11 +523,7 @@ def check_redirected_legacy_package(component):
             (target_package / name).write_bytes(data)
         link = output / ("root" if root_link else component)
         link.parent.mkdir(parents=True, exist_ok=True)
-        if sys.platform == "win32":
-            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(link), str(target)],
-                           check=True, capture_output=True, text=True)
-        else:
-            link.symlink_to(target, target_is_directory=True)
+        make_folder_link(link, target)
         try:
             argv = [sys.executable, source / "build.py", "x86-legacy", "--output-root", supplied_root]
             if root_link:
@@ -541,11 +566,7 @@ def check_redirected_compiler_output(component):
         inf.write_bytes(b"keep this INF")
         link = output / component
         link.parent.mkdir(parents=True)
-        if sys.platform == "win32":
-            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(link), str(target)],
-                           check=True, capture_output=True, text=True)
-        else:
-            link.symlink_to(target, target_is_directory=True)
+        make_folder_link(link, target)
         try:
             with (patch.object(sys, "argv", ["build.py", "x86", "--output-root", str(output)]),
                   patch.object(wdm, "kit_path", return_value=folder),
@@ -595,6 +616,96 @@ def check_read_only_legacy_package():
                     path.chmod(stat.S_IWRITE)
 
 
+def run_cases(cases, failures):
+    for label, case, args in cases:
+        try:
+            case(*args)
+        except AssertionError as error:
+            failures.append("FAIL %s: %s" % (label, error))
+        else:
+            print("PASS " + label)
+
+
+def junction_cases():
+    cases = [("Default build removes redirected " + component, check_redirected_legacy_package, (component,))
+             for component in ("package/9x", "package")]
+    cases += [
+        ("Default build preserves output-root junction target", check_redirected_legacy_package, ("root",)),
+        ("Default build preserves output-root ancestor junction target",
+         check_redirected_legacy_package, ("root/child",)),
+        ("Default build preserves compiler ancestor link target", check_redirected_compiler_output, ("x86",)),
+        ("Default build preserves compiler folder link target",
+         check_redirected_compiler_output, ("x86/rdctouch",)),
+    ]
+    return cases
+
+
+def check_junctions():
+    refused = False
+    with TemporaryDirectory() as directory:
+        target = Path(directory) / "target"
+        target.mkdir()
+        link = Path(directory) / "link"
+        make_folder_link(link, target)
+        try:
+            follow_folder_link(link)
+        except OSError as error:
+            if getattr(error, "winerror", None) != 448:
+                raise
+            refused = True
+        finally:
+            remove_folder_link(link)
+    # Said only now: a failed cleanup is a failure, not a run that was left out.
+    if refused:
+        print("Junction checks not run here: Windows refuses to follow a junction (WinError 448)")
+        return JUNCTION_NOT_RUN
+    failures = []
+    run_cases(junction_cases(), failures)
+    if failures:
+        raise SystemExit("\n".join(failures))
+    return 0
+
+
+def check_junction_refusal(check):
+    def refuse(winerror):
+        def follow(_):
+            error = OSError("faked refusal")
+            error.winerror = winerror
+            raise error
+        return follow
+
+    # No junction is made here: the default part must not depend on one.
+    no_link = {"make_folder_link": lambda *_: None, "remove_folder_link": lambda _: None}
+    output = StringIO()
+    with patch.dict(check.__globals__, follow_folder_link=refuse(448), **no_link), redirect_stdout(output):
+        result = check()
+    text = output.getvalue()
+    assert result == JUNCTION_NOT_RUN and "not run here" in text and "pass" not in text.lower(), (
+        "refused junction reported as %r: %s" % (result, text.strip()))
+    with patch.dict(check.__globals__, follow_folder_link=refuse(5), **no_link), redirect_stdout(StringIO()):
+        try:
+            check()
+        except OSError as error:
+            assert error.winerror == 5, error
+        else:
+            raise AssertionError("accepted another error while following a junction")
+
+
+def check_junction_refusal_guard():
+    check_junction_refusal(check_junctions)
+
+    def passes():
+        print("PASS Junction checks")
+        return 0
+
+    try:
+        check_junction_refusal(passes)
+    except AssertionError as error:
+        assert str(error) == "refused junction reported as 0: PASS Junction checks", error
+    else:
+        raise AssertionError("refusal check accepted a refused junction reported as passed")
+
+
 def check_package_cleanup():
     failures = []
     for label, foreign, targets, switches, directory_entry in (
@@ -624,44 +735,28 @@ def check_package_cleanup():
             failures.extend(case_failures)
         else:
             print("PASS " + label)
-    for component in ("package/9x", "package"):
-        label = "Default build removes redirected " + component
-        try:
-            check_redirected_legacy_package(component)
-        except AssertionError as error:
-            failures.append("FAIL %s: %s" % (label, error))
-        else:
-            print("PASS " + label)
-    cases = [
-            ("Default build preserves output-root junction target", check_redirected_legacy_package, ("root",)),
-            ("Default build preserves output-root ancestor junction target",
-             check_redirected_legacy_package, ("root/child",)),
-            ("Default build unlinks both 9x package files", check_linked_legacy_files, ()),
-            ("Default build preserves compiler ancestor link target", check_redirected_compiler_output, ("x86",)),
-            ("Default build preserves compiler folder link target",
-             check_redirected_compiler_output, ("x86/rdctouch",)),
-    ]
+    cases = [("Default build unlinks both 9x package files", check_linked_legacy_files, ())]
     if sys.platform == "win32":
         cases.append(("Default build removes read-only 9x package", check_read_only_legacy_package, ()))
-    for label, case, args in cases:
-        try:
-            case(*args)
-        except AssertionError as error:
-            failures.append("FAIL %s: %s" % (label, error))
-        else:
-            print("PASS " + label)
+    run_cases(cases, failures)
     if failures:
         raise SystemExit("\n".join(failures))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", nargs=2, type=Path, metavar=("IMAGES", "KIT"))
+    part = parser.add_mutually_exclusive_group()
+    part.add_argument("--native", nargs=2, type=Path, metavar=("IMAGES", "KIT"))
+    part.add_argument("--junctions", action="store_true", help="run the folder link checks alone")
     args = parser.parse_args()
+    if args.junctions:
+        sys.exit(check_junctions())
     check_pe()
     check_package_cleanup()
     check_restage_guard()
     print("PASS Used-destination check rejects successful restaging")
+    check_junction_refusal_guard()
+    print("PASS Refused junction is reported as not run")
     if args.native:
         images, kit = (path.resolve() for path in args.native)
         check_native(images, kit)

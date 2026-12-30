@@ -14,6 +14,17 @@
 #include <wchar.h>
 #include "rdcupdmd.h"
 #include "rdcuplat.h"
+#ifdef XP_WITH_BRIDGE
+/* The bridge's driver side is rdcupbst.c's to test; here the front end is
+ * built as the pad image with a bridge is. */
+#include "rdcupbrk.h"
+VOID XpBrDriver(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath) { (void)driver; (void)registryPath; }
+HANDLE XpBrSettings(VOID) { return NULL; }
+VOID XpBrDeviceAdded(PDRIVER_OBJECT driver) { (void)driver; }
+VOID XpBrDeviceRemoved(VOID) { }
+VOID XpBrPublish(XP_DEV *dev, XP_CHAN *chan) { (void)dev; (void)chan; }
+VOID XpBrDrop(XP_DEV *dev) { (void)dev; }
+#endif
 
 NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath);
 
@@ -1030,6 +1041,27 @@ static void TestPlatform(void)
     End();
 }
 
+/* The mark of an image that shows its pads itself (record 0037, section
+ * 8.5): "RDBP" at bytes 10 to 13 of the attributes, in the bridge's image
+ * alone. The class stand-in of another repository reads it. */
+static void TestMark(void)
+{
+    HID_DEVICE_ATTRIBUTES a;
+    const UCHAR *b = (const UCHAR *)&a;
+    IRP io;
+
+    Begin();
+    memset(&a, 0xCC, sizeof(a));
+    CHECK(Ioctl(&io, IOCTL_HID_GET_DEVICE_ATTRIBUTES, &a, sizeof(a)) == STATUS_SUCCESS);
+    CHECK(a.Size == 32 && sizeof(a) == 32 && a.VendorID == Dev.DevDesc.idVendor);
+#ifdef XP_WITH_BRIDGE
+    CHECK(!memcmp(b + 10, "RDBP", 4) && !b[14] && !b[31]);
+#else
+    CHECK(!b[10] && !b[11] && !b[12] && !b[13] && !b[14] && !b[31]);
+#endif
+    End();
+}
+
 #include "rdcunopt.h"
 RDCU_TEST_MAIN_VOID(rdcupdwtBody)
 {
@@ -1047,6 +1079,7 @@ RDCU_TEST_MAIN_VOID(rdcupdwtBody)
     TestConfigFailures();
     TestActivate();
     TestPlatform();
+    TestMark();
     printf("%s: %d checks, %d failures\n", Failures ? "FAIL" : "PASS", Checks, Failures);
     return Failures ? 1 : 0;
 }

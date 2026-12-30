@@ -7,7 +7,7 @@
 #ifndef PAD95_H
 #define PAD95_H
 
-#include "rdcupbr.h"
+#include "rdcupmrg.h"
 
 /* VJOYD's poll types (the Windows 95 DDK's VJOYD.H). */
 #define PAD95_POLL1      0
@@ -40,6 +40,9 @@ typedef struct PAD95_CAPS {             /* JOYOEMHWCAPS */
 void Pad95Reset(void);
 /* The legacy pad image's table; ignored unless size and version match. */
 void Pad95Table(const XP_BRIDGE *br);
+/* The HID class stand-in's table of HID pads, bytes long as its sender says;
+ * ignored unless XpHidRead takes it (record 0037, section 8). */
+void Pad95HidTable(const XU8 *table, XU32 bytes);
 /* VJOYD gives an id to this driver, or takes it back. 0: not an id. */
 int Pad95JoyId(XU32 id, int used);
 /* 1: pd filled. 0: no pad for this id (the program sees it unplugged). */

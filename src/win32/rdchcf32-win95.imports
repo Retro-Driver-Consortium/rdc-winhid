@@ -123,6 +123,7 @@ KERNEL32.DLL!IsDBCSLeadByte
 KERNEL32.DLL!LoadLibraryA
 KERNEL32.DLL!LockFile
 KERNEL32.DLL!MoveFileA
+KERNEL32.DLL!MoveFileExA
 KERNEL32.DLL!MultiByteToWideChar
 KERNEL32.DLL!PeekNamedPipe
 KERNEL32.DLL!ReadFile
@@ -155,6 +156,7 @@ USER32.DLL!AdjustWindowRect
 USER32.DLL!AppendMenuA
 USER32.DLL!BeginPaint
 USER32.DLL!CallWindowProcA
+USER32.DLL!ClientToScreen
 USER32.DLL!CreateAcceleratorTableA
 USER32.DLL!CreateMenu
 USER32.DLL!CreatePopupMenu
@@ -183,11 +185,13 @@ USER32.DLL!GetScrollPos
 USER32.DLL!GetSysColor
 USER32.DLL!GetSystemMetrics
 USER32.DLL!GetThreadDesktop
+USER32.DLL!GetWindowDC
 USER32.DLL!GetWindowLongA
 USER32.DLL!GetWindowRect
 USER32.DLL!InvalidateRect
 USER32.DLL!IsChild
 USER32.DLL!IsDialogMessageA
+USER32.DLL!IsIconic
 USER32.DLL!IsWindowEnabled
 USER32.DLL!KillTimer
 USER32.DLL!LoadCursorA

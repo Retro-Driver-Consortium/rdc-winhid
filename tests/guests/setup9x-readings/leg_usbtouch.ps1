@@ -3,7 +3,7 @@
 # Exit 0 pass, 1 a failed check or run, 4 a missing or unusable input.
 param([Parameter(Position=0)][ValidateSet('touch','mouse','ps2')][string]$Variant = 'touch',
       [Parameter(Position=1)][ValidateSet('98se','me','98fe')][string]$Guest = '98se',
-      [Parameter(Position=2)][ValidateSet('','standby','control','unlisted','restarts','restartcontrol','quick','quickcontrol','removals','norestore','nowheel','removalcontrol')][string]$Extra = '')
+      [Parameter(Position=2)][ValidateSet('','standby','control','unlisted','restarts','restartcontrol','quick','quickcontrol','removals','norestore','nowheel','removalcontrol','vmd','vmdwindows','vmdother','vmdgone','vmdupdate','vmddevice','vmdloader')][string]$Extra = '')
 $ErrorActionPreference = 'Stop'
 $Start = Get-Date
 $Code = 4
@@ -41,7 +41,7 @@ try {
         Write-Output 'usb-windows: none installed, rdc-winwdm: none installed; this leg uses the USB drivers of Windows itself (released: usb-windows 0.2.2.0, rdc-winwdm 1.8)'
         Write-Output "base $Base qemu $((Get-FileHash $Qemu).Hash.ToLower()) results $Work"
         & $Python -B -u "$L/run_usbtouch9x.py" one --base $Base --package "$L/pkg" --shared "$L/rig/guests" `
-            --work $Work --cdrom $Cd --qemu $Qemu --port $Port --guest $Guest $(if ($Variant -ne 'touch') { '--mouse' }) $(if ($Variant -eq 'ps2') { '--ps2only' }) $(if ($Extra -eq 'standby' -or ($Extra -ne '' -and $Extra -notin 'unlisted','restarts','restartcontrol','quick','quickcontrol','removals','norestore','nowheel','removalcontrol' -and $Variant -ne 'touch')) { '--standby' }) $(if ($Extra -in 'removals','norestore','nowheel','removalcontrol') { '--removals' }) $(if ($Extra -eq 'nowheel') { '--nowheel' }) $(if ($Extra -eq 'norestore') { '--norestore' }) $(if ($Extra -in 'control', 'restartcontrol', 'quickcontrol', 'removalcontrol') { '--control' }) $(if ($Extra -like 'restart*') { '--restarts' }) $(if ($Extra -like 'quick*') { '--quick' }) $(if ($Extra -eq 'unlisted') { '--unlisted' })
+            --work $Work --cdrom $Cd --qemu $Qemu --port $Port --guest $Guest $(if ($Variant -ne 'touch') { '--mouse' }) $(if ($Variant -eq 'ps2') { '--ps2only' }) $(if ($Extra -eq 'standby' -or ($Extra -ne '' -and $Extra -notin 'unlisted','restarts','restartcontrol','quick','quickcontrol','removals','norestore','nowheel','removalcontrol','vmd','vmdwindows','vmdother','vmdgone','vmdupdate','vmddevice','vmdloader' -and $Variant -ne 'touch')) { '--standby' }) $(if ($Extra -in 'removals','norestore','nowheel','removalcontrol') { '--removals' }) $(if ($Extra -eq 'nowheel') { '--nowheel' }) $(if ($Extra -eq 'norestore') { '--norestore' }) $(if ($Extra -in 'control', 'restartcontrol', 'quickcontrol', 'removalcontrol') { '--control' }) $(if ($Extra -like 'restart*') { '--restarts' }) $(if ($Extra -like 'quick*') { '--quick' }) $(if ($Extra -eq 'unlisted') { '--unlisted' }) $(if ($Extra -like 'vmd*') { '--vmd'; if ($Extra -eq 'vmd') { 'setup' } else { $Extra.Substring(3) } })
         $Code = $LASTEXITCODE
         Get-ChildItem -LiteralPath $Work -Recurse -File |
             Where-Object { '.qcow2', '.ppm' -contains $_.Extension } | Remove-Item -Force

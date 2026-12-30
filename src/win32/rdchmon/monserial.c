@@ -1024,14 +1024,12 @@ void mon_serial_start(HANDLE stop, const OSVERSIONINFOA *version)
     const char *sp = version->szCSDVersion;
     unsigned service = 0;
 
-    if (version->dwPlatformId != VER_PLATFORM_WIN32_NT || version->dwMajorVersion < 5 ||
-        version->dwMajorVersion > 6 ||
-        (version->dwMajorVersion == 6 && version->dwMinorVersion > 1)) return;
+    if (version->dwPlatformId != VER_PLATFORM_WIN32_NT || version->dwMajorVersion < 5) return;
     while (*sp && (*sp < '0' || *sp > '9')) ++sp;
     while (*sp >= '0' && *sp <= '9') service = service * 10 + (unsigned)(*sp++ - '0');
     first_flag = version->dwMajorVersion > 5 || version->dwMinorVersion > 0 || service >= 2;
     remote_flag = version->dwMajorVersion >= 6;
-    need_notifications = remote_flag && version->dwMinorVersion >= 1;
+    need_notifications = remote_flag && (version->dwMajorVersion > 6 || version->dwMinorVersion >= 1);
     cancel_io = (ser_cancel_fn)GetProcAddress(kernel, "CancelIo");
     wow = (wow_fn)GetProcAddress(kernel, "IsWow64Process");
     if (wow && wow(GetCurrentProcess(), &emulated) && emulated) view = 0x100;

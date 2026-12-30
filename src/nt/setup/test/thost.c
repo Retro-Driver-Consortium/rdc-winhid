@@ -179,11 +179,19 @@ static const char *image_text(void)
 }
 
 static const char *host_words; /* The driver host's log; without it the host does not run. */
+/* The class stand-in's answer about HID pads; without it there is none. */
+static const unsigned char *stand;
+static DWORD stand_bytes;
 static HANDLE WINAPI fake_file(LPCSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD how,
                                DWORD flags, HANDLE from)
 {
+    (void)flags;
+    if (!strcmp(path, "\\\\.\\RdcuHidClass")) {
+        CHECK(!access && share == (FILE_SHARE_READ | FILE_SHARE_WRITE) && how == OPEN_EXISTING);
+        return stand ? (HANDLE)5 : INVALID_HANDLE_VALUE;
+    }
     CHECK(access == GENERIC_READ && how == OPEN_EXISTING && !security && !from);
-    (void)share; (void)flags;
+    (void)share;
     if (!strcmp(path, "\\\\.\\WDMHOST"))
         return host_words ? (HANDLE)4 : INVALID_HANDLE_VALUE;
     return fake_attributes(path) == 0xffffffffUL ? INVALID_HANDLE_VALUE : (HANDLE)1;
@@ -206,6 +214,14 @@ static BOOL WINAPI fake_read(HANDLE file, LPVOID data, DWORD size, LPDWORD got, 
 static BOOL WINAPI fake_control(HANDLE file, DWORD code, LPVOID in, DWORD in_size, LPVOID out, DWORD size,
                                 LPDWORD got, LPOVERLAPPED at)
 {
+    if (code == 0x222304UL) {       /* the stand-in's table of HID pads */
+        CHECK(file && !in && !in_size && !at && size == 2048);
+        if (!stand_bytes)
+            return FALSE;
+        memcpy(out, stand, stand_bytes);
+        *got = stand_bytes;
+        return TRUE;
+    }
     CHECK(file && code == 0x222400UL && !in && !in_size && !at && strlen(host_words) <= size);
     memcpy(out, host_words, strlen(host_words));
     *got = (DWORD)strlen(host_words);
@@ -268,6 +284,7 @@ static BOOL WINAPI fake_exit(HANDLE handle, LPDWORD code) { (void)handle; *code 
 #define TEST_HOST_SOURCE "../porthost.c"
 #endif
 #include TEST_HOST_SOURCE
+#include "../../../wdm/pad/test/host/hidpadv.h"
 
 void *real_setup_claim(const struct real_system *s)
 {
@@ -574,9 +591,36 @@ static void pads_found(void)
           !list.bytes[list.length - 1] && !list.bytes[list.length - 2]);
 }
 
+/* What Setup learns of HID game pads: each vector's table as the stand-in's
+ * answer. */
+static void hid_pads_asked(void)
+{
+    int n, i, want, got;
+
+    fresh();
+    stand = NULL;
+    CHECK(hid_pads(&machine) == -1);
+    for (n = 0; n < HIDPADV_COUNT; ++n) {
+        const HIDPADV *v = &hidpadv[n];
+
+        stand = v->Bytes;
+        stand_bytes = v->Len;
+        want = v->Expect ? 0 : -1;
+        for (i = 0; v->Expect && i < 4; ++i)
+            if (v->Expect[i * 16])
+                want = 1;
+        got = hid_pads(&machine);
+        if (got != want)
+            printf("vector: %s\n", v->Name);
+        CHECK(got == want);
+    }
+    stand = NULL;
+}
+
 int main(void)
 {
     kits();
+    hid_pads_asked();
     pads_found();
     screens_marked();
     pads_in_log();

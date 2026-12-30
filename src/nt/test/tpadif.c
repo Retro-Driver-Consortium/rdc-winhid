@@ -395,6 +395,7 @@ static void TestSmbShutdown(void) { SmbInput = FALSE; SmbusShutdown(); }
 struct _SMB_HOST { int unused; };
 static SMB_HOST Host;
 int SmbHostCount;
+ULONG SmbHostWaited;
 void SmbHostProbe(UCHAR bus, UCHAR dev, UCHAR fn, ULONG id, ULONG classCode)
 { (void)bus; (void)dev; (void)fn; (void)id; (void)classCode; SmbHostCount = 1; }
 SMB_HOST *SmbHostGet(int index) { (void)index; return &Host; }

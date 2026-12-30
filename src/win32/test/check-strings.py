@@ -161,6 +161,8 @@ EXCLUDED = {
         '.LCK', '*.*', 'REPORT.TXT', 'RDCHSET.TXT', 'README.TXT', '.zip', '.TMP', '.tmp', '.zip.tmp',
         '%04u-%02u-%02u_%02u%02u%02u',
     },
+    # The prefix of the file a save is written to beside its target.
+    'savefile.c': {'rdc', 'KERNEL32.DLL', 'ReplaceFileA'},
     'montray.c': {'DllGetVersion'},
     'monstatus.c': {r'\\.\RDCHID', r'\\.\RdcTouch', '...'},
     'window.c': {
@@ -176,7 +178,7 @@ EXCLUDED = {
         # Registry names, paths, API names and profile keys.
         'Refusal0', 'Overwritten', r'\Diagnostics', 'Diagnostics', 'Properties', 'Stick', 'StickMiddleScroll', 'Device', 'device',
         'HKLM\\', 'HKCU\\', 'Parameters', 'KERNEL32.DLL', 'GetSystemFirmwareTable', 'BuildID',
-        'GetNativeSystemInfo', r'HARDWARE\DESCRIPTION\System\BIOS',
+        'GetNativeSystemInfo', 'NTDLL.DLL', 'RtlGetVersion', r'HARDWARE\DESCRIPTION\System\BIOS',
         r'HARDWARE\DESCRIPTION\System', 'SystemManufacturer', 'SystemProductName',
         'BIOSVersion', 'SystemBiosVersion', 'DebugLevel', 'VERSION.DLL',
         'GetFileVersionInfoSizeA', 'GetFileVersionInfoA', 'VerQueryValueA', '\\',
@@ -207,6 +209,9 @@ REPORT_INTERNAL = {
         '0123456789ABCDEF',
     },
     'winreport.c': {
+        # Where Setup's log is looked for, and the headings its runs begin with.
+        ':\\RDCHINST.LOG', 'RDCHINST.LOG', 'Temp\\RDCHINST.LOG', 'Temp\\RDCH00??.LOG', 'TMP', 'TEMP',
+        'RDC WinHID Setup', '---- RDC WinHID Setup run ----', 'Start: switches ', '/verify', '/shellitems',
         '0123456789ABCDEF',
         '0x',
         'Build',
@@ -259,6 +264,7 @@ REPORT_FORMAT = ['  ', '   ', '      ', '        ', ' (', ' .. ', ' > ', ' [', '
 RECORD16 = {
     'window.c': {
         'A quick save is running.', 'Quick-save key:', 'Off', 'Ctrl+Alt+F12', 'Ctrl+Shift+F12', 'Ctrl+Alt+F10', 'Ctrl+Alt+F9',
+        'Saved to %s.',
     },
     'montray.c': {
         'Quick save (report + snapshot)', 'The report is saved in %s.',
@@ -1139,7 +1145,7 @@ CALIBRATION_INTERNAL = {
     'rdchcfn.rc': {'rdchcfn.manifest', 'settings.ico', 'StringFileInfo', '040904B0', 'Build',
                    'VarFileInfo', 'Translation'},
     'window.c': {'/CALIBRATE', 'COMDLG32.DLL', 'GetSaveFileNameA', 'USER32.DLL',
-                 'SendNotifyMessageA', '"%s"', 'RDCHMON.EXE'},
+                 'SendNotifyMessageA', '"%s"', 'RDCHMON.EXE', 'UXTHEME.DLL', 'IsThemeActive'},
     'privacy.c': {'KERNEL32.DLL', 'GetShortPathNameA'},
     # The touch pad page: classes, registry names, entry points and its switch.
     'padpage.c': {'BUTTON', 'COMBOBOX', 'STATIC', 'SCROLLBAR', 'RdcHidPad', '%lu', '%lu%%', '/padsettings',
@@ -1156,8 +1162,29 @@ CALIBRATION_INTERNAL = {
 }
 
 
+# Awaiting approval: the plain words of the window's Devices list.
+DEVICE_LIST_DRAFTS = {
+    'Pointing device', 'Keyboard', 'RDC WinHID driver', 'Windows driver', 'Other driver',
+    'No driver', 'SMBus touch pad', 'I2C HID touch pad', 'I2C HID mouse', 'I2C HID keyboard',
+    'I2C HID touch screen', 'I2C HID pen', 'working', 'not working', 'switched off',
+    'not working (problem %u)', 'Device', 'A device', ': needs calibration', ': not working',
+    ': switched off', ': refused by the driver',
+}
+# Registry names, driver names and layout of the same list.
+DEVICE_LIST_INTERNAL = {
+    'HIDClass', 'Mouse', 'ProviderName', 'FriendlyName', 'Microsoft', 'Retro Driver Consortium',
+    r'SYSTEM\CurrentControlSet\Control\Class', '.sys', '.vxd', ', ',
+    'rdchid', 'plat', 'rdcupad', 'rdcutpad', 'plati2c',
+    '*vkd', '*vmouse', '*ntkern', '*ios', '*configmg', '*vcomm', '*pci', '*acpi',
+    'vcomm.vxd', 'ntkern.vxd', 'mmdevldr.vxd', 'ios.vxd', 'serenum.vxd', 'isapnp.vxd', 'bios.vxd',
+    'hidusb.sys', 'usbhub.sys', 'uhcd.sys', 'openhci.sys',
+    'busmouse', 'i8042prt', 'inport', 'kbdclass', 'mouclass', 'sermouse',
+    ' (%u)', '     ',
+}
+
+
 def main():
-    known = documented() | CALIBRATION | CALIBRATION_DRAFTS | PERTYPE_DRAFTS | TITLES | START_CHECK | STATUS_DRAFTS | PADPAGE_DRAFTS | HOSTED_NAMES
+    known = DEVICE_LIST_DRAFTS | documented() | CALIBRATION | CALIBRATION_DRAFTS | PERTYPE_DRAFTS | TITLES | START_CHECK | STATUS_DRAFTS | PADPAGE_DRAFTS | HOSTED_NAMES
     record = section((DESIGN / '0016-device-report.md').read_text(encoding='ascii'), 12)
     r4_words = set(re.findall(r'\x60([^\x60\n]+)\x60', record))
     for template_map in R4_TEMPLATES.values():
@@ -1179,6 +1206,8 @@ def main():
                     REPORT_INTERNAL.get(path.name, set()))
         excluded |= CALIBRATION_INTERNAL.get(path.name, set())
         excluded |= R4_INTERNAL.get(path.name, set())
+        if path.name in ('winreport.c', 'inventory.c', 'hosted.c'):
+            excluded |= DEVICE_LIST_INTERNAL
         if path.name == 'hiddump.c':
             excluded |= HID_TERMS
         source = path.read_text(encoding='ascii')

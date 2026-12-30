@@ -2,6 +2,7 @@
 #include <windows.h>
 #include "setupreal.h"
 #include "realsys.h"
+#include "../../wdm/pad/rdcupmrg.c"   /* XpHidRead */
 
 /* rdc-winwdm's HOSTCTL.EXE on NT 3.1 to 4.0 (record 0011 section 7.6.9):
  * which of its commands would make the driver host usable, and their run.
@@ -526,8 +527,34 @@ static void screens(void *context, struct setup_snapshot *list)
     marked("RdcUsbHidTouchScreen", list);
 }
 
+static int hid_pads(void *context)
+{
+    static XU8 bytes[XP_HID_TABLE_MAX];
+    XP_HID_PAD pads[XP_HID_PADS];
+    HANDLE device = CreateFileA("\\\\.\\RdcuHidClass", 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                NULL, OPEN_EXISTING, 0, NULL);
+    DWORD got = 0;
+    BOOL answered;
+    unsigned i;
+
+    (void)context;
+    if (device == INVALID_HANDLE_VALUE)
+        return -1;
+    answered = DeviceIoControl(device, IOCTL_RDCUHC_PADS, NULL, 0, bytes, sizeof(bytes), &got,
+                               NULL);
+    CloseHandle(device);
+    if (!answered || got > sizeof(bytes) || !XpHidRead(bytes, got, pads))
+        return -1;
+    for (i = 0; i < XP_HID_PADS; i++)
+        if (pads[i].Present)
+            return 1;
+    return 0;
+}
+
 void real_fill_host(struct real_system *system)
 {
+    if (!system->fact_hid_pads)
+        system->fact_hid_pads = hid_pads;
     if (!system->fact_screens)
         system->fact_screens = screens;
     if (!system->fact_touchpads)

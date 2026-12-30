@@ -1886,7 +1886,7 @@ Coexistence
 No platform input drivers found.
 
 Setup log
-Setup log unavailable.
+No setup log.
 
 End of the report.
 Incomplete: System, Devices, Device detail, Drivers and logs

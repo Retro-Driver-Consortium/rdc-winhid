@@ -927,9 +927,19 @@ static void rec_bus(const char *package, const char *newer)
     rec_bus_plan(package, SETUP_INSTALL, CMP_PS2 | CMP_HIDI, CMP_PS2 | CMP_HIDI);
     RECORD(!plan.blocked_count && rec_step(OBJ_SERVICE, SETUP_BUS_NAME, 0) == plan.count &&
            rec_step(OBJ_FILE, SETUP_BUS_IMAGE, 0) == plan.count, "a second run leaves the bus driver alone");
+    /* The bus driver Setup put there stays as it is, and I2C goes on. */
     rec_bus_plan(newer, SETUP_UPGRADE, CMP_PS2 | CMP_HIDI, CMP_PS2 | CMP_HIDI);
-    RECORD(rec_bus_blocked(REASON_UNQUALIFIED) && !(plan.removed & CMP_HIDI),
+    RECORD(!plan.blocked_count && (plan.selected & CMP_HIDI) && !(plan.removed & CMP_HIDI) &&
+           rec_step(OBJ_SERVICE, SETUP_BUS_NAME, 0) == plan.count &&
+           rec_step(OBJ_FILE, SETUP_BUS_IMAGE, 0) == plan.count,
            "a running bus driver is not replaced by an upgrade");
+    /* One that someone else put there since holds I2C. */
+    rec_slot(OBJ_FILE, SETUP_BUS_IMAGE, "")->live.bytes[0] ^= 1;
+    rec_bus_plan(newer, SETUP_UPGRADE, CMP_PS2 | CMP_HIDI, CMP_PS2 | CMP_HIDI);
+    RECORD(rec_step(OBJ_FILE, SETUP_BUS_IMAGE, 0) == plan.count &&
+           rec_step(OBJ_SERVICE, SETUP_BUS_NAME, 0) == plan.count && !(plan.removed & CMP_HIDI),
+           "another one's bus driver is not replaced by an upgrade");
+    rec_slot(OBJ_FILE, SETUP_BUS_IMAGE, "")->live = kit;
 
     rec_bus_plan(package, SETUP_UNINSTALL, 0, CMP_PS2 | CMP_HIDI);
     rdc = rec_step(OBJ_SERVICE, "RDCHIDI", 0);

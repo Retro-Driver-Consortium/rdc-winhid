@@ -24,6 +24,8 @@
 typedef struct _SMB_HOST SMB_HOST;
 
 extern int SmbHostCount;
+/* Milliseconds that synchronous transfers have waited for a host of another owner. */
+extern ULONG SmbHostWaited;
 
 #ifdef PLAT_SMB_WDM
 #include "padids.h"

@@ -73,7 +73,7 @@ NODES = ('before', *REMOVED)   # boots that show the mouse as Device Manager doe
 CHECKED = {'installed': 1, 'upgraded': 2, 'recovered': 1}
 MOUSE = r'HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\Class\Mouse'
 VXD = r'HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\VxD\RDCHID'
-RUNONCE = r'HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+RUN = r'HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run'
 
 
 def left_files(listing):
@@ -168,7 +168,7 @@ def batch(tag, guest):
     send('record', r'C:\RDCHID\RDCH9X.REC')
     export('mouse', MOUSE)
     export('vxd', VXD)
-    export('runonce', RUNONCE)
+    export('run', RUN)
     if tag == 'removed-once':
         # every VxD's key: that Setup's is gone is read among the others
         export('vxd-keys', VXD.rpartition('\\')[0])
@@ -346,7 +346,7 @@ def judge_setup(serials, played, exits, repaired=()):
             record = boot.block('record') or ''
             check(f'{tag}.kit', kit == CHECKED[tag], f'files of kit {kit}')
             check(f'{tag}.verified', re.search(r'^Phase=done$', record, re.M) and 'Pending=' not in record
-                  and boot.block('runonce') is not None and 'RDCWinHid' not in boot.block('runonce'),
+                  and boot.block('run') is not None and 'RDCWinHid' not in boot.block('run'),
                   'the check after the restart did not end done')
             check(f'{tag}.report', 'Synaptics' in (boot.block('report') or ''), 'the pad is not in the report')
             check(f'{tag}.queue', (boot.missing('wininit') or boot.block('wininit') is not None)

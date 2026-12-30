@@ -36,6 +36,14 @@ extern void dos_aux_drop_frame(void);
 #define KBC_ACK_PARTIAL (-2)
 #endif
 void (*kbc_kbd_sink)(const u8 *b, int n);
+/* Set by a host that leaves keyboard bytes to their interrupt and the command byte to
+   itself; 0, as here, for every other. A transaction then holds the keyboard off and
+   nothing more: no keyboard byte is read, so none is saved or replayed, no 20h is sent
+   and no 60h write is made; kbc_host_ccb stands for the command byte.  The host sets
+   both before the first transaction and does not change the option afterwards; it has
+   the keyboard interface on when a transaction begins, keeps IRQ 12 from the replies
+   read here (masked at the 8259), and sets the command byte's aux interrupt bit itself. */
+u8 kbc_no_capture, kbc_host_ccb;
 static u8 kbd_save[KBC_SAVE_BYTES], ccb_stage[KBC_SAVE_BYTES];
 static int ccb_nstage;
 /* Controller output read and dropped because no staging slot was left. */
@@ -74,6 +82,8 @@ int kbc_cmd(u8 c)
 
 int kbc_write(u8 c, u8 d)
 {
+    /* no write of the command byte; an aux interface it had off is put off again */
+    if (kbc_no_capture && c == 0x60) return (d & CCB_ADIS) ? kbc_cmd(0xA7) : 0;
     if (kbc_cmd(c) || kbc_wait_in()) return -1;
     outb(KBC_DATA, d);
     return 0;
@@ -97,7 +107,7 @@ static int kbc_take(u8 *status, u8 *byte, int only_aux)
     int ready;
 
     *status = inb(KBC_STAT);
-    ready = (*status & ST_OBF) && (!only_aux || (*status & ST_AUX));
+    ready = (*status & ST_OBF) && (!(only_aux || kbc_no_capture) || (*status & ST_AUX));
     if (ready && !(*status & ST_AUX) && kbd_nsave == (int)sizeof(kbd_save)) {
         kbd_full = 1;
         ready = 0;
@@ -544,8 +554,23 @@ static int kbc_begin_route(u8 *ccb, int check_foreign)
         transaction_active = 0;
         return KBC_FAILED;
     }
-    kbc_flush();
-    c = kbc_ccb_reply(&requested);
+    if (kbc_no_capture) {
+        u8 st;
+
+        /* 2 ms for a byte already on the wire. One that came is its interrupt's: with
+           it in the buffer no answer of the device could arrive, so the caller is
+           refused and may ask again with interrupts on. */
+        c = KBC_FAILED;
+        if (kbc_wait_in()) goto restore_keyboard;     /* ADh not taken */
+        plat_udelay(2000);
+        kbc_flush();
+        st = inb(KBC_STAT);
+        if ((st & ST_IBF) || (st & (ST_OBF | ST_AUX)) == ST_OBF) goto restore_keyboard;
+        c = kbc_host_ccb;
+    } else {
+        kbc_flush();
+        c = kbc_ccb_reply(&requested);
+    }
     if (c < 0) goto restore_keyboard;
 #ifdef S4_STATIC
     s4_save_aux((u8)c);
@@ -616,6 +641,8 @@ static int kbc_write_aux_ccb(u8 ccb, int aux_int)
 /* Leave the transaction open on a failed write for the caller's rollback. */
 int kbc_end_checked(u8 ccb, int aux_int)
 {
+    /* with no write of the command byte, an aux interrupt it lacks cannot be given */
+    if (kbc_no_capture && aux_int && !(kbc_host_ccb & CCB_AINT)) return KBC_FAILED;
     if (kbc_write_aux_ccb(ccb, aux_int)) return KBC_FAILED;
     return kbc_reopen_keyboard(0, 0);
 }

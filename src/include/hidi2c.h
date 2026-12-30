@@ -23,5 +23,8 @@ int hid_i2c_discovery_due(void);
 void hid_i2c_discover(void);
 void hid_i2c_stop(void);
 int hid_i2c_teardown_busy(void);
+#ifdef HID_I2C_MODULE_KBD
+void hid_i2c_again(void);           /* after a resume: every device is set up again */
+#endif
 
 #endif
