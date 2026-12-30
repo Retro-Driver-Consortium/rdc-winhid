@@ -1,6 +1,6 @@
 # rdc-winhid
 
-rdc-winhid is a set of input device drivers, with an installer and a settings program, for Windows 95 to 7. It covers built-in laptop touch pads, pointing sticks and touch screens, and USB touch screens, touch pads and game pads.
+rdc-winhid is a set of input device drivers, with an installer and a settings program, for Windows 95 to 7. It covers built-in laptop touch pads, pointing sticks and touch screens, and USB touch screens, pens, touch pads and game pads.
 
 This is a community project with AI assistance, so bugs are not unexpected.
 
@@ -45,11 +45,9 @@ Windows 8 and later are not supported: they have their own support for touch pad
 - **SMBus:** Synaptics (InterTouch) and ELAN touch pads, in laptops that connect the pad this way. On Windows 2000 to 7 an ELAN pad works as a PS/2 touch pad, unless you set `Smbus` to 2 (see `SETTINGS.TXT`)
 - **HID over I2C** (built into many newer laptops): mice, touch pads, keyboards, touch screens and pens. Setup cannot find these devices on Windows 95 and NT 3.1 to 4.0, and not always on 98 and Me: tick them yourself. On Windows 2000, Device Manager must show an ACPI computer under "Computer", not "Standard PC"
 - **Serial:** touch screens on a serial port, on Windows 95 and later. Setup cannot find them: tick "Serial touch screen" and choose the port
-- **USB:** touch screens and pens that use the standard USB HID protocol, precision touch pads, and Xbox, DualShock 3 and Switch Pro game pads
+- **USB:** touch screens and pens that use the standard USB HID protocol, precision touch pads, and Xbox, Xbox 360, Xbox One and Series, DualShock 3 and Switch Pro game pads.
 
 USB keyboards and mice are not covered here: use [rdc-usb-windows](https://github.com/Retro-Driver-Consortium/rdc-usb-windows).
-
-The I2C controller driver in the package comes from [rdc-platform-drivers](https://github.com/Retro-Driver-Consortium/rdc-platform-drivers).
 
 ## Requirements
 
@@ -64,13 +62,15 @@ If Microsoft's USB supplement for Windows 95 is installed, Setup does not instal
 
 ## Installation
 
-1. Download the package from the releases and unzip all of it.
+1. Download the package from the [releases](https://github.com/Retro-Driver-Consortium/rdc-winhid/releases) and unzip all of it.
 2. Read step 1 of its `readme.txt` for your Windows.
 3. Run `SETUP.EXE` in the top folder. It starts the Setup for your Windows.
 4. Tick the devices you want. Nothing is ticked the first time, and "Next >" stays grey until you tick something. On a later run, what is installed is ticked.
 5. Restart when Setup asks.
 
-To uninstall, use Add/Remove Programs, or on Windows NT 3.1 to 3.51 "Uninstall RDC WinHID" in Program Manager. More: the [guides](docs/using/README.md).
+To update from an earlier version, run the new Setup over it. You need not remove the old version first.
+
+To uninstall, use Add/Remove Programs (Programs and Features on Vista and 7), or on Windows NT 3.1 to 3.51 "Uninstall RDC WinHID" in Program Manager. More: the [guides](docs/using/README.md).
 
 ## Known limitations
 
@@ -138,4 +138,4 @@ This project is developed with substantial help from AI coding agents. Its devel
 
 GNU General Public License, version 2 or later (GPL-2.0-or-later); the text is in `LICENSE`. Code from other projects keeps its own notices; `NOTICE.md` lists where each part came from.
 
-These drivers are experimental. They may not work with every device and can make Windows unstable.
+These drivers are experimental, and so far mostly tested in emulators and on some real machines only. They may not work with every device and can make Windows unstable.
