@@ -58,21 +58,21 @@ CLIENT_SETTINGS = frozenset("""
     disablekeyboard disablemouse forwardkeys hotkey i2chid i2chidaml i2chidgpio invert
     keyboardlayout keyboardnumlock
     keyboardrepeatdelay keyboardrepeatrate lines middlebutton mouseaccel mouseinvertwheel
-    mousespeed mouseswapbuttons noautoscroll nopolltimer options pcireloc ps2 ps2mouserate
+    mousespeed mouseswapbuttons noautoscroll nopolltimer options pcireloc ps2 ps2byd ps2mouserate
     ps2mouseresolution
     ps2poll ps2touchpad reportwheel serialtouch smbus smbustouchpad stickdraghyst stickdrifttime
     stickenable stickextdevice stickgain stickinertia stickjenks stickmiddlebutton
-    stickmiddlescroll stickmindrag stickpressselect stickreach sticksensitivity stickskipback
+    stickmiddlescroll stickmindrag stickpressselect stickreach stickresetcheck sticksensitivity stickskipback
     stickspeed stickthresh sticktwohand stickupthresh stickztime swipe3left swipe3right tap1 tap2
     tap3 timerresolution touchdoubletapslop touchdoubletapsnap touchdoubletaptime touchenable touchfeedback
     touchfourfingerdown touchfourfingerleft touchfourfingerright touchfourfingertap
     touchfourfingerup touchhold touchholdtime touchhorizontalscroll touchinvertx touchinverty
     touchmultifinger touchnative touchnativeauto touchnaturalscroll touchpadaccel
     touchpadcorneraction1 touchpadcorneraction2 touchpadcorneraction3 touchpadcorneraction4
-    touchpadcornertap touchpaddisabletyping touchpaddisablewithmouse touchpaddraglock
+    touchpadcornerright touchpadcornertap touchpaddisabletyping touchpaddisablewithmouse touchpaddraglock
     touchpadedgescroll touchpadedgetap touchpadenable touchpadgestures touchpadpalm touchpadpinch
     touchpadscroll touchpadscrollcircular touchpadscrollspeed touchpadspeed touchpadswipe
-    touchpadtap touchpadtapdrag touchpadtaptime touchpenhold touchpinchzoom touchrotation
+    touchpadtap touchpadtapdrag touchpadtaptime touchpadtwofingerright touchpenhold touchpinchzoom touchrotation
     touchscrollstep touchswapxy touchtapslop touchthreefingerdown touchthreefingerleft
     touchthreefingerright touchthreefingertap touchthreefingerup touchtwofingerscroll
     touchtwofingertap touchtwofingertaptime touchxmax touchxmin touchymax touchymin
@@ -418,6 +418,9 @@ def registry_settings(export):
                 return None
             names.add(name)
             value = registry_setting_value(raw)
+            if (name in CLIENT_SETTINGS and name.startswith('stick') and name != 'stickmiddlescroll' and
+                    value == '4294967295' and raw.lower().startswith(('dword:', 'hex:'))):
+                continue        # the client leaves out a stick setting nobody set
             if name not in CLIENT_SETTINGS:
                 # The client declines undisclosed names before it queries their data.
                 withheld.append((key, name, raw, value))

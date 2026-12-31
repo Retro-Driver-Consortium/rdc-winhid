@@ -24,6 +24,10 @@ void s9x_win_table(struct s9x_sys *sys, const char *sysdrive,
 /* The log's state and its path (empty while S9X_LOG_NONE or FAILED). */
 int s9x_win_log_state(char *path, unsigned size);
 
+/* The Setup window is shown: it says itself that Windows can ask something,
+   so no box of its own does. */
+void s9x_win_window(int shown);
+
 /* Closes the log; the table may not be used after it. */
 void s9x_win_close(void);
 

@@ -38,6 +38,8 @@ set "ENGINE=%ROOT%\src\core\engine\dos9x"
 set "SMBUS=%ROOT%\src\core\smbus\dos9x"
 set "PS2TP=%ROOT%\src\core\ps2\dos9x"
 set "CF=-q -bt=windows -mf -s -zl -ox -wx -we -zp4 -ei -nt=_LTEXT -nc=CODE -DWIN9X -DPKG_HID"
+rem The live input data (record 0047).
+set "CF=%CF% -DHID_LIVE"
 if "%RDCH_I2C_TRACE%"=="1" set "CF=%CF% -DRDCH_I2C_TRACE -DRDCH_I2C_TRACE_DIAG"
 set CF=%CF% -I"%OBJ%" -I"%CORE%" -I"%HID%" -I"%INC%" -I"%PLATINC%" -I"%COMMON%" -I"%PLATFORMDIR%\include" -I"%VXD%" -I"%PLATVXD%" -I"%PLATFORMDIR%\src\input\ps2tp" -I"%I2CBUS%" -I"%SMBUS%" -I"%PS2TP%" -I"%PS2TP%\.."
 rem PS/2 family mask (record 0027 section 2.1): 1 probes and decodes the family
@@ -95,6 +97,8 @@ wcc386 %CF% %CALCF% -I"%TOUCH%\host" -fo="%OBJ%\hidi2c.obj" "%ROOT%\src\core\i2c
 wcc386 %CF% -fo="%OBJ%\rdchring.obj" "%ROOT%\src\core\diag\hidlog.c" || goto fail
 wcc386 %CF% -fo="%OBJ%\rdchdiag.obj" "%ROOT%\src\core\diag\rdchdiag.c" || goto fail
 wcc386 %CF% -fo="%OBJ%\rdchstat.obj" "%ROOT%\src\core\status\rdchstat.c" || goto fail
+wcc386 %CF% -fo="%OBJ%\rdchlive.obj" "%ROOT%\src\core\status\rdchlive.c" || goto fail
+wcc386 %CF% -fo="%OBJ%\rdchreld.obj" "%ROOT%\src\core\status\rdchreload.c" || goto fail
 for %%F in (snapblk hiddump rptout) do (
   wcc386 %CF% -fo="%OBJ%\%%F.obj" "%ROOT%\src\core\diag\%%F.c" || goto fail
 )
@@ -115,7 +119,7 @@ call :runtime_library || (popd & goto fail)
 >> rdchid.lnk echo segment _LTEXT preload nondiscardable
 >> rdchid.lnk echo segment _LDATA preload nondiscardable
 >> rdchid.lnk echo export WINCORE_DDB.1
-for %%F in (vxdent winlib pci ptp touchhost twhid twgest twcfg twser calib inifmt rdchcrc smbtp smbf03 rmif03 kbc ps2tp ps2pad synaptics elan alps alps_v3 alps_v7 tpoint mouse alps_v1 alps_v4 alps_v6 alps_v8 synold elan_v1 focaltech cypress sentelic lifebook byd vmmouse ps2opt ps2 corent hidmouse hidwalk hidkeyboard kbdmerge hostopt platvxd pnp pnpin coexist hidlog vxddiag rdchdiag rdchstat rdchring sertouch vmwhost vmfix screensink vmfixa vxdcal calibcap calibload calibfeed rdchbind monstream hidi2c snapblk hiddump rptout) do (
+for %%F in (vxdent winlib pci ptp touchhost twhid twgest twcfg twser calib inifmt rdchcrc smbtp smbf03 rmif03 kbc ps2tp ps2pad synaptics elan alps alps_v3 alps_v7 tpoint mouse alps_v1 alps_v4 alps_v6 alps_v8 synold elan_v1 focaltech cypress sentelic lifebook byd vmmouse ps2opt ps2 corent hidmouse hidwalk hidkeyboard kbdmerge hostopt platvxd pnp pnpin coexist hidlog vxddiag rdchdiag rdchstat rdchlive rdchreld rdchring sertouch vmwhost vmfix screensink vmfixa vxdcal calibcap calibload calibfeed rdchbind monstream hidi2c snapblk hiddump rptout) do (
   >> rdchid.lnk echo file %%F.obj
 )
 python -B "%VXD%\test\logcheck.py" objects rdchid.lnk || (popd & goto fail)

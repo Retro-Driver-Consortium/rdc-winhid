@@ -4,6 +4,8 @@
 A fixture is a test/t*.c file whose first lines carry
     /* s5-link: <sources relative to src/nt/setup> */
     /* s5-tests: <test names> */
+and, for the tests that are sweeps of cuts and take "K/N" as a second argument,
+    /* s5-sweeps: <test names> */
 Run without arguments it runs every test, prints "<name> ok" for each
 passing test and "<name> FAIL <line>" for each failed check, and exits
 nonzero on any failure; run with one test name it runs only that test.
@@ -29,12 +31,14 @@ SETUP = HERE.parent
 MARKER_LINES = 8
 LINK = re.compile(r"/\*\s*s5-link:\s*(.*?)\s*\*/")
 TESTS = re.compile(r"/\*\s*s5-tests:\s*(.*?)\s*\*/")
+SWEEPS = re.compile(r"/\*\s*s5-sweeps:\s*(.*?)\s*\*/")
+SWEEP_PARTS = 8
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*\Z")
 # Generous, since builds share the machine and the longest power-cut sweep
 # takes minutes; a hang still ends.
 # The longest cut rows take half an hour each where builds share the machine.
 INVOKE_TIMEOUT = 3600
-WORKERS = 4
+WORKERS = max(1, int(os.environ.get("RDCH_JOBS") or 4))
 
 
 def compiler():
@@ -78,7 +82,11 @@ def markers(path):
         relative = Path(source)
         if relative.is_absolute() or ".." in relative.parts or not (SETUP / relative).is_file():
             raise SystemExit(f"{path.name}: s5-link source {source} is not a file under src/nt/setup")
-    return {"fixture": path, "sources": sources, "tests": names}
+    sweeps = SWEEPS.search(head)
+    sweeps = sweeps.group(1).split() if sweeps else []
+    if not set(sweeps) <= set(names):
+        raise SystemExit(f"{path.name}: s5-sweeps names an unknown test")
+    return {"fixture": path, "sources": sources, "tests": names, "sweeps": sweeps}
 
 
 def discover():
@@ -95,9 +103,14 @@ def build(fixture, tree, folder):
     mutant copy of it) into folder; return the executable path."""
     cmd, env = compiler()
     env.update(TEMP=str(folder), TMP=str(folder), TMPDIR=str(folder))
+    # The files a test writes need not reach the disk: no test can take the
+    # power away. The calls the fixtures count go through their fakes.
+    no_flush = folder / "noflush.c"
+    no_flush.write_text("int __stdcall s5_no_flush(void *file) { return file != (void *)-1; }\n", encoding="ascii")
+    cmd.append("/DFlushFileBuffers=s5_no_flush")
     exe = folder / (fixture["fixture"].stem + ".exe")
     sources = [str(tree / "test" / fixture["fixture"].name)]
-    sources += [str(tree / source) for source in fixture["sources"]]
+    sources += [str(tree / source) for source in fixture["sources"]] + [str(no_flush)]
     built = invoke(cmd + ["/I" + str(tree), "/I" + str(tree / "test")] + sources +
                    ["/Fe" + str(exe)], folder, env)
     if built.returncode:
@@ -114,23 +127,36 @@ def judge(fixture, reading, names):
                          f"not passed: {' '.join(missing) or '-'}\n{reading.stdout}{reading.stderr}")
 
 
-def run_fixture(fixture, folder, only=None):
+def start_fixture(fixture, folder, workers, only=None):
+    """Build the fixture and start its tests; returns what finish_fixture waits for."""
     folder.mkdir()
     exe, env = build(fixture, SETUP, folder)
     names = [only] if only else fixture["tests"]
+    started = {name: [] for name in names}
 
     # One run for each test, in its own folder: the time limit is for one
     # run, and the engine's tests together take longer than it.
-    def one(index, name):
+    def one(index, arguments):
         own = folder / f"t{index}"
         own.mkdir()
-        return invoke([str(exe), name], own, dict(env, TEMP=str(own), TMP=str(own), TMPDIR=str(own)))
+        return invoke([str(exe), *arguments], own, dict(env, TEMP=str(own), TMP=str(own), TMPDIR=str(own)))
 
-    with ThreadPoolExecutor(max_workers=WORKERS) as workers:
-        for name, reading in zip(names, workers.map(one, range(len(names)), names)):
+    # The sweeps are the longest, so they start first.
+    runs = [(name, [name, f"{part}/{SWEEP_PARTS}"]) for name in names if name in fixture["sweeps"]
+            for part in range(SWEEP_PARTS)]
+    runs += [(name, [name]) for name in names if name not in fixture["sweeps"]]
+    for index, (name, arguments) in enumerate(runs):
+        started[name].append(workers.submit(one, index, arguments))
+    return started
+
+
+def finish_fixture(fixture, started):
+    for name, runs in started.items():
+        for run in runs:
+            reading = run.result()
             judge(fixture, reading, [name])
-            print(reading.stdout, end="", flush=True)
-    return len(names)
+        print(reading.stdout, end="", flush=True)
+    return len(started)
 
 
 def mutation_modules():
@@ -161,6 +187,8 @@ def reject_mutant(index, module, file, old, new, test, fixtures, build_dir):
         raise SystemExit(f"{module}: mutation {index} names unknown test {test}")
     linked = {Path(source).as_posix() for source in owner["sources"]}
     linked.add("test/" + owner["fixture"].name)
+    # A source the fixture takes in as text.
+    linked.update(re.findall(r'^#include "\.\./(\w+\.c)"', owner["fixture"].read_text(encoding="ascii"), re.M))
     target_file = Path(file).as_posix()
     if not target_file.endswith(".h") and target_file not in linked:
         raise SystemExit(f"{module}: {file} is not linked into the fixture of {test}")
@@ -173,6 +201,9 @@ def reject_mutant(index, module, file, old, new, test, fixtures, build_dir):
         (folder / "include").mkdir()
         for header in ("rdchver.h", "rdchset.h", "untried-ids.h", "apple-id.h"):
             shutil.copyfile(SETUP.parents[1] / "include" / header, folder / "include" / header)
+        (folder / "win32" / "setupwiz").mkdir(parents=True)
+        for header in ("wizdata.h", "wizwin.h"):
+            shutil.copyfile(SETUP.parents[1] / "win32/setupwiz" / header, folder / "win32/setupwiz" / header)
         path = tree / file
         original = path.read_bytes().decode("ascii")
         old_text, new_text = old, new
@@ -234,14 +265,18 @@ def run_s5(build_dir, only=None):
     if only and not any(only in fixture["tests"] for fixture in fixtures):
         raise SystemExit(f"no S5 test named {only}")
     passed = 0
-    for index, fixture in enumerate(fixtures):
-        if only and only not in fixture["tests"]:
-            continue
-        passed += run_fixture(fixture, build_dir / f"s5-fixture-{index}", only)
     mutations = [entry for entry in mutation_modules() if not only or entry[4] == only]
     with ThreadPoolExecutor(max_workers=WORKERS) as workers:
-        jobs = [workers.submit(reject_mutant, index, *entry, fixtures, build_dir)
-                for index, entry in enumerate(mutations)]
+        try:
+            started = [(fixture, start_fixture(fixture, build_dir / f"s5-fixture-{index}", workers, only))
+                       for index, fixture in enumerate(fixtures) if not only or only in fixture["tests"]]
+            jobs = [workers.submit(reject_mutant, index, *entry, fixtures, build_dir)
+                    for index, entry in enumerate(mutations)]
+            for fixture, runs in started:
+                passed += finish_fixture(fixture, runs)
+        except BaseException:
+            workers.shutdown(wait=False, cancel_futures=True)
+            raise
         survivors = []
         for job in jobs:
             try:

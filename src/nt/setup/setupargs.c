@@ -27,6 +27,7 @@
 #define UNTOUCH 8388608U
 #define UNAPPLE 16777216U
 #define UNELAN 33554432U
+#define FOLDER 67108864U
 #define CONTINUATION (RECOVER | RESUME | VERIFY)
 
 static int space(char c)
@@ -86,31 +87,37 @@ static int option_prefix(const char *s, const char *lower)
     return 1;
 }
 
+static int same_word(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        ++a;
+        ++b;
+    }
+    return !*a && !*b;
+}
+
 static unsigned option(char *s)
 {
     static const char *const names[] = {
         "/upgrade", "/uninstall", "/purge", "/usb", "/nousb", "/list",
         "/yes", "/unattended", "/nopause", "/log", "/recover", "/resume", "/verify", "/shellitems",
         "/serial=", "/noserial", "/i2c", "/noi2c", "/gamepad", "/nogamepad",
-        "/touchpad", "/notouchpad", "/restore", "/untried-touch", "/untried-apple", "/untried-elan"
+        "/touchpad", "/notouchpad", "/restore", "/panels", "/apple", "/elan"
     };
+    /* Their earlier names, still taken. */
+    static const char *const old_names[] = { "/untried-touch", "/untried-apple", "/untried-elan" };
     unsigned i;
     char *p;
-    const char *name;
 
     for (p = s; *p; ++p)
         if (*p >= 'A' && *p <= 'Z')
             *p = (char)(*p + ('a' - 'A'));
-    for (i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
-        p = s;
-        name = names[i];
-        while (*p && *p == *name) {
-            ++p;
-            ++name;
-        }
-        if (!*p && !*name)
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        if (same_word(s, names[i]))
             return 1U << i;
-    }
+    for (i = 0; i < sizeof(old_names) / sizeof(old_names[0]); ++i)
+        if (same_word(s, old_names[i]))
+            return UNTOUCH << i;
     return 0;
 }
 
@@ -211,6 +218,133 @@ int setup_serial_choice(const char *value, char *choice)
     return 1;
 }
 
+static char lower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? (char)(c + ('a' - 'A')) : c;
+}
+
+/* A name DOS keeps for a device, with or without an extension. */
+static int device_name(const char *name, unsigned length)
+{
+    static const char *const devices[] = { "con", "prn", "aux", "nul", "com", "lpt", "clock$" };
+    unsigned i, n;
+    for (n = 0; n < length && name[n] != '.'; ++n)
+        ;
+    while (n && name[n - 1] == ' ')
+        --n;
+    for (i = 0; i < sizeof(devices) / sizeof(devices[0]); ++i) {
+        unsigned k = 0;
+        while (k < n && devices[i][k] && lower(name[k]) == devices[i][k])
+            ++k;
+        if (devices[i][k])
+            continue;
+        if (i == 4 || i == 5 ? n == k + 1 && name[k] >= '1' && name[k] <= '9' : n == k)
+            return 1;
+    }
+    return 0;
+}
+
+enum setup_folder_code setup_folder_name(const char *text, char *folder)
+{
+    static const char barred[] = "\"*/:<>?|,;=[]+%";
+    unsigned n, start = 3, i;
+
+    folder[0] = 0;
+    if (lower(text[0]) < 'a' || lower(text[0]) > 'z' || text[1] != ':' || text[2] != '\\')
+        return FOLDER_NAME;
+    for (n = 0; text[n]; ++n)
+        ;
+    if (n > 3 && text[n - 1] == '\\')
+        --n;
+    if (n > SETUP_FOLDER_LONGEST)
+        return FOLDER_LONG;
+    for (i = 3; i <= n; ++i) {
+        if (i < n && text[i] != '\\') {
+            const char *p;
+            if (text[i] < 32 || text[i] > 126)
+                return FOLDER_NAME;
+            for (p = barred; *p; ++p)
+                if (text[i] == *p)
+                    return FOLDER_NAME;
+            continue;
+        }
+        /* "." and ".." end with a dot too. */
+        if (i == start || text[start] == ' ' || text[i - 1] == '.' || text[i - 1] == ' ' ||
+            device_name(text + start, i - start))
+            return FOLDER_NAME;
+        start = i + 1;
+    }
+    for (i = 0; i < n; ++i)
+        folder[i] = text[i];
+    folder[n] = 0;
+    if (folder[0] >= 'a')
+        folder[0] = (char)(folder[0] - ('a' - 'A'));
+    return FOLDER_TAKEN;
+}
+
+int setup_folder_text(const char *text, char *folder)
+{
+    return setup_folder_name(text, folder) == FOLDER_TAKEN;
+}
+
+/* Draft texts. */
+const char *setup_folder_sentence(enum setup_folder_code code)
+{
+    static const char *const sentences[FOLDER_CODES] = {
+        0,
+        "This folder has files in it. Choose a new or an empty folder.",
+        "Choose a folder on a hard disk of this PC.",
+        "Choose a folder outside the Windows folder.",
+        "Choose a folder that is not a link to another place.",
+        "Setup cannot use this folder name. Use letters, digits, - and _.",
+        "This disk takes only short names: 8 letters, a dot and 3 more, without spaces.",
+        "Windows NT 3.1 to 3.51 needs a folder name without spaces.",
+        "The folder name is too long. Use at most 80 characters.",
+        "Setup cannot read this folder.",
+        "Other users of this computer can change this folder.",
+        "To install in another folder, remove RDC WinHID first.",
+        "Setup cannot read the folder RDC WinHID is installed in. Connect that disk, or give the folder its old name.",
+        "The folder RDC WinHID is installed in has another short name now."
+    };
+    return code > FOLDER_TAKEN && code < FOLDER_CODES ? sentences[code] : sentences[FOLDER_UNREAD * (code != FOLDER_TAKEN)];
+}
+
+int setup_folder_fits(const char *folder, unsigned long longest, int blanks)
+{
+    unsigned long name = 0, base = 0;
+    int dots = 0;
+    const char *p;
+
+    for (p = folder + 3; ; ++p) {
+        if (*p && *p != '\\') {
+            if (*p == ' ' && !blanks)
+                return 0;
+            if (*p == '.') {
+                ++dots;
+                base = name;
+            }
+            ++name;
+            continue;
+        }
+        /* 12: eight characters, a dot and three. */
+        if (name > longest ||
+            (longest <= 12 && (dots > 1 || (dots ? base == 0 || base > 8 || name - base > 4 : name > 8))))
+            return 0;
+        if (!*p)
+            return 1;
+        name = base = 0;
+        dots = 0;
+    }
+}
+
+int setup_folder_holds(const char *folder, const char *path)
+{
+    while (*folder)
+        if (lower(*folder++) != lower(*path++))
+            return 0;
+    return !*path || *path == '\\';
+}
+
 static int parse(const char *line, enum setup_family family, int console,
                  int provider, int list_child, struct setup_args *a)
 {
@@ -223,6 +357,7 @@ static int parse(const char *line, enum setup_family family, int console,
     a->detached = 0;
     a->request.serial[0] = 0;
     a->log_path[0] = 0;
+    a->folder[0] = 0;
     a->request.family = family;
     a->request.operation = SETUP_INSTALL;
     a->request.mode = SETUP_INTERACTIVE;
@@ -238,6 +373,10 @@ static int parse(const char *line, enum setup_family family, int console,
             option_prefix(token, "/serial=")) {
             bit = setup_serial_choice(token + sizeof("/serial=") - 1, a->request.serial) ? SERIAL : 0;
             if (!bit)
+                return 0;
+        } else if (option_prefix(token, "/dir=")) {
+            bit = FOLDER;
+            if (!setup_folder_text(token + sizeof("/dir=") - 1, a->folder))
                 return 0;
         } else
             bit = option(token);
@@ -272,6 +411,7 @@ static int parse(const char *line, enum setup_family family, int console,
         ((flags & CONTINUATION) && (flags & (UPGRADE | UNINSTALL | PURGE | USB | NOUSB |
                                            LIST | YES | UNATTENDED))) ||
         ((flags & USB) && (flags & NOUSB)) ||
+        ((flags & FOLDER) && (provider || (flags & (UNINSTALL | CONTINUATION)))) ||
         ((flags & SERIAL) && (flags & NOSERIAL)) ||
         ((flags & I2C) && (flags & NOI2C)) ||
         ((flags & PAD) && (flags & NOPAD)) ||

@@ -11,24 +11,25 @@ seal 34c01bc12b6c293597b8ce2ab76d56dc45b03e6fbaea0fdc4ee7bb80c4663a4b src/core/c
 seal 5044367c2e66a021a0bbf78205afb62888c067891abaf5b52f7a72f421479954 src/core/diag/hiddump.h
 seal 8b0c7625e4d391a2efb627b38faeec94ac6d4628af6b9e0c455a8f74352e9e2c src/core/diag/rptout.h
 seal 572bb7477f0af11aeb331acc9c3e987f920bed7da9665ecababb05e5ac30bc61 src/core/diag/snapexport.h
-seal a40fa09efc96f44d9dd3d4268a0235b7907495b664419e4140b54c5ab4ca6ad1 src/core/engine/dos9x/ptp.c
-seal 46ce240232c9a7847f5f5e729c11f3f812203f3011e811ce6e35fc7753c37164 src/core/engine/nt/ptp.c
-seal bd4ed7ebd1e0f7f53a5ec88400b5ea5d325525b44bb59ea7889385aa3d34843c src/core/engine/nt/ptp.h
+seal bd4b983da6c3d60cfb1a620b4acaa1b187b3bc7ffc91b8da742ab6d41a650d62 src/core/engine/dos9x/ptp.c
+seal 053351f99ddfb82e6b892635b47abaa2b8bfed1576df8e86d8e1120da63728f5 src/core/engine/nt/ptp.c
+seal e7ffef3d62c6e6907c1413bc8b45e8b4f3d506f88ad90c55000ea76a6ebb0b2b src/core/engine/nt/ptp.h
 seal 4c730ed83fb064db69d3c8f5f81cd0da2156c4437b3fc82cc1fbde4db8c9895b src/core/hid/hidkeyboard.c
 seal 3ef390dea5783ffc73c5a55cbd90f2aabba7024934696c1e74f6c99539366ba1 src/core/hid/hidkeyboard.h
+seal c52623f0dc500563b3e6a4f3f11efbec979026b95b639e078144b835f1a19ff1 src/core/hid/hidlive.h
 seal 452996e40c03d9880ce52b40179553dd6e5fd3e0d33554894ab096cc4d1a7ccc src/core/hid/hidwalk.c
 seal ff387270cd04f894355eb4e5d74b89ce81fd0c57050c30a1bf85fc36fb041274 src/core/hid/hidwalk.h
 seal a4f51b2897d15e38981a8ed6c7433aed2e80a0064ef6394f26a6b0f9a64dcf98 src/core/hid/kbdhold_table.inc
 seal 8968cbf0a311cf0e2a0bf4b4e6199b995b9fd5b4d52ecd0a0512cdb2ff884ed1 src/core/hid/kbdmerge.h
-seal 2c2566621c4c248af02e8167a674a7c69d31583ea272f548558d94cc8e703727 src/core/hid/nt/hidin.c
+seal b2181c1f0ecf7113107c05019398df6758334c31ad514ae2090136d2e20b850b src/core/hid/nt/hidin.c
 seal 53338d1dc05b757fc60af03cf8656f1e9a913336786e3741e88dd5d456c7e4b4 src/core/hid/nt/hidparse.c
 seal eed2a47a5f24e1529763b90ae31b4fe115587fa8ac253753b03001ffb5735397 src/core/host/core.h
 seal 68597f4818c8928cd76e68dd684d484441e057f845b0b0fa4c6d8dd87daca281 src/core/host/winusbnt.h
 seal 16dff1ef9e6d9b3e16032a5296b93221f06ea63539e1fa45c71c6a2fa43480e6 src/core/i2chid/dos9x/i2c-cal.inc
 seal d58cf69b42e6e1b467fdb447005c14ecdada9a197c9b6ef7e9c0dca6de373549 src/core/i2chid/dos9x/i2c-client.inc
 seal 398c5dc66d76db82193a767312449e5579656da187ba5cf97036feacae0abb33 src/core/i2chid/dos9x/i2c-kbd.inc
-seal 7710d2bd31a5b300ab375d7316faad36814ad5920d88fe684a5ecd6232ced77f src/core/i2chid/dos9x/i2c.c
-seal 5887b5d3a203d5494e5db227c311f2cc7e254a267554277338900510ed93f844 src/core/i2chid/nt/i2chid.c
+seal 981fcfa189d882cb855712951f6cc70fedffaea4e1dcf894ac4733aea9fcba5f src/core/i2chid/dos9x/i2c.c
+seal cc5b879fe4ff3d3dc54f53200c5ad0c5b842290fa2f0464e2947dc68b9ce1964 src/core/i2chid/nt/i2chid.c
 seal 050c86090b9846982274c6f0eae3dc93eb520d7e848c5ac955eb3d54e6de5e3e src/core/i2chid/nt/i2chid.h
 seal 427e87e88bdea203eae16e4b72959f2d362e71e353c5422fcf74fbecbc3996d6 src/core/i2chid/quirks/i2cquirk.h
 seal 0deefbeead322f8d182b990d99a4aed320105538803ad2aeb55d9c87115b66b6 src/core/i2chid/quirks/i2cseq.h
@@ -36,23 +37,25 @@ seal e3671f196741d160e8d7e09e41a3a8464212c07d910bf61f00e0bc5ec4c4657a src/core/k
 seal 132c201aa088ae13e5e022eb7a681817f917870ba484a74ffc6341ef9a6e1f59 src/core/kinds/rdchkind_tab.h
 seal 7748b4a1c0c88ad9f9b67d4ff94f44f4e13a057af3bd7849e499cf06c538b951 src/core/ps2/dos9x/kbc.c
 seal 414494ec8393520847014360a9afad1b482d506cc61962530152df7a766d2292 src/core/ps2/dos9x/kbcoutcome.h
-seal 40cf6e1676b0adf5a19d8edb11bf8301902df33ba5b77cb76d8d23dd62fa5bf1 src/core/ps2/dos9x/ps2.c
+seal 51d465b179b5cecee708e7b4ef392b43664f4f1cb68f6f072ea670e767b9502c src/core/ps2/dos9x/ps2.c
 seal 9faed001b2e0b9bf0b0bafe15233c1c23287d5864139096bb4a65378aa9834e1 src/core/ps2/dos9x/ps2host.h
-seal 5704aa2dd964b7d83225d4eb203441ca49d71dac527a9d92ccdfb2398de18e94 src/core/ps2/dos9x/ps2tp.c
+seal 37694b6192c46bb3fa174058fb5182a781664ef31fbff47c70795a1893e778cd src/core/ps2/dos9x/ps2tp.c
 seal 9ac08ab9ce8c11b56f248b865bee9a77979476a27ff0ea736c5e202841c5760c src/core/ps2/dos9x/vmwhost.c
 seal 6f228b4db20bdc8cb518f0bc775c105a6b21b38fe5ee85c253b2ba9f2cddb46b src/core/ps2/mouse.h
-seal 1f2229d4622f4f654f97a1b398f00491bf48cc187b5a60cd347ffbffecec953e src/core/ps2/ntwireclock.h
-seal 8641b73ad87760e92e98ba9f2f3211d3f01e73fa323f7432b42f2208435863e6 src/core/ps2/ps2.h
+seal 1d00874a259bdbd7c2abd2c445bdb0a81e5669a86556293fff38839123d9305d src/core/ps2/ntwireclock.h
+seal 42135a9e04e250ec390f4c3862eac14f61077b7dcec1f3d15630cbb0637919bb src/core/ps2/ps2.h
 seal 992a3e853284294da61da8004f6f2ba28ec59eac249e004df3010b4ea0f5b471 src/core/ps2/ps2priv.h
 seal ad5399289c4d72d4ec551aabb004aaecbc92041fd43c291fb54a036aad114af1 src/core/ps2/stickscroll.h
-seal a1a2618916e88f0e217d265a80e73efcd5d42a52ecc019545c3e9b1ae81d6c22 src/core/ps2/tpguest.h
+seal a03c8c94cf7601320105b353720aeb1e3db731407467a0d434c598302ef9c2e7 src/core/ps2/tpguest.h
 seal 40dab8fb9a9cb53111a9ae40b9f3cd219ada7fb0744686242e52cadfa2b71ac3 src/core/ps2/tpoint.h
-seal eec9f242a74fb6e2adabd0ad4a9cd5be782f5eb50e6086888e33ac673a02c026 src/core/smbus/dos9x/smbf03.h
-seal 078892b38ea36ae9d4799cbae1cd6daa463cc6c6b706fe42c5faf93dbf18719b src/core/smbus/dos9x/smbtp.c
+seal 3873d95f612507ba6a6575d9209a56aecda5ac828ab36ccc48e2e86d1510238d src/core/smbus/dos9x/smbf03.h
+seal f9c559d9b231a82705e1dec8139c33947af39efe26fad0a3a88265870fda717e src/core/smbus/dos9x/smbtp.c
 seal b4d317e5514fef10af7b0fc2c2eb75e7412040e3c29b2a334f8a5fb570d39ff9 src/core/smbus/nt/smbpci.h
-seal 97ccaa92d99893125d712c144caa36339fe87be8e504607bceeba4df7b269388 src/core/smbus/nt/smbtp.h
+seal 77f39d32d6935a07c9ac4c58f52dcf70366d0c88ab3ce71a95579c38aeab6867 src/core/smbus/nt/smbtp.h
 seal 07e259ceea6813b1ccb73db2bd7efc33fa6a03a7a5dfe8c06f2caf3d6dc4fd27 src/core/smbus/nt/smbus.c
 seal fb0c59a55f40da5aa1a06341d5e5529737e5f5e10d2093f879d0e2d69f2f962d src/core/smbus/rmif03.h
+seal f1dfee0eafff10bfb9e76240d9fef010853690cba93a8112001ad0f399a2b030 src/core/status/rdchlive.h
+seal 6d2fc18ce8ea5ae919b4b5e243dc483d44b4f8ba33bede8540dbb590ec7d903b src/core/status/rdchreload.h
 seal 2a3478a3c4d6433e769f090f81976650cb2d7582f11dd8056a8074136c3b973f src/core/status/rdchstat.h
 seal 928aa42170f3a144506c28bf9761599dcd7849fc1435408b46a6438a412f7f36 src/core/store/inifmt.h
 seal 530d736d44013675fd0e8d10e04c04b2e9b6772c728a9a0d86e2f880e7de8585 src/core/store/rdchbind.h
@@ -72,14 +75,15 @@ seal 1887b04d4b4a0039ce1186401f8263d51bf342cfe441e58aa94a2a0b3329440e src/core/t
 seal e30cbf2de8fa7851cac6b85596c266df762770d13a34fefa4a66c78c3f4b96bd src/core/touch/core/descbuild.c
 seal 604dd18266cccb157a0e6949f1c5216019ff96de9c5d5ffc496a15dd8140e2f0 src/core/touch/core/descbuild.h
 seal 982eb4be4c1ebcecf331540d1a359e5e93716c2555de735caad63d3a84b5c3c4 src/core/touch/core/twcfg.c
-seal c66dd0be9c073489dcea1cf5f357f8ebb1df64d97004d190c962b35e8e0d4096 src/core/touch/core/twcore.h
+seal d99d77d05d078d7e83643758f338258f760981fdc0010ea876ee2da64fb4fdb0 src/core/touch/core/twcore.h
 seal 70a19c0e7cc9ae60ae04d2d885468b8237b1bb69191d478899d9c480e9aa6ad2 src/core/touch/core/twgest.c
-seal d6d60d4212e57b3a5893926433edafb365d27ce62e94607bd6076fc1e37089ff src/core/touch/core/twhid.c
+seal c5cc4e0d4eb5ff436e089e246d8cc09870cbec1ad72a4862d07e0bab1a21cee3 src/core/touch/core/twhid.c
+seal 43b998579485bb7ab8961fbce26aa2fb85bedf6f212c9a39483dce4d33f8ffb8 src/core/touch/core/twlive.h
 seal 70dd707c668ec82f9c0d373ef2dd29e0904e700ad70f078319d2b78aa44c1eab src/core/touch/core/twproto.h
 seal aa5f3a6f852c240f987e3c80d5876f6e51408167009c15e03d4deca213b429a5 src/core/touch/core/twser.c
 seal 76927c8db32f34395fb80716263f86c3e1efdd76dd5f4b9975d2c0dad034b91a src/core/touch/elants/telan.h
-seal bf104389ddd7c4a85c9494d2a8023596a2e10fdd379929e1fac24dee184be373 src/core/touch/host/touchhost.c
-seal 21a6c5c746520c1048575d4128994000132db5b55de9a6e7fc33ecc56a9cce26 src/core/touch/host/touchhost.h
+seal 78c9bc2d3a98fda3d9696e5ef3567822624950cc2488cfd81a49fb0dfec4f256 src/core/touch/host/touchhost.c
+seal 97d301732393bf32ca777986ccb078341cdb09f02e8243bbd2a37203fb8d09f9 src/core/touch/host/touchhost.h
 seal 3ab602a157927274432611f0a699ab4899558a8342f12b6789fe65c11c545be6 src/core/touch/vendor/tvendor.h
 seal 876e8fa821738172a90cde4b009ae454c90ff7a0e849f22e95a07136d9d0ccc8 src/core/touch/vendor/tvstart.h
 seal eadfc6369c7d9f2fd64a4debb90a00cf729199a8dc48f20a29bd658eeef1b9ce src/core/touch/wacom/twacom.h
@@ -89,7 +93,7 @@ seal 5cc558c59cf4076dc7c04e2984315d1cf06f4e2ead1283f6e4c1935aafaf6a39 src/dos/co
 seal c3ac4e9bdfb3c92390d31df6d31e9a3d45bc3852be1a940df113a3f11263814b src/dos/core/hidmouse.c
 seal b1a759ed356ce89fddaa5f21e70efe8c6405b9206ba28256b4024b111cdeba3a src/dos/core/hostopt.c
 seal 6305eecda6b288a5b3d153f49a27e386a261469c5c9a5eb8f6df859c3cd3b0c3 src/dos/core/hostopt.h
-seal dea4d4684f2081cb1c75ed816d7ce960862e6aafa3610c40308b2da9f19e0797 src/dos/core/usb.h
+seal a6355937a64da431f5f6e391897cfb9b6bd1a78c7319504ba99a82390c96fb0b src/dos/core/usb.h
 seal 5eb54dba8ffcadc43220afd0b5f223fb5250409d7c380a896ddcf7110190b1e0 src/dos/dosaux.h
 seal 82c80c7b6039cc90aafb6ac323a6af0bbf8a9bf6ef2658290db02293d618bd7e src/dos/win/mouseevents.inc
 seal acb8ea4bb056e65fc5d15e95b0cd99c9bc49a306751dfbe688c48994e5baee6d src/dos/win/wheelroute.h
@@ -103,88 +107,96 @@ seal a6ce464f019bd7350e5345a8b77c8307eb03302efee0056ea7f91f21b9d4e087 src/includ
 seal b3260ed3cefdc292ca74b930b7b6096e65d63cdff8373370b85e689eea74d13d src/include/platfloor.h
 seal 000f6ab1a72a9d15ae94c7e61efa7e3c4e865de980eb01112c0fe7f9b48e4f70 src/include/platfloor.inc
 seal 574d6a1209296a093986da1286d1160852531f025424638e17af3f300ddf0a1e src/include/ps2reg.h
-seal 58f29834102f8f4bff74755931753c60a9d878ba872ebf0b11bf2d88146b1a19 src/include/ptpcfg.h
-seal 8b3e4a0c16169ce78f677bad8237c9a51a93a24c23b955601312253ffa27e47b src/include/rdchctl.h
+seal 23c238816cdeb9e2b58d3307460af4d498ff703e64462a12692328c627865b2e src/include/ptpcfg.h
+seal 32c252980d339a539f81845c2980060c800650effa43f8cced7ac8e16919ab46 src/include/ptpgain.h
+seal 53fa25eee11afa10d0c25c4a51a0d9d82baba1b8e4ac1c2b61dd216fe9ecb78d src/include/rdchctl.h
 seal 4e65b96f88c194acfa8c5bfd3268340e5df39e4a7f7ceaaae7438a78f14bb48f src/include/rdchdiag.h
 seal f488b3151dfa93b37db73f0f224218592d7f009ad66c799abb7879c06c666745 src/include/rdchmonstop.h
 seal 131b421b372e93f34655c3409f1b7a801efd9790caaa4712704c463ccc4b2cb7 src/include/rdchpeer.h
 seal 6ef5eb0fc1578f6b0258666d7780524fba8e01910f3e69f56600b8a6305744c3 src/include/rdchproduct.h
 seal 3e0180757f2b5795f7b26f97b7a49a75e12a7099930177af8c7c8daf7874c125 src/include/rdchsession.h
-seal 98bcb36f132b102a3c7d7044df388a6a5028f238e8bb7cc759e2144cb6506b05 src/include/rdchset.h
-seal c6d62e2c25dbfe8303cd85f6d5940cb889e0a114f55de08de832c073d6c5e548 src/include/rdchver.h
+seal 5c2b4d502694b8791732d051669f624c7394a36f92236ff16fd148ce6ad90aeb src/include/rdchset.h
+seal f56b46d98e58f05b94436ef26dc012aa9931a3fd4565a6b017d9c49823808ba7 src/include/rdchver.h
 seal 184a74173056e03e9384c9d00dd37a1fc7bbc228c5f5f93acb315e3ca077d0e8 src/include/rdcscreen95.h
 seal fe3d16e370ed16a16d72c3e8cf9b9201e971bcae97a4569148d5219a3ff8305d src/include/rdctctl.h
 seal 1dcde73c5e1aa89129db227400747337e6603a11836a515dbe0a208613ae6545 src/include/touch.h
 seal e33435309846d1fe8bf76740e5954c5ef4c322f3931861051d2aa8c7e4e7ef23 src/include/wh_host.h
 seal 950359038e291980e991cb7e79f2e259eb1bdf62c294b27dc1ff55ae46123303 src/include/wh_transport.h
 seal 317dc945aed8aae311fd24711cf92c45531b3a5205b029abdf06ed132b0402c4 src/include/wh_types.h
-seal 07a85b55cf5d0c3b2554f28f992c2faa366f188e80fce355ae40c312a58ec703 src/nt/calnt.h
-seal ea62bf6228a0b1ad375a99c97dccaeba2111f19cd0ee999e1f55e394f033d4ac src/nt/img_hidi.c
-seal d8dc6bdf351d6190d960731efa95bd4714c20f9ec67f57fe39c5bceb98fe8ea5 src/nt/img_ps2.c
-seal 353606761c7186cebafb27bcb96c80940f3c0725e75bc14bb4484715ac001c16 src/nt/img_smb.c
-seal 7c3f05433d8fb40dcfab244897f92b8b240df8cee78595815d3c30ea0b08864b src/nt/img_tser.c
-seal d69dd2e4d372a9068a09479f08d94941f2479f3b2fa99e4e5e89d625f38a7bc2 src/nt/ntinput.c
+seal e6d5b72a6bfc844b10e85a08c6aa7da443378d34683cc7d15d898b83ef96e763 src/nt/calnt.h
+seal 95842748a5e814154c17cd9c06a3f4dfd7548b0e22b00eee804a70e73e6a2b38 src/nt/img_hidi.c
+seal 92c228f7a9bf0549b542c4826df9a0a7f02f50082d2a303d54844ff4e9bc62c4 src/nt/img_ps2.c
+seal 0727d5eaf4471db3118bf24bebd61718e2f9ee363efae6637ec83c53c1f9b7ee src/nt/img_smb.c
+seal e9626f0bb5a24c98129fc74b8124c32dd0f869a38c2b194a7d5c677f419e083f src/nt/img_tser.c
+seal 51d251d4216396bed584c31f17d1c755a9e3d1e0c060b33ac4b4db43d314cb5c src/nt/ntinput.c
 seal 7e1ae30422bc31ca1e7574e8abeee58129de75393c170ca04df879a8119c4bc1 src/nt/padids.h
 seal 0bf44407d280075bbca96f7348b7bb2adace1ba352f39f8b87e99194f9fe97d6 src/nt/padif.h
-seal 240a1bd2a77bfa6061a0c4f024040f9bc265ee78dc92d6ea991c9df4436f12cb src/nt/ps2/ntps2.c
+seal a35643c22c43a1a35878b7f4197dd6aaaacf6edd413fe2c26ffda98b28b1e917 src/nt/ps2/ntps2.c
 seal d05f421c5be27ae5a0007caad505bb57d89d51b32ac2a9c02efd5805aec75863 src/nt/ps2/wdmps2.c
-seal f68c36bea9666d380f6943fe9bfbc9cde8520a0d06efa23cf524ee9c41973a2a src/nt/rdchctl_nt.h
-seal f6538207be520895ee206f6e552a4cf4ba8d33eac08b07753ce1751a8384bc40 src/nt/rdchsetrd.h
+seal f8c00d7e1fefca700180e1049f6b84d57d8201dae23b55e0a8edb430e8b6b9ff src/nt/rdchctl_nt.h
+seal 7ce0a9de21cc51bb6064e572ec02f3b7ae4bc0d5334dfd122181469ff21f6c49 src/nt/rdchsetrd.h
 seal 17e83a1701d3fb92d128fea62d2bf34ed1e9aacba100803a647511bba8daf317 src/nt/rdcpinch.h
 seal 81514454fe56d513b002cb0e7964d39407cd797bbd8b2f0c19f796dd25ff0a8a src/nt/rdcrefuse.h
 seal 1693aad8b4c31eef60938aa890fdeefa7ab2fbf489ee2e3ba0a59a915f0dd63f src/nt/rdctser.h
 seal ee2f3958c42d82756f918a24fc022ab051944c7244b7fe25a1e98e807f93aa51 src/nt/setup/calrecord.h
 seal 56f69d41b7ce6b32bd7dbd13e180b08575c87c5bb42ecd848f8747281ca3b82e src/nt/setup/padids.h
-seal 699a10ce26f90901270f2d51bee92acac5657f44597a4679d79832baf91c0b25 src/nt/setup/portrestart.c
+seal 5b7e0735affb18fda32c0fd89f16975457c44754bd941e43161e5689dd8d450b src/nt/setup/portrestart.c
+seal 91405374c3ea1558a40bb8ac8f685d378e250eca44e3b23c60f021fb12b367ed src/nt/setup/progdir.h
 seal 0de76c5b427d450d103a98a0f1659147ba3dff81161f16fdb7755c82d2177f25 src/nt/setup/realsys.h
 seal b5981b910ae26bfcde4e183eaad7ce4311bb478ee2f51c920f695be8336408a5 src/nt/setup/restartlogic.h
-seal 6813ee19b1e296dc1e9e93a35e976c8d9baaa2c42a35dae11984df8915c70412 src/nt/setup/setupcore.h
+seal 99c521b43cbd159ef81908d7d8060ad6fc26c0a9d2d38b62e26e9befd40858d2 src/nt/setup/setupargs.h
+seal db089ceb585b9612007a46ddecba24305cfbfe91ce70780a059d70cb5294435b src/nt/setup/setupcore.h
 seal 53be50d99bb6f401c2abd630a2df62ccea93ee013469a282d6a6d3b74daf8a7b src/nt/setup/setupdevs.h
 seal 02896a16176d460999f0cd4a96bac72eee608d18d829928e9c46f343b1e0101e src/nt/setup/setuplog.c
 seal 9c006a51983d4a54b4215a915799f173f7a75b2e54150da29d3be29e5a82e488 src/nt/setup/setuplog.h
-seal 6b1154fc3f0fd62c67beef2742dc64c892a63d56377e11c009a93e72dd4c16ef src/nt/setup/setupreal.h
-seal 75e6dcc046202c3ab872a55c817a8c07d048f209212214ea78e0c6d74efd1cf5 src/nt/setup/setupui.h
+seal ade26a0ed6e59bda3b637a3dc0011b5acec2fdc4e0fa663c3dcfe06d4db8087a src/nt/setup/setupreal.h
+seal afba5d9714a4bc445e6e8618fc7a9528bd9e6917b524f18bcc78c4b823efae6d src/nt/setup/setupui.h
 seal ffbb1a410586ba9b1077e0397b9897f6ddd82cf9cdb44f12c9bd77584fd994cc src/nt/setup/toolhelp64.h
 seal ae08876d8c7c59726557953ce14816c1b140c056e765f0eb1c1287664e929126 src/nt/twntser.c
 seal 87a661434dbbce4a5068105a2eb04b059390e494a1b7897d73cdf341cec4edc7 src/nt/usbinput.h
 seal a6dd4d15f64a6df639b152e91d50790ead6d2a632fce642642e40c90f40cae9c src/nt/vmw64.asm
 seal 8c621a05a607b893b3089805553c4e4dc8687c3fcc6243dfcdb4f5145ce04986 src/nt/vmwhost.c
-seal 0b0f36f7c504f64dedbc68f5a943b15d9c6190101c13b58050062b1479271de2 src/nt/wdm/wdmhidi.c
-seal a67c932e7fbafab319aa0de4570875e4e0ce48dcdec35ce656f1989778a0ef14 src/nt/wdm/wdmps2.c
-seal ef803bdecafdecb185cb0e5b633f177d82a8d720aa48a75c88bb858b5e66da54 src/nt/wdm/wdmsmb.c
+seal 51594dd803fde6c1f1f1497ef0239a23a5311fa3251124e4bd90941c28863158 src/nt/wdm/wdmhidi.c
+seal 5faf9583f01e4fcc86407f749efd7d9b0cfe4f0e9e223ab8298286ed1769126a src/nt/wdm/wdmps2.c
+seal 6d19021e2827cd6007edf73f1a5c9366ea6f21df074a9fbfee572224d64a9975 src/nt/wdm/wdmsmb.c
 seal d23c2c60b8c5c8ba3f38112251918de2bc5da300c02d805d53339159b243efce src/vxd/coexist.h
 seal 0cb54571d988bd54cfdcea2dd259fbd9a1594ec4fc6148d353f8f185e47bdb64 src/vxd/hidlog.c
 seal 34ed10b086863cf93808696548a36d6f1aba2c82a0e508d780341ebb98cb9864 src/vxd/hidlog.h
 seal d98927b1707b2dbc2b8812c764f0de95dd9b678a3827927f9340a06a9d74f313 src/vxd/installer/mouseini.h
 seal c702cb406f8d8d2824d97bfd3efac7a61f7e9dd517aac91d0a7049af45fb12fa src/vxd/installer/ps2pre.h
+seal 9579fd4f678bf9c0c95c642ad3d54acae88fb2675fae82972d154c1f8c00c6ce src/vxd/installer/rdchup.h
 seal 4e9c172e4551c2197d42a87c65ce42defe262e04543e91e519767c9509acd511 src/vxd/installer/s9xargs.h
-seal 4add385b2b69610f553f01eac03c80a5f087af1061d6eef045d5cf87831bad9e src/vxd/installer/s9xdlg.h
-seal f2c961740f13796590162a94d245ed2036441c5cf3dfdc95cae968823275bbaf src/vxd/installer/s9xmain.c
-seal 9b33c306cf4875f3b50eae96cb7f65f1958b4364fad27f15956a18e5f76d35c4 src/vxd/installer/s9xsys.h
-seal 5bc3e8b9dcbb3e9109953b4cddf6c94f1234b11c0cc8e539337669c6acabb5b1 src/vxd/installer/s9xwin.h
+seal 3ab2a0ab5fb82383be5c8819482725c4ff66a5bab55f183f290f8c45e358e9b6 src/vxd/installer/s9xeng.h
+seal 8f1b7d51621af6c7ad18330ee56ca33b46d6a3f76d66360162b4be1a0af3e795 src/vxd/installer/s9xmain.c
+seal 4a959b280b53a0ff3e3ec11ac45104baa1c25c729bfc2c5cf6fd8e2c44696db0 src/vxd/installer/s9xsys.h
+seal 08e6256edc086aea0a1f77a3f2cf425d650cec18c3b8b7cf9a5922db6351f8d8 src/vxd/installer/s9xview.h
+seal 5f79416485943f468651566044b901f3306cc8d4e8b6af1dc541c5cb8f212d04 src/vxd/installer/s9xwin.h
 seal ceb67aa50a039bc0c07f081a6d3dc364823eb38f25bae96554672c7030a1b997 src/vxd/installer/setupini.h
 seal f42176653ca7d411f7f7d6dc2ce61a24bc4e04b28fdece560fd3af93a576f9cc src/vxd/installer/winfix.h
 seal f16ff4ecac9a250539e95394498b98a2f8db5175eba708754a37375271b3e664 src/vxd/installer/winsetup.c
 seal cc8d0b00c642f6bb4ff43e22d5c7c607fc44e2f8412a2510f4a2235de842a3fd src/vxd/pad95/pad95.asm
-seal 3c7e3ea19daf4ae3688ee7c66deb3a462342af48dba0d3fdb82d5d4bc3bf8bc7 src/vxd/platvxd.c
+seal 4254408bb49daf0fb864175a80b9cd9a9a45d75f7cb6936b148f5bbd8b78b2fd src/vxd/platvxd.c
 seal e3955cd313d51693fb02ffde0fdc867b5258ee73b19b6ec6f8509d439760fcd0 src/vxd/pnp.c
 seal 751fcd467c39264715cd398fedd5b19317d8faa3ef51cb7b73b944c4dd1469b3 src/vxd/pnpin.c
 seal 36b463356a8ed4fb0eb1aaff5d9a99030a0cd2d49f2299d907efa4ad083b399f src/vxd/pnpint.h
 seal a64b0f387ed38471004911217d58048fa04ff90396ae8f524615e83317781f43 src/vxd/ps2aux.h
 seal 3f7ed76f4c7a7a471ee9dcbc6cdadccc182f82b836953b7b63dce5609df5b3c6 src/vxd/screensink.h
-seal 5f9a8af96219d1823ec7fcf0ed6ee981d20f39301822b586e4cec9fd44791f77 src/vxd/sertouch.c
+seal 0c5fd5ee0ce206255ccd12cffb4daac6772279ec0f9aa2ebbdbbbb20de595003 src/vxd/sertouch.c
 seal c323243be8e8d2e6e9ed08bab7a612b0e83793eeb614636d876f32b8363343d9 src/vxd/sertouch.h
 seal ccb8cd6645da7ce5292e4b6df21cacac628b4cc83f7bc863e7df6ed4011674c3 src/vxd/vmfix.asm
 seal 64dfa2d701923f2c92be56d47141218afe81ed21d9d2c0fb038c6374387b2a47 src/vxd/vmfix.h
 seal 91f3402f77d9a2b21454eed63e19f97542a4e52dcde62af3456bbec23407911b src/vxd/vxdcal.h
-seal fe95e6fb058295d54944077fac4bbfa663f48e042f5d10a2ba35b6a1ec31c48a src/vxd/vxddiag.c
+seal e81b901536eff646545a6b13ce853e5343efee36f18fc6de923919f37d83f220 src/vxd/vxddiag.c
 seal 9ed9b06fc6c2277e9dc544566f5697f8b87b0c9db358bd3676b96d2bf4dce6a8 src/vxd/vxddiag.h
 seal db3c603a3cb2bbd3672da471e8d27ff103258d0f85f8804f74c97b8dd6474acc src/vxd/vxdent.asm
 seal 49631eb56b4772437a11d7e27bc59f4cc75aecfaad9b753990dbc9d242f60190 src/vxd/vxdhost.h
+seal 8a91203d95814d7b269564e7fafb408b3a5b1b61e34ed464b64bad292a121823 src/vxd/vxdlive.h
+seal f53827e43147ea5557841e3433f4caf4604467ad0332ec02ba1af136d35d3d65 src/vxd/vxdlive.inc
+seal af7eaa2df8173d28895c840619c75e4bd394d24680345fce9568a63e93b1df06 src/vxd/vxdreload.inc
 seal 1b513cdfedf288683a596753258d74c3b09ec0e848e256c2b264ff14121320cc src/vxd/vxdslot.h
 seal 38a62704e6fb9db757fc98008fe574672478babf19e48c86bf5dba2b246e6551 src/vxd/vxdsnap-answer.inc
 seal 67a029c584854df76376f6e90356c852f406e3029329e438b1723c7a347c99cf src/vxd/vxdsnap.inc
-seal 13ed55831dd6d55cc1b762290a8f0500a56be10bc7cf28b1da05d658d9e1c2fb src/vxd/vxdstatus.inc
+seal 35600510bdac75b3165a2802856f945732d19bf1d39b8e09e0b2212d3e119246 src/vxd/vxdstatus.inc
 seal cf39fe2d12d78f93a50981b5d396fce3e2c1b6ae9facbafec009057227cbdd0f src/wdm/pad/rdcupbr.h
 seal bf86c0997e80f58329de1e10ed61917cd0b96891f3684d4d9a11de29890a4c13 src/wdm/pad/rdcupdco.h
 seal 36f2f7dc5b27657040607879d1725f6300f2d69d753d353172dd73146ade9250 src/wdm/pad/rdcupddt.c
@@ -193,7 +205,7 @@ seal 1d0ed363ed7e93069e23f9e9e819fe6513d9f964445347f777c0d7234eb1cb09 src/wdm/pa
 seal 8742eb87e7fe699f57dabc96400396ae64a7d9ba763159ef78f160ab6267b699 src/wdm/pad/rdcupv95.c
 seal 249d478a57e98198b6552d822d2dbb99cb3aa3814c4605c0483a1cf25641d770 src/wdm/pad/rdcupv95.h
 seal 25bd91797cc89369091f94d33bc7553b4fb4a6bccbfbcf366b9990902db565f2 src/wdm/rdcscreen95.c
-seal ec0aa46c77ce0357a2761c661e8dda44e4902cb62821d30f5bfb078364e41063 src/wdm/rdctouch.c
+seal d81fe426586d1f2828b1ea2784395f23efeed0d10c37e045847171f81933c0b9 src/wdm/rdctouch.c
 seal fb1c921927fa7354ae23082597fcef4bea07c8ddd5b5a60e46b299fa69172e8f src/wdm/usbpad/winusbnt.h
 seal b8b2579230736a8e9f752497bf808198bb0d5cc5530ffe9db44a2d4dc63d39ee src/win32/calcli/calcore.c
 seal 44d6678c5da1d150cf48087b9ebdb2240a1bf169db2852889fce96f7c03dfb01 src/win32/calcli/calcore.h
@@ -201,7 +213,7 @@ seal 0b497039ac6fecbaa4ef5b8e5e3e8a4971b8be0cfb88ef4efd867300f0e083fb src/win32/
 seal 8e62649793b771c1aea4512427d4c60d7f5a18eec7e5bd69c3d3f46e251ce6d9 src/win32/calcli/calflow.h
 seal 96ee8774fc36416721c0b9bec3d9a87b4b04a26f0f82d1690080dcb7b05a6824 src/win32/calcli/callink.c
 seal 5e859632dec5d4ec61caa6831d8986ad59b3b8f97a4090fcdff2bae56bed80cc src/win32/calcli/callink.h
-seal 812a20fea20b272372b005f907c7df74561dbfd96c20fb314c47d839543dbbbf src/win32/calcli/calmain.c
+seal c2caa164f2049a04cc50f49d530f83c4d13b3388f9cc716eda53770c7207ac19 src/win32/calcli/calmain.c
 seal 9bd83551b09e41697913865d3f01d4fe3eaeae9b21a157cc6f1ad67328b0be60 src/win32/calcli/calmain.h
 seal 834d9f632162b8e6de93f8239897990f4511ca8cd7f2448fa6801a787cd18466 src/win32/calcli/calpipe.c
 seal f9841f0f95a0dbe419d24fc9c4f892526fa34e413665a5f3c2ad4df9b92a7d0b src/win32/calcli/calserialreg.c
@@ -214,8 +226,9 @@ seal 3b7bd5f29b8d169881331ec8b5c647ac22795279a75e5fa02b77bcc3073c3220 src/win32/
 seal c0b12dd9a5ef37fde06b95c5f0ac1ab1f3814e7460e54eccf84f8d57811f05b0 src/win32/calcli/calui.h
 seal ef5d5937cc6cf59073079dabd216f4ab70daed69556688a888c8de43a8268985 src/win32/calcli/calui_logic.c
 seal 74cf0aaeb49eea62e3f218be4eef5d87d23b5af230247d3bdb0a0218a8b0fcb4 src/win32/calcli/calui_logic.h
-seal 27c903da9f7090514e0150f503622a51be7c7c46107ffcdcf4215b46995823b0 src/win32/client.c
-seal a6c32c262ebba83bbff8fce63715ebdcc843832ed561400d68a265254a7437db src/win32/client.h
+seal d23ea15d60bead49ee257a60d3331140121eee4a7d4551d73846f46bc2fb169a src/win32/client.c
+seal 13b8b298611ef694d297586d2104337e43080cc4aa399c1d007479070e414982 src/win32/client.h
+seal 5876cb4b06623f76b79a05c81f3a874baa4cb6103d18b7532ec89c02da186863 src/win32/padmodel.h
 seal 737b1a687760251aafb086d3a0327d0b2ddc95a597fca3a8b742eb35819f5daa src/win32/privacy.c
 seal 031ec1dc5f5de72650b1ea58f3f4f05028edd5aa96631d07c9229bc2685ebfbd src/win32/privacy.h
 seal 0370d7cc172b1ab6eb0dc8919e6a4acbdfc5b33ca533bd7f351e9c213537cfd0 src/win32/rdchmon/monio.h
@@ -223,12 +236,14 @@ seal 3c0fa362d1e6250bc8a1be06953f90ebd5d1c0746f65fa8fbd7e99603ed49340 src/win32/
 seal 6bd4a16419081671d7be3e8a74de5ded5fb041752e5777fb91c95582ba1ce8d1 src/win32/rdchmon/monlogic.h
 seal 33cca0b96e3afc287b1f9eb45dfa349f00349630dab562b3bd6d638b02ce7ec8 src/win32/rdchmon/monpipe.c
 seal 8fedbb72c85d32f17c6000833764d54308e43084789fb11ab5e48d2c4b891234 src/win32/rdchmon/monscroll.h
-seal 2788601f4d8fc1521120ff99ced47d4d6fd4e72685c8b2d149961de801a0c67c src/win32/rdchmon/monserial.c
-seal b75a190356baccf761daae9b514380b4464d29e6ab4586b6b1ea4ee156dba0fd src/win32/rdchmon/monserial.h
+seal 61b7df45b76dd99391a7119fd233b6689386e03defffe7ffcfaf487dec8bd040 src/win32/rdchmon/monserial.c
+seal 49f48379c3ce9f5b68e18d8bfbf3d30ded7233515fed05d0989385acf98f2bfb src/win32/rdchmon/monserial.h
+seal 02bd7c6c69103b7906280fde4383a13cc3d37a6f6e5397e088ee0f40a43bfb5a src/win32/rdchmon/monsound.c
+seal 2a887eac0f687903cf15746631503b8e21e858276aa23c2fe675e4053eaa5ab5 src/win32/rdchmon/monsound.h
 seal 688ed4d466a54135cc00aa92d5d54f3a885ba28538588574e378c6bd6fb17562 src/win32/rdchmon/monstream.c
 seal 3b46cc228cca50022c22a199f56d929920c0cc40636104f2cafef09c711dc58d src/win32/rdchmon/monstream.h
-seal 5f4100c3e85e4db4a0e3553bc2ac350efa29d9b6c774a713e5e4a534aabada29 src/win32/rdchmon/montray.h
-seal 0ebb91ebbee1799bca91e3195b4b5707627080238022e12546dcc253cd8a3e52 src/win32/rdchmon/rdchmon.c
+seal 9df7e9dc951de1b7d2be7eadaab3d715b1fc1d476194208b9f6bc2b586bc2f50 src/win32/rdchmon/montray.h
+seal 92c8980aa3f716bfab78140ee4aad8675c69ad9325ce2976a3356335c8cc200d src/win32/rdchmon/rdchmon.c
 seal e15fa9b30385114228232a3d23cbca72d5b00f28779d45376b02f35085ba5b83 src/win32/rdchmon/rdchmon_ioctl.h
 seal c799a98e4adb73b6f66bec93bd2e784aa3ad28b5b8977c4c83dfbcc5a6c3eda5 src/win32/rdchmon/serialwire.h
 seal ee3288887152f966f522be5f88d56d37dc8309ab92f7d1180a87a52fec8b07c6 src/win32/report.h
@@ -236,16 +251,35 @@ seal b4c8c48e36cf45689979b71b6e253b5a6b5b7f6e92ffe14c9da1b7b5405ee34b src/win32/
 seal 4150890511826dc6c17a76bd90486528b535c03fd64e0db0318aed2fb8bfde1c src/win32/sertouch.c
 seal 5ab64695edaadbd79f318173198855a970e31199fe1391cc20daf035143da9d0 src/win32/sertouch.h
 seal c0eb047f4a2d059dde0334562905b429088a2adc0118c159217d751422a4e1bb src/win32/setupallow.h
-seal 4537d11accc790f9d113fe8b7cc187b259e567971773299c4db0dc7b5379866c src/win32/setupwiz/setupwiz.h
-seal 03410efec432edb15a9670fc2226ab63a2d60d394ab76e471c3fa810923822f5 src/win32/setupwiz/wizflow.h
-seal c89b4552d671ae56d2aa2e175fe3f5eeef2089a8f5dc008c3955cb559b4e3cab src/win32/setupwiz/wizradio.h
+seal f5b0505ca8bd82e548559d6002bafe87a3abdcd0b7a549f130e69073a3da5abc src/win32/setupwiz/demo/pretend.h
+seal 2a7d0df82d81924cc94e3ffd0637886e9722f4b45d70c1c21cfc13d03fa73c8f src/win32/setupwiz/demo/t_wizwin.c
+seal 5d21949e53f12ae00cdde409b5a1d4fc79adc08352b095d4c42c31d1bee98940 src/win32/setupwiz/demo/wizdemo.c
+seal 61c5de4ab1066a2edbbd069267c147d95b39c04ea4dc8d14483c05025e916f82 src/win32/setupwiz/wizbrowse.h
+seal f7ed53f9598e11bfe7cac8989ae1b4cf294873fde2797fedd712849818ec237d src/win32/setupwiz/wizdata.h
+seal 33dee2e3968d5db18cca219dac936484798217bc133df6530fc3c46e063264e5 src/win32/setupwiz/wizpage.h
+seal 7c10fb25c67b81ce6e0d446dbbe0ad740fd70402ce3f3a38c5999dd6715c534e src/win32/setupwiz/wizraise.h
+seal bb315cbf25d04fc693b42a8e00098dc4353f7e4484e93187bccff16086518921 src/win32/setupwiz/wizwin.c
+seal e582c143ab915a6723f7ed9ad1909409753a737ba6e28eafcda1ae8c91a978ad src/win32/setupwiz/wizwin.h
 seal 7ee142ba9f166fd459765891c7571150f73f209715e1ca3cccc0bcfe9deb1df2 src/win32/store/winapi.h
 seal dcd5e1581b4c51709de0dedc1b0f5c60d43cd82bcb003e9e4ef62fa71625e078 src/win32/store/winapi_real.c
 seal 718865923e9ee953c5bd2690ab0c7892cd604545c982ffb54aa061c41bdf4ee1 src/win32/store/winstore.h
+seal 812cea3ca795ec3aeb9ad7e88cb07d4b88e4ee1e41f8e0b30aff5026da0169fe src/win32/touchsound.h
+seal 2ca60716be2fe6879511b904a2d420b9d6805fd3d1e52f2e75976176310a7af4 src/win32/ui/uidemo.c
+seal 46e45f7aebd22810d22447d2ecab8999232d88be09eee555dfe3deb6848dcd5e src/win32/ui/uikit.h
+seal d512f0697646ec10c1f4a0cc09aa5f82939c208e51eaf13b47fdc2bde1624caa src/win32/ui/uilive.h
+seal e64bfb29c5d237ebd9d7171eab004add11d8dcae301598407f32e31ebe41f802 src/win32/ui/uimodel.h
+seal ffbd43b8e8878559e31cda0068c7d9c7b762e7fdc228329aae01803429f940e0 src/win32/ui/uipages.h
+seal b27bbde677c2cc1a40e655026cea4448c88fc0edc17abe1e1f974318c333e8dd src/win32/ui/uiwin.c
+seal 758cd0ac88ae9fffdadd9269b95d45669548be02f265d358733bd25da0f8a20a src/win32/ui/uiwin.h
 seal b6adec1e49dcf8dd26a4f06d8ef8adb96b9dbe8c2679166c86070a381970d8c4 src/win32/winregdword.h
+use src/core/engine/dos9x/ptp.c src/core/status/rdchlive.c rdch_live_fill
+use src/core/engine/dos9x/ptp.c src/core/status/rdchlive.c rdch_live_pointer
+use src/core/engine/dos9x/ptp.c src/core/status/rdchlive.c rdch_live_row
+use src/core/engine/dos9x/ptp.c src/core/status/rdchlive.c rdch_live_touch
 use src/core/engine/dos9x/ptp.c src/nt/setup/pnpinst.c memset
 use src/core/engine/dos9x/ptp.c src/wdm/ntcrt.c memcpy
 use src/core/engine/dos9x/ptp.c src/wdm/ntcrt.c memset
+use src/core/engine/nt/ptp.c src/core/status/rdchlive.c rdch_live_row
 use src/core/engine/nt/ptp.c src/core/usbpad/upad.c HidExtMouse
 use src/core/engine/nt/ptp.c src/core/usbpad/upad.c RdcAgentPinchRoute
 use src/core/engine/nt/ptp.c src/core/usbpad/upad.c RdcAgentPinchZoom
@@ -255,7 +289,6 @@ use src/core/engine/nt/ptp.c src/nt/rdchset.c RdcGetConfig
 use src/core/engine/nt/ptp.c src/nt/setup/pnpinst.c memset
 use src/core/engine/nt/ptp.c src/wdm/ntcrt.c memcpy
 use src/core/engine/nt/ptp.c src/wdm/ntcrt.c memset
-use src/core/engine/nt/ptp.c src/wdm/usbpad/rdcutpos.c OsGetConfig
 use src/core/engine/nt/ptp.c src/wdm/usbpad/rdcutpos.c OsLock
 use src/core/engine/nt/ptp.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/core/engine/nt/ptp.c src/wdm/usbpad/rdcutpos.c OsUnlock
@@ -264,6 +297,11 @@ use src/core/engine/nt/ptp.c src/wdm/usbpad/rdcutpos.c UsbLog
 use src/core/engine/nt/ptp.c src/wdm/usbpad/rdcutpos.c UsbMemCpy
 use src/core/engine/nt/ptp.c src/wdm/usbpad/rdcutpos.c UsbMemSet
 use src/core/hid/nt/hidin.c src/core/calib/calibfeed.c rdch_cap_feed_skip
+use src/core/hid/nt/hidin.c src/core/status/rdchlive.c rdch_live_fill
+use src/core/hid/nt/hidin.c src/core/status/rdchlive.c rdch_live_key
+use src/core/hid/nt/hidin.c src/core/status/rdchlive.c rdch_live_pointer
+use src/core/hid/nt/hidin.c src/core/status/rdchlive.c rdch_live_row
+use src/core/hid/nt/hidin.c src/core/status/rdchlive.c rdch_live_touch
 use src/core/hid/nt/hidin.c src/nt/calnt.c NtCalFrame
 use src/core/hid/nt/hidin.c src/nt/calnt.c NtCalHeld
 use src/core/hid/nt/hidin.c src/nt/calnt.c NtCalRow
@@ -291,12 +329,18 @@ use src/core/i2chid/dos9x/i2c-cal.inc src/wdm/ntcrt.c memcpy
 use src/core/i2chid/dos9x/i2c-cal.inc src/wdm/ntcrt.c memset
 use src/core/i2chid/dos9x/i2c-client.inc src/nt/setup/pnpinst.c memset
 use src/core/i2chid/dos9x/i2c-client.inc src/wdm/ntcrt.c memset
+use src/core/i2chid/dos9x/i2c.c src/core/status/rdchlive.c rdch_live_fill
+use src/core/i2chid/dos9x/i2c.c src/core/status/rdchlive.c rdch_live_key
+use src/core/i2chid/dos9x/i2c.c src/core/status/rdchlive.c rdch_live_pointer
+use src/core/i2chid/dos9x/i2c.c src/core/status/rdchlive.c rdch_live_row
 use src/core/i2chid/dos9x/i2c.c src/nt/setup/pnpinst.c memset
 use src/core/i2chid/dos9x/i2c.c src/vxd/vxdcal.c vxdcal_capturing
+use src/core/i2chid/dos9x/i2c.c src/wdm/ntcrt.c memcmp
 use src/core/i2chid/dos9x/i2c.c src/wdm/ntcrt.c memcpy
 use src/core/i2chid/dos9x/i2c.c src/wdm/ntcrt.c memset
 use src/core/i2chid/nt/i2chid.c src/core/i2chid/quirks/i2cquirk.c i2cq_lookup
 use src/core/i2chid/nt/i2chid.c src/core/i2chid/quirks/i2cquirk.c i2cq_plan_of
+use src/core/i2chid/nt/i2chid.c src/core/status/rdchlive.c rdch_live_row
 use src/core/i2chid/nt/i2chid.c src/core/store/rdchbind.c rdch_bind_i2c
 use src/core/i2chid/nt/i2chid.c src/core/touch/elants/telan.c te_fw_version_ok
 use src/core/i2chid/nt/i2chid.c src/core/touch/elants/telan.c te_hello_kind
@@ -330,6 +374,9 @@ use src/core/ps2/dos9x/ps2.c src/core/ps2/mouse.c wh_ps2_reset
 use src/core/ps2/dos9x/ps2.c src/core/ps2/mouse.c wh_ps2_reset_notice
 use src/core/ps2/dos9x/ps2.c src/core/ps2/tpoint.c TpDetectRoute
 use src/core/ps2/dos9x/ps2.c src/core/ps2/tpoint.c TpStart
+use src/core/ps2/dos9x/ps2.c src/core/status/rdchlive.c rdch_live_fill
+use src/core/ps2/dos9x/ps2.c src/core/status/rdchlive.c rdch_live_pointer
+use src/core/ps2/dos9x/ps2.c src/core/status/rdchlive.c rdch_live_row
 use src/core/ps2/dos9x/ps2.c src/nt/setup/pnpinst.c memset
 use src/core/ps2/dos9x/ps2.c src/wdm/ntcrt.c memset
 use src/core/ps2/dos9x/ps2tp.c src/core/ps2/alps.c Ps2AlpsV2Guest
@@ -354,6 +401,9 @@ use src/core/ps2/dos9x/ps2tp.c src/core/ps2/ps2.c Ps2Sliced
 use src/core/ps2/dos9x/ps2tp.c src/core/ps2/tpoint.c TpDescribe
 use src/core/ps2/dos9x/ps2tp.c src/core/ps2/tpoint.c TpDetectRoute
 use src/core/ps2/dos9x/ps2tp.c src/core/ps2/tpoint.c TpStart
+use src/core/ps2/dos9x/ps2tp.c src/core/status/rdchlive.c rdch_live_fill
+use src/core/ps2/dos9x/ps2tp.c src/core/status/rdchlive.c rdch_live_pointer
+use src/core/ps2/dos9x/ps2tp.c src/core/status/rdchlive.c rdch_live_row
 use src/core/ps2/dos9x/ps2tp.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/core/ps2/elan.c src/nt/ps2/ntps2.c wh_stall_us
 use src/core/ps2/elan.c src/vxd/pnpin.c wh_ps2_identity
@@ -372,12 +422,14 @@ use src/core/ps2/ps2opt.c src/nt/ps2/ntps2.c wh_ps2_send_once
 use src/core/ps2/ps2opt.c src/vxd/pnpin.c wh_ps2_identity
 use src/core/ps2/sentelic.c src/nt/ps2/ntps2.c wh_ps2_send_once
 use src/core/ps2/tpguest.c src/nt/ps2/ntps2.c Ps2ProbeTimeMs
+use src/core/smbus/dos9x/smbf03.c src/vxd/platvxd.c plat_ms
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Activity
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Ask
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Due
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Feed
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Found
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Keys
+use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Live
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Lost
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Pad
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/dos9x/smbf03.c SmbF03Read
@@ -392,14 +444,21 @@ use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Hush
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03ReplayPending
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Stalled
 use src/core/smbus/dos9x/smbtp.c src/core/smbus/rmif03.c RmiF03Unasked
+use src/core/smbus/dos9x/smbtp.c src/core/status/rdchlive.c rdch_live_fill
+use src/core/smbus/dos9x/smbtp.c src/core/status/rdchlive.c rdch_live_row
 use src/core/smbus/dos9x/smbtp.c src/nt/setup/pnpinst.c memset
 use src/core/smbus/dos9x/smbtp.c src/wdm/ntcrt.c memcpy
 use src/core/smbus/dos9x/smbtp.c src/wdm/ntcrt.c memset
 use src/core/smbus/nt/smbtp.c src/core/engine/nt/ptp.c PtpInit
+use src/core/smbus/nt/smbtp.c src/core/engine/nt/ptp.c PtpLive
 use src/core/smbus/nt/smbtp.c src/core/engine/nt/ptp.c PtpReleaseCtrl
 use src/core/smbus/nt/smbtp.c src/core/engine/nt/ptp.c PtpReport
 use src/core/smbus/nt/smbtp.c src/core/engine/nt/ptp.c PtpTick
+use src/core/smbus/nt/smbtp.c src/core/engine/nt/ptp.c RdcSetSerial
 use src/core/smbus/nt/smbtp.c src/core/hid/nt/hidin.c HidExtAdd
+use src/core/smbus/nt/smbtp.c src/core/hid/nt/hidin.c HidExtLiveFill
+use src/core/smbus/nt/smbtp.c src/core/hid/nt/hidin.c HidExtLiveStick
+use src/core/smbus/nt/smbtp.c src/core/hid/nt/hidin.c HidExtLiveTouch
 use src/core/smbus/nt/smbtp.c src/core/hid/nt/hidin.c HidExtMouse
 use src/core/smbus/nt/smbtp.c src/core/hid/nt/hidin.c HidExtRemove
 use src/core/smbus/nt/smbtp.c src/core/hid/nt/hidin.c HidExtSetMouseOutput
@@ -422,6 +481,7 @@ use src/core/usbpad/uapple.c src/core/engine/nt/ptp.c PtpFrame
 use src/core/usbpad/upad.c src/core/engine/nt/ptp.c PtpBusy
 use src/core/usbpad/upad.c src/core/engine/nt/ptp.c PtpInitHid
 use src/core/usbpad/upad.c src/core/engine/nt/ptp.c PtpInitPad
+use src/core/usbpad/upad.c src/core/engine/nt/ptp.c PtpLive
 use src/core/usbpad/upad.c src/core/engine/nt/ptp.c PtpModeReport
 use src/core/usbpad/upad.c src/core/engine/nt/ptp.c PtpPadResolution
 use src/core/usbpad/upad.c src/core/engine/nt/ptp.c PtpReport
@@ -442,11 +502,14 @@ use src/dos/win/winwheel.c src/wdm/ntcrt.c memcpy
 use src/dos/win/winwheel.c src/wdm/ntcrt.c memset
 use src/nt/calnt.c src/nt/ntinput.c NtStatusCallerActive
 use src/nt/calnt.c src/nt/ntinput.c NtStatusConsoleEpoch
+use src/nt/img_hidi.c src/core/status/rdchlive.c rdch_live_row
 use src/nt/img_hidi.c src/nt/calnt.c NtCalInit
 use src/nt/img_hidi.c src/nt/rdchctl.c NtStatusRefusal
 use src/nt/img_hidi.c src/nt/rdchset.c RdcApplyLevel
 use src/nt/img_hidi.c src/nt/rdcrefuse.c RdcRefusePlatNt
+use src/nt/img_hidi.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/nt/img_hidi.c src/wdm/usbpad/rdcutpos.c UsbLog
+use src/nt/img_ps2.c src/core/status/rdchlive.c rdch_live_row
 use src/nt/img_ps2.c src/nt/padif.c NtPadClose
 use src/nt/img_ps2.c src/nt/padif.c NtPadOpen
 use src/nt/img_ps2.c src/nt/padif.c NtPadQuery
@@ -457,7 +520,9 @@ use src/nt/img_ps2.c src/nt/rdcrefuse.c RdcDevicePresent
 use src/nt/img_ps2.c src/nt/rdcrefuse.c RdcRefuse
 use src/nt/img_ps2.c src/nt/rdcrefuse.c RdcRefusePlatNt
 use src/nt/img_ps2.c src/wdm/usbpad/rdcutpos.c UsbLog
+use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbLiveRows
 use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbStatusRows
+use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbStickHeld
 use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbusHoldDirectProbe
 use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbusInit
 use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbusPs2Present
@@ -469,6 +534,7 @@ use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbusSetPs2GiveBack
 use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbusShutdown
 use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbusSuspend
 use src/nt/img_smb.c src/core/smbus/nt/smbtp.c SmbusTouchpadTakeOver
+use src/nt/img_smb.c src/core/status/rdchlive.c rdch_live_row
 use src/nt/img_smb.c src/nt/ntservice.c NtI8042prtDisabled
 use src/nt/img_smb.c src/nt/ntservice.c NtServiceAbsentOrDisabled
 use src/nt/img_smb.c src/nt/padif.c NtPadClose
@@ -478,6 +544,7 @@ use src/nt/img_smb.c src/nt/platsmb.c NtSmbClaimInit
 use src/nt/img_smb.c src/nt/rdchctl.c NtStatusRefusal
 use src/nt/img_smb.c src/nt/rdchset.c RdcApplyLevel
 use src/nt/img_smb.c src/nt/rdcrefuse.c RdcRefusePlatNt
+use src/nt/img_smb.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/nt/img_smb.c src/wdm/usbpad/rdcutpos.c UsbLog
 use src/nt/img_tser.c src/core/calib/calibcap.c rdch_cap_cleanup
 use src/nt/img_tser.c src/core/calib/calibcap.c rdch_cap_sample
@@ -499,6 +566,9 @@ use src/nt/img_tser.c src/core/diag/rdchdiag.c rdch_put16
 use src/nt/img_tser.c src/core/diag/rdchdiag.c rdch_put32
 use src/nt/img_tser.c src/core/diag/rdchdiag.c rdch_record_refusal
 use src/nt/img_tser.c src/core/diag/rdchdiag.c rdch_record_started
+use src/nt/img_tser.c src/core/status/rdchlive.c rdch_live_pointer
+use src/nt/img_tser.c src/core/status/rdchlive.c rdch_live_row
+use src/nt/img_tser.c src/core/status/rdchreload.c rdch_reload_wait
 use src/nt/img_tser.c src/core/store/rdchbind.c rdch_bind_serial
 use src/nt/img_tser.c src/nt/calnt.c NtCalFrame
 use src/nt/img_tser.c src/nt/calnt.c NtCalInit
@@ -509,12 +579,14 @@ use src/nt/img_tser.c src/nt/calnt.c NtCalTick
 use src/nt/img_tser.c src/nt/rdchctl.c RdcCtlInstall
 use src/nt/img_tser.c src/nt/rdchctl.c RdcCtlRemove
 use src/nt/img_tser.c src/nt/rdchset.c RdcLevelRead
+use src/nt/img_tser.c src/nt/rdchset.c RdcLogLevel
 use src/nt/img_tser.c src/nt/rdchset.c RdcSetLevel
 use src/nt/img_tser.c src/nt/rdchset.c RdcSetLoad
 use src/nt/img_tser.c src/nt/rdcrefuse.c RdcRefusalFlush
 use src/nt/img_tser.c src/nt/rdcrefuse.c RdcRefusalLoad
 use src/nt/img_tser.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/nt/ntinput.c src/nt/rdchset.c RdcGetConfig
+use src/nt/ntinput.c src/nt/rdchset.c RdcSetSerial
 use src/nt/ntinput.c src/wdm/usbpad/rdcutpos.c OsGetConfig
 use src/nt/ntinput.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/nt/ntinput.c src/wdm/usbpad/rdcutpos.c RdcGetConfig
@@ -530,7 +602,9 @@ use src/nt/ps2/ntps2.c src/core/ps2/mouse.c wh_ps2_mouse_tick
 use src/nt/ps2/ntps2.c src/core/ps2/mouse.c wh_ps2_reset
 use src/nt/ps2/ntps2.c src/core/ps2/mouse.c wh_ps2_reset_notice
 use src/nt/ps2/ntps2.c src/core/ps2/mouse.c wh_ps2_settle_status
+use src/nt/ps2/ntps2.c src/core/ps2/ps2.c Ps2InStick
 use src/nt/ps2/ntps2.c src/core/ps2/ps2.c Ps2PadChooseCompanion
+use src/nt/ps2/ntps2.c src/core/ps2/ps2.c Ps2PadHasPressure
 use src/nt/ps2/ntps2.c src/core/ps2/ps2.c Ps2PadInputLost
 use src/nt/ps2/ntps2.c src/core/ps2/tpguest.c Ps2StickSetup
 use src/nt/ps2/ntps2.c src/core/ps2/tpoint.c TpDescribe
@@ -538,8 +612,14 @@ use src/nt/ps2/ntps2.c src/core/ps2/tpoint.c TpDetectRoute
 use src/nt/ps2/ntps2.c src/core/ps2/tpoint.c TpHasMiddle
 use src/nt/ps2/ntps2.c src/core/ps2/tpoint.c TpHostSettings
 use src/nt/ps2/ntps2.c src/core/ps2/tpoint.c TpStart
+use src/nt/ps2/ntps2.c src/core/status/rdchlive.c rdch_live_fill
+use src/nt/ps2/ntps2.c src/core/status/rdchlive.c rdch_live_key
+use src/nt/ps2/ntps2.c src/core/status/rdchlive.c rdch_live_pointer
+use src/nt/ps2/ntps2.c src/core/status/rdchlive.c rdch_live_row
+use src/nt/ps2/ntps2.c src/core/status/rdchlive.c rdch_live_touch
 use src/nt/ps2/ntps2.c src/nt/ntservice.c NtI8042prtActive
 use src/nt/ps2/ntps2.c src/nt/rdchset.c RdcGetConfig
+use src/nt/ps2/ntps2.c src/nt/rdchset.c RdcSetSerial
 use src/nt/ps2/ntps2.c src/wdm/usbpad/rdcutpos.c OsGetConfig
 use src/nt/ps2/ntps2.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/nt/ps2/ntps2.c src/wdm/usbpad/rdcutpos.c RdcGetConfig
@@ -549,6 +629,8 @@ use src/nt/ps2/wdmps2.c src/core/ps2/ps2.c Ps2PadInputLost
 use src/nt/ps2/wdmps2.c src/wdm/usbpad/rdcutpos.c OsGetConfig
 use src/nt/ps2/wdmps2.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/nt/ps2/wdmps2.c src/wdm/usbpad/rdcutpos.c UsbLog
+use src/nt/rdchctl.c src/nt/img_tser.c NtLiveRows
+use src/nt/rdchctl.c src/nt/img_tser.c NtReload
 use src/nt/rdchctl.c src/nt/img_tser.c NtStatusRows
 use src/nt/rdchctl.c src/nt/img_tser.c RdcSerialIoctl
 use src/nt/rdchctl.c src/nt/ntinput.c NtChannelCleanup
@@ -556,11 +638,16 @@ use src/nt/rdchctl.c src/nt/ntinput.c NtChannelInit
 use src/nt/rdchctl.c src/nt/ntinput.c NtChannelIoctl
 use src/nt/rdchctl.c src/nt/ntinput.c NtChannelStart
 use src/nt/rdchctl.c src/nt/ntinput.c NtChannelStop
+use src/nt/rdchctl.c src/nt/ntinput.c NtMouseHeld
 use src/nt/rdchctl.c src/nt/ntinput.c NtStatusCallerActive
 use src/nt/rdchctl.c src/nt/ntinput.c NtStatusConsoleEpoch
 use src/nt/rdchctl.c src/nt/ntinput.c NtStatusStart
 use src/nt/rdchctl.c src/nt/ntinput.c NtStatusStop
+use src/nt/rdchctl.c src/nt/wdm/wdmhidi.c NtLiveRows
+use src/nt/rdchctl.c src/nt/wdm/wdmhidi.c NtReload
 use src/nt/rdchctl.c src/nt/wdm/wdmhidi.c NtStatusRows
+use src/nt/rdchctl.c src/nt/wdm/wdmsmb.c NtLiveRows
+use src/nt/rdchctl.c src/nt/wdm/wdmsmb.c NtReload
 use src/nt/rdchctl.c src/nt/wdm/wdmsmb.c NtStatusRows
 use src/nt/rdchentry.c src/nt/img_tser.c DriverEntry
 use src/nt/rdchentry.c src/nt/ntinput.c NtChannelZoom
@@ -568,9 +655,11 @@ use src/nt/rdchentry.c src/nt/ntinput.c NtInputPinchPowerDone
 use src/nt/rdchentry.c src/nt/ntinput.c NtInputPinchPowerStart
 use src/nt/rdchentry.c src/nt/wdm/wdmsmb.c RdcImageEntry
 use src/nt/rdchentry.c src/wdm/rdctouch.c DriverEntry
+use src/nt/rdchset.c src/core/engine/nt/ptp.c RdcSetSerial
 use src/nt/setup/pnpinst.c src/dos/core/corent.c cb
 use src/nt/setup/portrestart.c src/nt/setup/portboot.c real_prepare_restart_boot
 use src/nt/setup/portrestart.c src/nt/setup/portboot.c real_restart_boot
+use src/nt/setup/portrestart.c src/nt/setup/portdir.c guard
 use src/nt/setup/portrestart.c src/nt/setup/portfile.c real_fill_files
 use src/nt/setup/portrestart.c src/nt/setup/portreg.c real_registry_enumerate
 use src/nt/setup/portrestart.c src/nt/setup/realsys.c real_resolve
@@ -578,6 +667,7 @@ use src/nt/setup/portrestart.c src/nt/setup/setupfacts.c real_input_ports
 use src/nt/setup/setuplog.c src/nt/setup/realsys.c real_resolve
 use src/nt/setup/setuplog.c src/nt/setup/setupplan.c setup_plan
 use src/nt/twntser.c src/wdm/usbpad/rdcutpos.c OsTimeMs
+use src/nt/wdm/wdmhidi.c src/core/status/rdchlive.c rdch_live_row
 use src/nt/wdm/wdmhidi.c src/nt/calnt.c NtCalInit
 use src/nt/wdm/wdmhidi.c src/nt/rdchctl.c NtStatusAppendRefusal
 use src/nt/wdm/wdmhidi.c src/nt/rdchset.c RdcApplyLevel
@@ -597,7 +687,11 @@ use src/nt/wdm/wdmps2.c src/core/ps2/mouse.c Ps2MouseIdentify
 use src/nt/wdm/wdmps2.c src/core/ps2/mouse.c Ps2MouseReadParameters
 use src/nt/wdm/wdmps2.c src/core/ps2/mouse.c wh_ps2_reset
 use src/nt/wdm/wdmps2.c src/core/ps2/mouse.c wh_ps2_reset_notice
+use src/nt/wdm/wdmps2.c src/core/ps2/ps2.c Ps2InStick
+use src/nt/wdm/wdmps2.c src/core/ps2/ps2.c Ps2LiveCounts
+use src/nt/wdm/wdmps2.c src/core/ps2/ps2.c Ps2LiveEpochs
 use src/nt/wdm/wdmps2.c src/core/ps2/ps2.c Ps2PadByteEpoch
+use src/nt/wdm/wdmps2.c src/core/ps2/ps2.c Ps2PadHasPressure
 use src/nt/wdm/wdmps2.c src/core/ps2/ps2.c Ps2PadInputLost
 use src/nt/wdm/wdmps2.c src/core/ps2/tpguest.c Ps2StickSetup
 use src/nt/wdm/wdmps2.c src/core/ps2/tpoint.c TpDescribe
@@ -606,15 +700,23 @@ use src/nt/wdm/wdmps2.c src/core/ps2/tpoint.c TpHasMiddle
 use src/nt/wdm/wdmps2.c src/core/ps2/tpoint.c TpHostSettings
 use src/nt/wdm/wdmps2.c src/core/ps2/tpoint.c TpStart
 use src/nt/wdm/wdmps2.c src/core/ps2/vmmouse.c Ps2VmwareListed
+use src/nt/wdm/wdmps2.c src/core/status/rdchlive.c rdch_live_fill
+use src/nt/wdm/wdmps2.c src/core/status/rdchlive.c rdch_live_pointer
+use src/nt/wdm/wdmps2.c src/core/status/rdchlive.c rdch_live_row
+use src/nt/wdm/wdmps2.c src/core/status/rdchlive.c rdch_live_touch
+use src/nt/wdm/wdmps2.c src/core/status/rdchreload.c rdch_reload_wait
 use src/nt/wdm/wdmps2.c src/nt/padids.c PadIdsAppend
 use src/nt/wdm/wdmps2.c src/nt/rdchctl.c NtStatusAppendRefusal
 use src/nt/wdm/wdmps2.c src/nt/rdchset.c RdcApplyLevel
 use src/nt/wdm/wdmps2.c src/nt/rdchset.c RdcGetConfig
+use src/nt/wdm/wdmps2.c src/nt/rdchset.c RdcSetSerial
 use src/nt/wdm/wdmps2.c src/wdm/usbpad/rdcutpos.c OsGetConfig
 use src/nt/wdm/wdmps2.c src/wdm/usbpad/rdcutpos.c OsTimeMs
 use src/nt/wdm/wdmps2.c src/wdm/usbpad/rdcutpos.c RdcGetConfig
 use src/nt/wdm/wdmps2.c src/wdm/usbpad/rdcutpos.c UsbLog
+use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbLiveRows
 use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbStatusRows
+use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbStickHeld
 use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbusAbandon
 use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbusInit
 use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbusPadAttached
@@ -624,6 +726,7 @@ use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbusSetOwned
 use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtp.c SmbusSuspendHost
 use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtpdec.c SmbPnpForcePad
 use src/nt/wdm/wdmsmb.c src/core/smbus/nt/smbtpdec.c SmbPnpWhitelisted
+use src/nt/wdm/wdmsmb.c src/core/status/rdchlive.c rdch_live_row
 use src/nt/wdm/wdmsmb.c src/nt/padids.c PadIdsAdd
 use src/nt/wdm/wdmsmb.c src/nt/padids.c PadIdsAppend
 use src/nt/wdm/wdmsmb.c src/nt/rdchctl.c NtStatusAppendRefusal
@@ -647,25 +750,20 @@ use src/vxd/hidlog.c src/core/diag/rdchdiag.c rdch_log_set_level
 use src/vxd/installer/di/rdchdi_sys.c src/dos/core/corent.c cb
 use src/vxd/installer/s9xmain.c src/vxd/installer/s9xargs.c s9x_args_tail
 use src/vxd/installer/s9xmain.c src/vxd/installer/s9xargs.c s9x_parse_args
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_choice_refusal
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_conn_count
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_conn_mode
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_conn_row
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_conn_toggle
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_untried_choose
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_untried_count
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xkind.c s9x_untried_row
 use src/vxd/installer/s9xmain.c src/vxd/installer/s9xrun.c s9x_run
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xser.c s9x_serial_choose
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xser.c s9x_serial_port_at
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xser.c s9x_serial_row
-use src/vxd/installer/s9xmain.c src/vxd/installer/s9xser.c s9x_serial_why
 use src/vxd/installer/s9xmain.c src/vxd/installer/s9xwin.c s9x_win_close
 use src/vxd/installer/s9xmain.c src/vxd/installer/s9xwin.c s9x_win_log_state
 use src/vxd/installer/s9xmain.c src/vxd/installer/s9xwin.c s9x_win_table
-use src/vxd/installer/s9xmain.c src/win32/setupwiz/setupwiz.c setupwiz_close
-use src/vxd/installer/s9xmain.c src/win32/setupwiz/setupwiz.c setupwiz_show
-use src/vxd/installer/s9xmain.c src/win32/setupwiz/setupwiz.c setupwiz_window
+use src/vxd/installer/s9xmain.c src/vxd/installer/s9xwin.c s9x_win_window
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_check
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_choose
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_finish
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_folder
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_look
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_start
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_step
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_windows_asks
+use src/vxd/installer/s9xmain.c src/win32/setupwiz/demo/nowindow.c wiz_work
 use src/vxd/installer/winsetup.c src/nt/setup/pnpinst.c memset
 use src/vxd/installer/winsetup.c src/wdm/ntcrt.c memcmp
 use src/vxd/installer/winsetup.c src/wdm/ntcrt.c memcpy
@@ -709,6 +807,8 @@ use src/vxd/pnpin.c src/wdm/ntcrt.c memcpy
 use src/vxd/pnpin.c src/wdm/ntcrt.c memset
 use src/vxd/sertouch.c src/core/diag/rdchdiag.c rdch_get32
 use src/vxd/sertouch.c src/core/diag/rdchdiag.c rdch_put32
+use src/vxd/sertouch.c src/core/status/rdchlive.c rdch_live_pointer
+use src/vxd/sertouch.c src/core/status/rdchlive.c rdch_live_row
 use src/vxd/sertouch.c src/core/store/rdchbind.c rdch_bind_serial
 use src/vxd/sertouch.c src/nt/setup/pnpinst.c memset
 use src/vxd/sertouch.c src/vxd/vxdcal.c vxdcal_bad_frame
@@ -753,6 +853,16 @@ use src/vxd/vxddiag.c src/vxd/vxdcal.c vxdcal_ioctl
 use src/vxd/vxddiag.c src/vxd/vxdcal.c vxdcal_is_code
 use src/vxd/vxddiag.c src/wdm/ntcrt.c memcpy
 use src/vxd/vxddiag.c src/wdm/ntcrt.c memset
+use src/vxd/vxdlive.inc src/core/status/rdchlive.c rdch_live_answer
+use src/vxd/vxdlive.inc src/core/status/rdchlive.c rdch_live_ask
+use src/vxd/vxdlive.inc src/core/status/rdchlive.c rdch_live_row
+use src/vxd/vxdlive.inc src/core/status/rdchreload.c rdch_reload_answer
+use src/vxd/vxdlive.inc src/wdm/ntcrt.c memcpy
+use src/vxd/vxdreload.inc src/core/status/rdchreload.c rdch_reload_group
+use src/vxd/vxdreload.inc src/core/status/rdchreload.c rdch_reload_init
+use src/vxd/vxdreload.inc src/core/status/rdchreload.c rdch_reload_wait
+use src/vxd/vxdreload.inc src/nt/setup/pnpinst.c memset
+use src/vxd/vxdreload.inc src/wdm/ntcrt.c memset
 use src/vxd/vxdsnap-answer.inc src/core/diag/rdchdiag.c rdch_get32
 use src/vxd/vxdsnap-answer.inc src/core/diag/rdchdiag.c rdch_put32
 use src/vxd/vxdsnap-answer.inc src/core/diag/rdchdiag.c rdch_snapshot_write
@@ -814,6 +924,14 @@ use src/wdm/rdctouch.c src/core/diag/snapblk.c rdch_sn_block_read
 use src/wdm/rdctouch.c src/core/diag/snapblk.c rdch_sn_block_write
 use src/wdm/rdctouch.c src/core/diag/snapblk.c rdch_sn_report_write
 use src/wdm/rdctouch.c src/core/diag/snapexport.c rdch_sn_prepare
+use src/wdm/rdctouch.c src/core/status/rdchlive.c rdch_live_answer
+use src/wdm/rdctouch.c src/core/status/rdchlive.c rdch_live_ask
+use src/wdm/rdctouch.c src/core/status/rdchlive.c rdch_live_pointer
+use src/wdm/rdctouch.c src/core/status/rdchlive.c rdch_live_row
+use src/wdm/rdctouch.c src/core/status/rdchlive.c rdch_live_withheld
+use src/wdm/rdctouch.c src/core/status/rdchreload.c rdch_reload_answer
+use src/wdm/rdctouch.c src/core/status/rdchreload.c rdch_reload_init
+use src/wdm/rdctouch.c src/core/status/rdchreload.c rdch_reload_wait
 use src/wdm/rdctouch.c src/core/status/rdchstat.c rdch_st_answer
 use src/wdm/rdctouch.c src/core/status/rdchstat.c rdch_st_init
 use src/wdm/rdctouch.c src/core/status/rdchstat.c rdch_st_update
@@ -860,6 +978,7 @@ use src/wdm/rdctouch.c src/core/wheel/rdchwheel.c RdchWheelWait
 use src/wdm/rdctouch.c src/core/wheel/rdchwheel.c RdchWheelZoom
 use src/wdm/usbpad/rdcutpmd.c src/nt/img_tser.c DriverEntry
 use src/wdm/usbpad/rdcutpmd.c src/wdm/rdctouch.c DriverEntry
+use src/wdm/usbpad/rdcutpos.c src/core/engine/nt/ptp.c RdcSetSerial
 use src/win32/calcli/calcore.c src/core/calib/calib.c rdch_cal_apply
 use src/win32/calcli/calcore.c src/core/calib/calib.c rdch_cal_encode
 use src/win32/calcli/calcore.c src/core/calib/calib.c rdch_cal_fit_affine
@@ -889,6 +1008,7 @@ use src/win32/calcli/calmain.c src/nt/setup/calrecord.c real_calrecord_load
 use src/win32/calcli/calmain.c src/nt/setup/calrecord.c real_calrecord_open
 use src/win32/calcli/calmain.c src/nt/setup/calrecord.c real_calrecord_public_open
 use src/win32/calcli/calmain.c src/nt/setup/calrecord.c real_calrecord_serial
+use src/win32/calcli/calmain.c src/nt/setup/portdir.c guard
 use src/win32/calcli/calmain.c src/nt/setup/portfile.c real_calibration_disposition
 use src/win32/calcli/calmain.c src/nt/setup/portfile.c real_calibration_image
 use src/win32/calcli/calmain.c src/nt/setup/portfile.c real_calibration_public_image
@@ -940,7 +1060,7 @@ use src/win32/client.c src/win32/save.c cf_snapshots
 use src/win32/client.c src/win32/savefile.c cf_save_beside
 use src/win32/client.c src/win32/savefile.c cf_save_place
 use src/win32/client.c src/win32/window.c cf_window
-use src/win32/client.c src/win32/window.c cf_window_pad
+use src/win32/client.c src/win32/window.c cf_window_page
 use src/win32/client.c src/win32/window.c cf_window_select
 use src/win32/client.c src/win32/winreport.c cf_read_log
 use src/win32/client.c src/win32/winreport.c cf_read_settings
@@ -966,12 +1086,23 @@ use src/win32/rdchmon/monserial.c src/core/diag/rdchdiag.c rdch_get16
 use src/win32/rdchmon/monserial.c src/core/diag/rdchdiag.c rdch_get32
 use src/win32/rdchmon/monserial.c src/core/diag/rdchdiag.c rdch_put16
 use src/win32/rdchmon/monserial.c src/core/diag/rdchdiag.c rdch_put32
+use src/win32/rdchmon/monserial.c src/core/status/rdchlive.c rdch_live_answer
+use src/win32/rdchmon/monserial.c src/core/status/rdchlive.c rdch_live_ask
+use src/win32/rdchmon/monserial.c src/core/status/rdchlive.c rdch_live_pointer
+use src/win32/rdchmon/monserial.c src/core/status/rdchlive.c rdch_live_row
+use src/win32/rdchmon/monserial.c src/core/status/rdchlive.c rdch_live_withheld
 use src/win32/rdchmon/monserial.c src/core/status/rdchstat.c rdch_st_answer
 use src/win32/rdchmon/monserial.c src/core/status/rdchstat.c rdch_st_init
 use src/win32/rdchmon/monserial.c src/core/status/rdchstat.c rdch_st_update
 use src/win32/rdchmon/monserial.c src/core/store/rdchbind.c rdch_bind_serial
+use src/win32/rdchmon/monserial.c src/nt/setup/portdir.c guard
 use src/win32/rdchmon/monserial.c src/win32/rdchmon/serialwire.c rdch_pipe_request
 use src/win32/rdchmon/monserial.c src/win32/rdchmon/serialwire.c rdch_serial_parse
+use src/win32/rdchmon/monsound.c src/core/status/rdchlive.c rdch_live_head
+use src/win32/rdchmon/monsound.c src/core/status/rdchlive.c rdch_live_read
+use src/win32/rdchmon/monsound.c src/core/status/rdchlive.c rdch_live_row
+use src/win32/rdchmon/monsound.c src/win32/rdchmon/montray.c mon_gate_close
+use src/win32/rdchmon/monsound.c src/win32/rdchmon/montray.c mon_gate_open
 use src/win32/rdchmon/monstream.c src/core/calib/calib.c rdch_cal_decode
 use src/win32/rdchmon/monstream.c src/core/calib/calib.c rdch_cal_matches_port
 use src/win32/rdchmon/monstream.c src/core/store/inifmt.c rdch_seal_decode
@@ -995,4 +1126,159 @@ use src/win32/rdchmon/rdchmon.c src/win32/rdchmon/montray.c mon_tray_setting
 use src/win32/rdchmon/rdchmon.c src/win32/rdchmon/montray.c mon_tray_start
 use src/win32/rdchmon/rdchmon.c src/win32/rdchmon/montray.c mon_tray_stop
 use src/win32/rdchmon/rdchmon.c src/win32/rdchmon/montray.c mon_tray_tick
+use src/win32/setupwiz/demo/t_wizwin.c src/nt/setup/pnpinst.c memset
+use src/win32/setupwiz/demo/t_wizwin.c src/wdm/ntcrt.c memset
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_check
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_choose
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_finish
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_folder
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_start
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_step
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_windows_asks
+use src/win32/setupwiz/demo/t_wizwin.c src/win32/setupwiz/demo/nowindow.c wiz_work
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_check
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_choose
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_finish
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_folder
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_look
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_start
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_step
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_windows_asks
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/nowindow.c wiz_work
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/pretend.c pretend_count
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/pretend.c pretend_make
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/pretend.c pretend_name
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/demo/pretend.c pretend_run
+use src/win32/setupwiz/demo/wizdemo.c src/win32/setupwiz/wizbrowse.c wiz_copy
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/demo/t_wizpage.c main
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizart.c wz_draw_folder
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_begin
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_choose
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_depth
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_disk
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_end
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_name
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_named
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_open
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_result
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_rows
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_browse_up
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizbrowse.c wiz_copy
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_browse
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_calibrate
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_cancel
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_changed
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_check
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_details
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_devices
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_finish
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_folder
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_plan_text
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_pointer
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_search
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_start
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_stop
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_build_work
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_can_tick
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_doc_height
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_draw
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_draw_bar
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_draw_name
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_list
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_list_fit
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_list_height
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_list_most
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wizpage.c wz_name_width
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wiztext.c wiz_controller_count
+use src/win32/setupwiz/wizwin.c src/win32/setupwiz/wiztext.c wz_controller_name
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_dotted
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_dpi
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_face
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_fill
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_fonts
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_px
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_scrollbar
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_sys
+use src/win32/setupwiz/wizwin.c src/win32/ui/uikit.c ui_unpx
 use src/win32/store/winfile.c src/dos/core/corent.c cb
+use src/win32/ui/uidemo.c src/core/status/rdchlive.c rdch_live_answer
+use src/win32/ui/uidemo.c src/core/status/rdchlive.c rdch_live_row
+use src/win32/ui/uidemo.c src/win32/setupwiz/demo/t_wizpage.c main
+use src/win32/ui/uidemo.c src/win32/ui/uikit.c ui_dpi
+use src/win32/ui/uidemo.c src/win32/ui/uikit.c ui_face_name
+use src/win32/ui/uidemo.c src/win32/ui/uikit.c ui_fonts
+use src/win32/ui/uidemo.c src/win32/ui/uikit.c ui_line
+use src/win32/ui/uidemo.c src/win32/ui/uikit.c ui_px
+use src/win32/ui/uidemo.c src/win32/ui/uikit.c ui_scrollbar
+use src/win32/ui/uidemo.c src/win32/ui/uikit.c ui_unpx
+use src/win32/ui/uidemo.c src/win32/ui/uilive.c ui_live_answer
+use src/win32/ui/uidemo.c src/win32/ui/uilive.c ui_live_start
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_changed
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_log_choose
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_position
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_standard
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_steps
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_store_of
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_takes
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_text_default
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_tick_set
+use src/win32/ui/uidemo.c src/win32/ui/uimodel.c ui_ticked
+use src/win32/ui/uidemo.c src/win32/ui/uipages.c ui_name_cut
+use src/win32/ui/uidemo.c src/win32/ui/uipages.c ui_page_store
+use src/win32/ui/uidemo.c src/win32/ui/uipages.c ui_topics
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_button
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_dotted
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_dpi
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_face
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_fill
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_fonts
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_frame
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_line
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_para
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_px
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_scrollbar
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_slide
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_sunken
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_sys
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_text
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_text_width
+use src/win32/ui/uiwin.c src/win32/ui/uikit.c ui_unpx
+use src/win32/ui/uiwin.c src/win32/ui/uilive.c ui_live_answer
+use src/win32/ui/uiwin.c src/win32/ui/uilive.c ui_live_start
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_apply
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_ask_drivers
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_at
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_choices
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_default
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_direction
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_edited
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_enabled
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_fault
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_format
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_log_choose
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_nt
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_parse
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_pending
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_position
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_same_store
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_steps
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_text_default
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_tick_set
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_ticked
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_turn_back
+use src/win32/ui/uiwin.c src/win32/ui/uimodel.c ui_whole_axes
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_build
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_draw_items
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_first_topic
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_list_field
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_list_heads
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_list_rows
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_list_seen
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_name_cut
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_names
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_page_fields
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_page_live
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_page_store
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_topic_name
+use src/win32/ui/uiwin.c src/win32/ui/uipages.c ui_topics
+use src/win32/window.c src/win32/rdchmon/monlogic.c ParseKeys

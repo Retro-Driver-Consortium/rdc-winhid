@@ -26,3 +26,12 @@ END
 
 /* The program's own icon: Explorer and the menus show the first one. */
 1 ICON "settings.ico"
+
+/* What the status icon shows, for the page of that name (ui/uipages.c). */
+10 ICON "status-pad.ico"
+11 ICON "status-pad-inuse.ico"
+12 ICON "status-screen-inuse.ico"
+13 ICON "status-stick-inuse.ico"
+14 ICON "status-stylus-inuse.ico"
+15 ICON "status-disabled.ico"
+16 ICON "status-fault.ico"

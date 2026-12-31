@@ -56,6 +56,16 @@
 #endif
 #endif
 
+#ifdef RDC_NT_STATUS
+#include "rdchlive.h"
+#include "hidlive.h"
+#ifdef PLAT_HIDI_TOUCH
+#include "touch.h"
+#include "calib.h"
+#include "twlive.h"
+#endif
+#endif
+
 #define HID_MAX         16
 #define HID_KBD         1
 #define HID_MOUSE       2
@@ -98,6 +108,15 @@ typedef struct _HID_DEV {
     NT_CAL Cal;                 /* linked only while the touch engine delivers */
 #endif
 #endif
+#ifdef RDC_NT_STATUS
+    struct rdch_live_data Live;     /* record 0047 */
+    ULONG LiveGeneration;
+    UCHAR LiveOwn;                  /* a stick, whose own motion counts */
+    UCHAR LiveLayout;               /* 1: the output is of Layout2 */
+#ifdef PLAT_HIDI_TOUCH
+    struct tw_live TouchLive;
+#endif
+#endif
     UCHAR               Kind;
     UCHAR               BootMode;
     UCHAR               Gone;
@@ -131,6 +150,9 @@ typedef struct _HID_DEV {
 static ULONG TouchHold = 0xFFFFFFFF;    /* TouchHoldTime: hold a finger still = right click (0 = off) */
 
 static HID_DEV *HidDevs[HID_MAX];
+#ifdef RDC_NT_STATUS
+static ULONG LiveSerial;
+#endif
 static volatile ULONG LedWanted;
 /* Typematic transitions and the repeat deadline use the global lock. */
 static HID_TYPEMATIC Typematic = HID_TYPEMATIC_DEFAULT;
@@ -139,6 +161,9 @@ static void ExtMouseOutput(HID_DEV *H, const USB_MOUSE_EVENT *Event);
 
 static void KbdOutput(HID_DEV *H, const USB_KEY_EVENT *Events, ULONG Count)
 {
+#ifdef RDC_NT_STATUS
+    if (H != NULL && RDCH_LIVE_ON(&rdch_live)) rdch_live_key(&rdch_live, &H->Live, OsTimeMs());
+#endif
 #ifdef PLAT_HIDI_WDM
     if (H != NULL && H->KbdOutput != NULL) {
         H->KbdOutput(H->KbdContext, Events, Count);
@@ -258,6 +283,9 @@ static void PtrButtons(HID_DEV *h, int Li, UCHAR B, BOOLEAN Abs, LONG X, LONG Y)
 
     UsbMemSet(&e, 0, sizeof(e));
     h->LayBtn[Li] = B;
+#ifdef RDC_NT_STATUS
+    h->LiveLayout = (UCHAR)Li;
+#endif
     all = (UCHAR)(h->LayBtn[0] | h->LayBtn[1]);
     diff = (UCHAR)(all ^ h->PrevButtons);
     for (i = 0; i < 5; i++) {
@@ -273,6 +301,26 @@ static void PtrButtons(HID_DEV *h, int Li, UCHAR B, BOOLEAN Abs, LONG X, LONG Y)
         ExtMouseOutput(h, &e);
     }
 }
+
+#if defined(PLAT_HIDI_TOUCH) && defined(RDC_NT_STATUS)
+/* Record 0047, for a digitizer without the touch engine. */
+static void DigiSeen(HID_DEV *h, const HID_MOUSE_LAYOUT *l, const UCHAR *Rep, ULONG Len, UCHAR Tip,
+                     UCHAR InRange, LONG X, LONG Y)
+{
+    struct tw_frame frame;
+    BOOLEAN pen = (BOOLEAN)(l->App != 0x000D0004);
+
+    UsbMemSet(&frame, 0, sizeof(frame));
+    frame.app = pen ? TW_APP_PEN : TW_APP_TOUCHSCREEN;
+    frame.n = (Tip || (pen && InRange)) ? 1 : 0;
+    frame.c[0].x = (USHORT)X;
+    frame.c[0].y = (USHORT)Y;
+    if (Tip) frame.c[0].flags |= TW_CF_TIP;
+    if (pen && l->Barrel.Valid && HidGetField(Rep, Len, &l->Barrel, 0)) frame.c[0].flags |= TW_CF_BARREL;
+    if (pen && l->Eraser.Valid && HidGetField(Rep, Len, &l->Eraser, 0)) frame.c[0].flags |= TW_CF_ERASER;
+    tw_live_frame(&h->TouchLive, &frame, OsTimeMs());
+}
+#endif
 
 /*
  * A digitizer report: touch screens (one finger is the pointer; a tap is a
@@ -295,7 +343,11 @@ static BOOLEAN DigiReport(HID_DEV *h, int Li, const HID_MOUSE_LAYOUT *l, const U
     OS_IRQL irql;
 
     if (TouchHold == 0xFFFFFFFF) {
+#if defined(USB_HARNESS) || !defined(PLAT_HIDI_TOUCH)
         TouchHold = OsGetConfig("TouchHoldTime", 900);
+#else
+        TouchHold = RdcGetConfig("TouchHoldTime", 900);
+#endif
     }
     if (l->Conf.Valid && !HidGetField(Rep, Len, &l->Conf, 0)) {
         tip = 0;                                    /* a palm */
@@ -320,6 +372,7 @@ static BOOLEAN DigiReport(HID_DEV *h, int Li, const HID_MOUSE_LAYOUT *l, const U
     s->Activity = tip ? RDCH_ST_S_TOUCHING : 0;
     if (!touch && inr) s->Activity |= RDCH_ST_S_PEN_IN_RANGE;
     s->ActivityEpoch = Epoch;
+    if (RDCH_LIVE_ON(&rdch_live) && Epoch == rdch_live.epoch) DigiSeen(h, l, Rep, Len, tip, inr, x, y);
 #else
     (void)Epoch;
 #endif
@@ -485,6 +538,9 @@ static void MouseReport(HID_DEV *h, const UCHAR *Rep, ULONG Len, ULONG Epoch)
     }
     /* the buttons of both pointers of the interface together (pen + touch) */
     h->LayBtn[li] = buttons;
+#ifdef RDC_NT_STATUS
+    h->LiveLayout = (UCHAR)li;
+#endif
     buttons = (UCHAR)(h->LayBtn[0] | h->LayBtn[1]);
     diff = (UCHAR)(buttons ^ h->PrevButtons);
     for (i = 0; i < 5; i++) {
@@ -725,6 +781,10 @@ static void *ExtAdd(UCHAR Kind, const HID_MOUSE_LAYOUT *Layout, HID_LED_FN LedNo
     if (h == NULL) {
         return NULL;
     }
+#ifdef RDC_NT_STATUS
+    if (++LiveSerial == 0) ++LiveSerial;
+    h->LiveGeneration = LiveSerial;
+#endif
     h->Ext = 1;
     h->Kind = (Kind == HID_EXT_KBD) ? HID_KBD : HID_MOUSE;
     if (Layout != NULL) {
@@ -837,6 +897,28 @@ void HidExtSetKbdOutput(void *Handle, void (*Output)(void *, const USB_KEY_EVENT
 
 static void ExtMouseOutput(HID_DEV *H, const USB_MOUSE_EVENT *Event)
 {
+#ifdef RDC_NT_STATUS
+    if (RDCH_LIVE_ON(&rdch_live) && !H->LiveOwn) {
+        struct rdch_live_data *to = &H->Live;
+        UCHAR buttons = H->PrevButtons;
+
+#ifdef PLAT_HIDI_TOUCH
+        if (H->Touch != NULL) {
+            to = tw_live_sent(&H->TouchLive);
+        } else {
+            const HID_MOUSE_LAYOUT *l = H->LiveLayout ? &H->Layout2 : &H->Layout;
+
+            /* Each layout's own: a pen's barrel is no button of the screen. */
+            if (l->Kind == HID_PTR_DIGITIZER) {
+                to = l->App == 0x000D0004 ? &H->TouchLive.screen_count : &H->TouchLive.pen_count;
+                buttons = H->LayBtn[H->LiveLayout];
+            }
+        }
+#endif
+        rdch_live_pointer(&rdch_live, to, OsTimeMs(), buttons, Event->Absolute ? 0 : Event->X,
+                          Event->Absolute ? 0 : Event->Y, Event->Wheel, Event->Pan);
+    }
+#endif
 #if defined(PLAT_SMB_WDM) || defined(PLAT_HIDI_WDM)
     if (H->MouseOutput != NULL) {
         H->MouseOutput(H->MouseContext, Event);
@@ -886,6 +968,95 @@ void HidExtMouse(void *Handle, UCHAR Buttons, LONG Dx, LONG Dy, SHORT Wheel, SHO
     if (h != NULL && !h->Gone) ExtPointer(h, FALSE, Buttons, Dx, Dy, Wheel, Pan);
 }
 
+#ifdef RDC_NT_STATUS
+/* Record 0047. The image serializes these with reports, set-up and removal. */
+void HidExtLiveTouch(void *Handle, ULONG Fingers)
+{
+    HID_DEV *h = (HID_DEV *)Handle;
+
+    if (h != NULL && RDCH_LIVE_ON(&rdch_live)) rdch_live_touch(&rdch_live, &h->Live, OsTimeMs(), Fingers);
+}
+
+/* A stick's own motion and buttons, before its middle button scrolls. */
+void HidExtLiveStick(void *Handle, UCHAR Buttons, LONG Dx, LONG Dy)
+{
+    HID_DEV *h = (HID_DEV *)Handle;
+
+    if (h == NULL) return;
+    h->LiveOwn = 1;
+    if (RDCH_LIVE_ON(&rdch_live)) rdch_live_pointer(&rdch_live, &h->Live, OsTimeMs(), Buttons, Dx, Dy, 0, 0);
+}
+
+void HidExtLiveFill(void *Handle, struct rdch_live_row *Row, ULONG Now)
+{
+    const HID_DEV *h = (const HID_DEV *)Handle;
+
+    if (h != NULL) rdch_live_fill(Row, &rdch_live, &h->Live, Now);
+}
+
+/* The mice and keyboards, which have no Status row. */
+ULONG HidLiveRows(struct rdch_live_row *Rows, ULONG Max, ULONG Now)
+{
+    ULONG count = 0;
+    int i;
+
+    for (i = 0; i < HID_MAX && count < Max; i++) {
+        const HID_DEV *h = HidDevs[i];
+        struct rdch_live_row *row = &Rows[count];
+
+        if (h == NULL || h->Gone) continue;
+        if (h->Kind == HID_KBD) {
+            rdch_live_row(row, RDCH_LV_ID_KEYBOARD + i, h->LiveGeneration, RDCH_LV_KIND_KEYBOARD, 1);
+        } else {
+#ifdef PLAT_HIDI_TOUCH
+            if (h->Touch != NULL) continue;
+#endif
+            if (h->Layout.Kind != HID_PTR_MOUSE) continue;
+            rdch_live_row(row, RDCH_LV_ID_MOUSE + i, h->LiveGeneration, RDCH_LV_KIND_MOUSE, 1);
+            row->hw_buttons = h->PrevButtons;
+            row->flags |= RDCH_LV_S_HW_BUTTONS;
+        }
+        rdch_live_fill(row, &rdch_live, &h->Live, Now);
+        ++count;
+    }
+    return count;
+}
+
+#ifdef PLAT_HIDI_TOUCH
+static void TouchSeen(void *Context, const struct tw_frame *Frame)
+{
+    HID_DEV *h = (HID_DEV *)Context;
+
+    if (!RDCH_LIVE_ON(&rdch_live)) return;
+    tw_live_tool(&h->TouchLive, Frame->app, Frame->n);
+    tw_live_frame(&h->TouchLive, Frame, OsTimeMs());
+}
+
+/* A screen or pen row. Active: Status shows it touched or in range. */
+void HidExtLiveScreen(void *Handle, struct rdch_live_row *Row, BOOLEAN Active, ULONG Now)
+{
+    HID_DEV *h = (HID_DEV *)Handle;
+    OS_IRQL irql;
+
+    if (h == NULL) return;
+    irql = OsLock();
+    if (h->Touch != NULL) {
+        if (Row->kind == RDCH_LV_KIND_SCREEN)
+            Row->max_contacts = (rdch_u16)(h->TouchFrames ? TW_MAXSLOTS : TouchHostScreenContacts(h->Touch));
+        else Row->max_contacts = 1;
+        tw_live_row(Row, &h->TouchLive, Now, Active, TouchHostEngine(h->Touch),
+                    TouchHostHid(h->Touch));
+    } else {
+        /* DigiReport's frames are those of the screen already. */
+        Row->max_contacts = 1;
+        tw_live_row(Row, &h->TouchLive, Now, Active, NULL, NULL);
+        Row->flags &= ~(rdch_u32)RDCH_LV_S_NATIVE;
+    }
+    OsUnlock(irql);
+}
+#endif
+#endif
+
 #ifdef PLAT_HIDI_TOUCH
 #if defined(PLAT_HIDI_WDM) && !defined(USB_HARNESS)
 static BOOLEAN TouchWin7(void)
@@ -916,10 +1087,7 @@ static long TouchConfig(void *Context, const char *Name, long Default, int *Foun
 #ifdef USB_HARNESS
     value = OsGetConfig(Name, 0xFFFFFFFFUL);
 #else
-    if (!tw_stricmp(Name, "TouchHoldTime"))
-        value = OsGetConfig("TouchHoldTime", 0xFFFFFFFFUL);
-    else
-        value = RdcGetConfig(Name, 0xFFFFFFFFUL);
+    value = RdcGetConfig(Name, 0xFFFFFFFFUL);
 #endif
     *Found = value != 0xFFFFFFFFUL;
     return *Found ? (long)value : Default;
@@ -980,6 +1148,26 @@ static void CalRelease(void *Context, unsigned Kind)
     h->TouchBatch = &batch;
     TouchHostRelease(h->Touch);
     TouchFinish(h, &batch, irql);
+}
+
+/* The image serializes this with reports and ticks. A device whose settings
+   stay as they are keeps its touch. */
+void HidExtReload(void)
+{
+    struct tw_config config;
+    int i;
+
+    TouchHold = 0xFFFFFFFFUL;           /* DigiReport reads it */
+    TouchHostLoadConfig(&config, TouchConfig, NULL);
+    tw_config_set(&config, "Native", 0);
+    for (i = 0; i < HID_MAX; i++) {
+        HID_DEV *h = HidDevs[i];
+
+        if (h == NULL || h->Gone || h->Touch == NULL ||
+            !UsbMemCmp(&TouchHostEngine(h->Touch)->cfg, &config, sizeof(config))) continue;
+        CalRelease(h, 0);
+        TouchHostConfigure(h->Touch, &config);
+    }
 }
 
 static BOOLEAN CalFit(void *Context, const struct rdch_cal_record *Record)
@@ -1073,6 +1261,9 @@ static void *ExtTouchStart(const UCHAR *Desc, ULONG Length, HID_MODE_FN SetMode,
         OsFree(state);
         return NULL;
     }
+#ifdef RDC_NT_STATUS
+    TouchHostSetSeen(state, TouchSeen, h);
+#endif
     irql = OsLock();
     h->Touch = state;
     OsUnlock(irql);
@@ -1103,6 +1294,9 @@ void *HidExtI2cFramesStart(void)
         OsFree(state);
         return NULL;
     }
+#ifdef RDC_NT_STATUS
+    TouchHostSetSeen(state, TouchSeen, h);
+#endif
     irql = OsLock();
     h->Touch = state;
     h->TouchFrames = 1;

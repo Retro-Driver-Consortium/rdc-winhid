@@ -6,6 +6,7 @@
 #include <setupapi.h>
 #include "monstart.h"
 #include "startwin.h"
+#include "instdir.h"
 #include "rdchver.h"
 
 /* cfgmgr32.h is not in every kit. */
@@ -197,15 +198,19 @@ static void start_restore(void)
     HMODULE shell;
     execute_fn execute;
     char *leaf;
-    /* The installed copy by its fixed place, not the one beside this program:
-     * a copy of the monitor somewhere else must not choose what gets the
-     * administrator's rights. The system folder, because a terminal server
+    /* The installed copy by the place Setup names, not the one beside this
+     * program: a copy of the monitor somewhere else must not choose what gets
+     * the administrator's rights. The system folder, because a terminal server
      * gives each user a Windows folder of their own. */
-    UINT n = GetSystemDirectoryA(image, MAX_PATH);
-    if (!n || n >= MAX_PATH) return;
-    for (leaf = image + n; leaf > image && leaf[-1] != '\\'; --leaf) ;
-    if (leaf == image) return;
-    lstrcpyA(leaf, "RDCHID\\SETUP.EXE");
+    if (instdir_named(image)) {
+        lstrcatA(image, "\\SETUP.EXE");
+    } else {
+        UINT n = GetSystemDirectoryA(image, MAX_PATH);
+        if (!n || n >= MAX_PATH) return;
+        for (leaf = image + n; leaf > image && leaf[-1] != '\\'; --leaf) ;
+        if (leaf == image) return;
+        lstrcpyA(leaf, "RDCHID\\SETUP.EXE");
+    }
     shell = LoadLibraryA("shell32.dll");
     if (!shell) return;
     execute = (execute_fn)GetProcAddress(shell, "ShellExecuteA");

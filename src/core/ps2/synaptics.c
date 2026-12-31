@@ -203,9 +203,12 @@ BOOLEAN Ps2SynValid(const PS2PAD *P, int I)
 void Ps2SynGuestResult(PS2PAD *P, wh_s32 status)
 {
     P->GuestEnableStatus = status;
-    /* The guest's acknowledgement is the evidence of a stick (0013 s14.3). */
-    P->StickGuest = (UCHAR)(status == WH_OK);
-    if (status != WH_OK)
+    /* The guest's acknowledgement is the evidence of a stick (0013 s14.3).
+       Windows can hold the interrupt that brings it back for longer than the
+       wait: a TrackPoint that told its kind just before is there all the same.
+       One that refuses its Enable does not report. */
+    P->StickGuest = (UCHAR)(status == WH_OK || (status == WH_TIMEOUT && P->GuestNamed));
+    if (!P->StickGuest)
         UsbFormat(P->Info, sizeof(P->Info), "pass-through port does not answer");
 }
 #endif
@@ -227,6 +230,12 @@ void Ps2SynPacket(PS2PAD *P)
             if (P->GuestEnableStatus == WH_PENDING) {
                 if (b[1] == 0xFA) Ps2SynGuestResult(P, WH_OK);
                 else if (b[1] == 0xFC || b[1] == 0xFE) Ps2SynGuestResult(P, WH_NACK);
+            } else if (P->GuestNamed && P->GuestEnableStatus == WH_TIMEOUT &&
+                       (b[1] == 0xFC || b[1] == 0xFE)) {
+                Ps2SynGuestResult(P, WH_NACK);          /* the late answer of a named stick */
+            } else if (P->GuestNamed && P->GuestEnableStatus != WH_OK &&
+                       (b[1] == 0xFA || PS2_STICK_FLAGS_VALID(b[1]))) {
+                Ps2SynGuestResult(P, WH_OK);            /* one that moves is there, whatever it said */
             }
 #endif
             Ps2StickPacket(P, b[1], b[4], b[5]);
@@ -257,6 +266,7 @@ void Ps2SynPacket(PS2PAD *P)
     x = ((b[3] & 0x10) << 8) | ((b[1] & 0x0F) << 8) | b[4];
     y = ((b[3] & 0x20) << 7) | ((b[1] & 0xF0) << 4) | b[5];
     z = b[2];
+    P->Pressure = (UCHAR)z;
     mid = (UCHAR)((b[0] ^ b[3]) & 0x01);
     btn = (UCHAR)(b[0] & 0x03);
     if (P->ClickPad) {

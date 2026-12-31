@@ -13,6 +13,7 @@
 #define RDC_NT_STATUS
 #include "smbtp.c"
 #undef RDC_NT_STATUS
+#include "../../../status/test/livestub.h"
 #include "rmimodel.h"
 
 ULONG NtStatusConsoleEpoch(ULONG *s) { if (s) *s = 0; return 1; }
@@ -22,6 +23,7 @@ static BOOLEAN g_mark;
 BOOLEAN RdcF03Quiet(void) { return g_mark; }
 BOOLEAN RdcF03Arm(void) { if (g_mark) return FALSE; g_mark = TRUE; return TRUE; }
 void RdcF03Finish(BOOLEAN i) { if (!i) g_mark = FALSE; }
+volatile ULONG RdcSetSerial;
 ULONG RdcGetConfig(const char *n, ULONG d) { return AskOff && !strcmp(n, RDC_SET_StickResetCheck) ? 0 : d; }
 
 struct _SMB_HOST { int Unused; };

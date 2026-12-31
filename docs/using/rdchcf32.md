@@ -1,43 +1,76 @@
-# Keyboards and Pointing Devices (RDC)
+# RDC WinHID Settings
 
-RDCHCF32 is the Win32 Devices page and troubleshooting client. Its title is
-RDC WinHID Settings and the version. The window and the command line use the
-same report and snapshot writers.
-## From the window
+RDCHCF32.EXE, on Windows NT 3.1 RDCHCFN.EXE, is the settings and
+troubleshooting program. The left side of its window lists the devices that
+the RDC drivers serve on this computer, each with its pages, and General.
+The right side shows one page.
 
-1. Open RDCHCF32.EXE. The Devices page shows each input device on two
-   lines: its name, as Windows has it, and whose driver it runs and how it
-   does, as in "RDC WinHID driver, working" or "Windows driver, not working
-   (problem 10)". A line says only what is known of that device: where the
-   driver cannot be told it is left out, and "No driver" is said only where
-   Windows says so. "Switched off" is our driver's input turned off by a
-   setting. On Windows NT 3.1 to 3.51 no state is shown. Two devices of one
-   name are numbered. A "Status" part appears only when there is something
-   to know or do: a touch screen to calibrate, or a fault our driver reports
-   that cannot be tied to one device of the list. The report has the
-   detail: the detection evidence, refusal records and status values. On
-   Windows NT 3.1 to 4.0 the list does not show a USB touch pad. Its
-   settings are in the same window, under "Touch pad settings...".
-2. To change DebugLevel, select the driver if there is a driver list,
-   select 0 (off), 1 (normal) or 2 (diagnostic), then choose Set log level.
-   RDCHID on Windows 95, 98 and Me applies the level immediately and saves
-   it in the machine settings. On NT the registry change takes effect
-   the next time the driver starts. The level list and Set log level
-   are disabled for platps2, platsmb and plathidi, which use the legacy
-   NT log scale. For winhid, level 2 fills the log quickly and adds
+## The window
+
+Every setting has a picture and an explanation. Most devices have a live
+page: it shows the position, the buttons and the touches as the driver
+reads them, and pages with settings have a place to try them. For a
+keyboard only a count is shown, never a key. The window looks the same on
+every Windows.
+
+1. OK and Apply write only what you changed. Cancel and Esc drop changes
+   that are not applied. "Page defaults" sets the shown page to its
+   defaults; choose OK or Apply to save them.
+2. Where the driver can, a change is in force at once. Otherwise the window
+   says what waits for a restart, or for the device to be plugged in again.
+3. After a change of a touch screen's direction the window asks if it is
+   right. Without an answer the old direction comes back after 15 seconds.
+4. All USB touch pads use the same settings. On Windows 95, 98 and Me one
+   set of values serves the PS/2, SMBus and I2C pads and pointing sticks.
+5. The settings of the drivers need administrator rights on Windows NT,
+   2000 and later. Without them those settings are grey, and the live pages
+   and your own settings (the status icon, its key, the sound of touches
+   and the wheel) still work. On Windows Vista and 7, "Change as
+   administrator..." opens the page again with those rights.
+6. A few switches can leave a computer without a keyboard or a pointer.
+   They are not in the window; SETTINGS.TXT describes them.
+
+Tab goes from control to control, the arrow keys change a value, and Alt
+with the underlined letter goes to a control. Enter is OK, Esc is Cancel.
+
+`RDCHCF32 /touchpad`, `/trackpoint`, `/touchscreen` and `/pen` open the
+window at that device; without such a device it opens at General: Devices
+and says so. The entries of the status icon use them.
+
+The values are those of [NT input settings](nt-settings.md),
+[The USB touch pad driver](usb-touch-pad.md),
+[HID over I2C touch](winhid-touch-i2c.md),
+[Serial touch](winhid-touch-serial.md),
+[The game pad driver](game-pad-driver.md) and
+[Device status](status.md).
+
+## Reports and log
+
+1. General: Devices shows each input device with its driver and how it
+   does. A line says only what is known of that device. "Not working"
+   carries the problem number where Windows gives one. "Switched off" is
+   our driver's input turned off by a setting. On Windows NT 3.1 to 3.51
+   Windows gives no state. The report has the detail: the detection
+   evidence, refusal records and status values.
+2. To change DebugLevel, open General: Reports and log, choose the driver
+   if there is a choice, choose the level, 0 (off), 1 (normal) or
+   2 (diagnostic), then Apply. RDCHID on Windows 95, 98 and Me applies the
+   level immediately and saves it in the machine settings. On NT it takes
+   effect when the driver has read its settings again or starts the next
+   time. platps2, platsmb and plathidi, which use the legacy
+   NT log scale, are not offered. For winhid, level 2 fills the log quickly and adds
    report lines with packet bytes for PS/2 aux and SMBus pads. HID over
    I2C contributes setup and bus diagnostics only.
    The winhid log never records typed keys.
-3. Choose File > View log... to read the start head and then the ring,
-   oldest first. File > View log is available on Windows 95, 98 and Me and
-   grey on other systems. Use Refresh to update the view. Save... reads the log
+3. "View log" reads the start head and then the ring, oldest first, on
+   Windows 95, 98 and Me. Use Refresh to update the view. Save... reads the log
    again before writing it. The viewer, Save... and /log show the
    packet warning before the log when that answer is at level 2.
    When the driver answers at level 0 or 1,
    the viewer and log exports replace each run of pointer or touch
    packet lines with "Withheld below log level 2." This also applies
    to the log in a report or quick save and to /log output.
-4. Choose File > Save Report... or press Ctrl+S. The report is one text
+4. "Save report" or Ctrl+S on any page saves a report. The report is one text
    file. Its last lines give any incomplete sections. It contains a
    driver's log once, in Drivers and logs. The client flushes System
    with the level from the driver's small header answer before it asks
@@ -92,7 +125,7 @@ same report and snapshot writers.
    .sys extension.
    On NT the report warns about possible pointer and touch reports
    when a legacy service is configured at debug level 3 or higher.
-5. Choose File > Save Snapshot... and select a folder. The .S files are
+5. "Save snapshot" asks for a folder. The .S files are
    decoded, the .R files hold the corresponding raw answers, and
    NAME.SET holds the settings for that set. The client validates each
    answer and the payload of each known block before creating either
@@ -107,7 +140,7 @@ same report and snapshot writers.
    block types when decoding. For an I2C HID device the client records that
    its snapshot is unavailable in the settings file and saves the snapshots
    it can read.
-6. Choose File > Quick save (report + snapshot) to collect both in a
+6. "Quick save" collects both in a
    fresh subfolder of Reports beside the program, with RDCHSET.TXT
    for the settings and README.TXT listing the files.
    If the client cannot create the subfolder or finish writing any file
@@ -117,40 +150,6 @@ same report and snapshot writers.
    "The files could not be saved." The client tries to remove the subfolder
    it created if it is empty. Read the report before you share it.
 
-## Touch pad and pointing stick settings
-
-The Devices window has the button "Touch pad settings..." and the same
-entry in the File menu when one of the winhid drivers serves a touch pad
-or a pointing stick: PS/2, SMBus, I2C or a USB touch pad. The command
-`RDCHCF32 /touchpad` opens the page at the touch pad; on a computer
-without such a pad it opens the Devices window and says so in a message.
-`/trackpoint` does the same for the pointing stick.
-
-`RDCHCF32 /touchscreen` and `RDCHCF32 /pen` open the Devices window with
-that device selected, and with a Calibrate button where a screen offers
-calibration. The status icon's Touch screen and Pen entries use them.
-
-1. "Settings for:" chooses the device. Only what its driver reads can be
-   changed. All USB touch pads use the same settings. On Windows 95, 98
-   and Me one set of values serves the PS/2, SMBus and I2C pads and
-   pointing sticks, and drag lock, pinch to zoom and pointer acceleration
-   are not offered there.
-2. OK and Apply write only what you changed. "Restore defaults" sets the
-   page to the defaults; choose OK or Apply to save them.
-3. Changes take effect after you restart Windows. For a USB touch pad,
-   plugging it in again is enough.
-4. Pointer speed, scroll speed, Sensitivity and Speed are sliders; the
-   value stands beside each. "Default" as a value means the pointing stick
-   keeps its own, and the "Reset" button beside the slider sets that back.
-   Only an IBM pointing stick has Speed.
-5. Changing these settings needs administrator rights. On Windows Vista
-   and 7, "Change as administrator..." starts the page again with them.
-
-The values are those of [NT input settings](nt-settings.md) and
-[The USB touch pad driver](usb-touch-pad.md). On Windows 95, 98 and Me
-the values for PS/2, SMBus and I2C pads are under
-`HKEY_LOCAL_MACHINE\Software\RDC\WinHid`.
-
 ## From a command prompt
 
 1. On Windows 95, 98 and Me and on Windows XP, use START /W to wait
@@ -158,7 +157,7 @@ the values for PS/2, SMBus and I2C pads are under
    START /W waits but does not pass on the client's exit code. To get that
    code, use a program that starts the client, waits for it to exit and reads
    the exit code from the process. The switches perform one action and leave
-   the Devices window closed.
+   the window closed.
 
        start /w RDCHCF32 /report report.txt
        start /w RDCHCF32 /snapshot "C:\Reports"

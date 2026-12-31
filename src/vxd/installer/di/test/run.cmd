@@ -36,8 +36,10 @@ wcl386 -bt=nt -q -wx -we -fe=t_rdchdi.exe "%T%t_rdchdi.c" "%T%..\rdchdi_core.c" 
 popd
 "%OUT%\t_rdchdi.exe" "%D98%" "%D95%" || goto fail
 
+rem The gate runs this test twice: its "helper" step builds the image first.
 if not exist "%RDCHDI_IMAGE%" (
-  echo run.cmd: no RDCHDI.EXE at %RDCHDI_IMAGE%; the import checker's self-test is skipped
+  if "%RDCH_SETUP9X_APART%"=="1" echo NOT RUN HERE the import checker's self-test: run apart
+  if not "%RDCH_SETUP9X_APART%"=="1" echo SKIP the import checker's self-test: no RDCHDI.EXE at %RDCHDI_IMAGE%
   exit /b 0
 )
 python -B "%T%..\check_imports.py" --self-test || goto fail

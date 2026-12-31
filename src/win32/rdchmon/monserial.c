@@ -4,6 +4,8 @@
 #include "rdchset.h"
 #include "monstream.h"
 #include "rdchbind.h"
+#include "rdchlive.h"
+#include "twlive.h"
 
 #define SERIAL_PERIOD 10
 #define SERIAL_STAT_MS 500
@@ -67,6 +69,7 @@ static struct serial_baseline {
 static int call_base_valid;
 static struct rdch_cap cap;
 static struct rdch_st_state status;
+static struct tw_live live_touch;       /* record 0047 */
 static struct tw_ser decoder;
 static ser_cancel_fn cancel_io;
 
@@ -162,6 +165,8 @@ static int verified(void)
 
 static void emit(void *context, const struct tw_out *out)
 {
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, tw_live_sent(&live_touch), GetTickCount(), out->buttons, 0, 0, out->wheel, out->hwheel);
     ser_touch_emit(context, out, releasing);
 }
 
@@ -402,6 +407,10 @@ static void frame(const struct tw_frame *f, rdch_u32 now)
         delivery_revision = cap.installed.revision;
     }
     touching = down;
+    if (RDCH_LIVE_ON(&rdch_live)) {
+        tw_live_tool(&live_touch, f->app, f->n);
+        tw_live_frame(&live_touch, f, GetTickCount());
+    }
     tw_engine_frame(&delivery, f, now);
 }
 
@@ -814,6 +823,29 @@ static unsigned stream_call(const void *owner, const rdch_u8 *in, unsigned n,
     return RDCH_CAP_OK;
 }
 
+/* Under lock. The rule of Status says who may ask; a caller without the right
+ * starts no collection. */
+static unsigned live_call(int allowed_now, rdch_u32 request_epoch, rdch_u8 *out, unsigned capacity)
+{
+    struct rdch_live_row row;
+    const struct rdch_st_row *st = &status.rows[0];
+    rdch_u32 now = GetTickCount();
+
+    if (capacity < RDCH_LV_HEADER_SIZE) return 0;
+    if (!allowed_now) return (unsigned)rdch_live_withheld(out, capacity);
+    rdch_live_ask(&rdch_live, now, request_epoch);
+    publish();
+    if (!configured) return (unsigned)rdch_live_answer(&row, 0, &rdch_live, now, out, capacity);
+    rdch_live_row(&row, st->id, st->generation, st->kind, (st->state & RDCH_ST_S_ENABLED) != 0);
+    if (st->state & RDCH_ST_S_CALIBRATING) {
+        row.flags |= RDCH_LV_S_BUSY;
+    } else {
+        row.max_contacts = 1;
+        tw_live_row(&row, &live_touch, now, (st->state & RDCH_ST_S_TOUCHING) != 0, &delivery, NULL);
+    }
+    return (unsigned)rdch_live_answer(&row, 1, &rdch_live, now, out, capacity);
+}
+
 LONG mon_serial_epoch(void)
 {
     return epoch;
@@ -858,7 +890,7 @@ unsigned mon_serial_call(const struct rdch_pipe_request *r, const void *owner,
         else {
             rdch_put32(out, 1);
             rdch_put32(out + 4, RDCHCAP_VALID | RDCHCAP_STATUS | RDCHCAP_CALIB |
-                       RDCHCAP_STREAM_CHECK);
+                       RDCHCAP_STREAM_CHECK | RDCHCAP_LIVE);
             *written = 8;
         }
     } else if (r->operation == RDCHCTL_STATUS) {
@@ -870,6 +902,14 @@ unsigned mon_serial_call(const struct rdch_pipe_request *r, const void *owner,
                                                (!need_notifications || notifications) &&
                                                mon_pipe_console() == session_id,
                                                out, r->capacity);
+            if (!*written) result = RDCH_CAP_SHORT;
+        }
+    } else if (r->operation == RDCHCTL_LIVE) {
+        if (r->length) result = RDCH_CAP_MALFORMED;
+        else {
+            *written = live_call(activity && request_epoch == epoch && armed_epoch == epoch && !session_blocked &&
+                                 (!need_notifications || notifications) && mon_pipe_console() == session_id,
+                                 (rdch_u32)epoch, out, r->capacity);
             if (!*written) result = RDCH_CAP_SHORT;
         }
     } else if (!write || request_epoch != epoch || armed_epoch != epoch || session_blocked ||
@@ -1078,6 +1118,19 @@ void mon_serial_notifications(void)
 {
     InterlockedExchange(&notifications, 1);
     InterlockedIncrement(&epoch);
+}
+
+unsigned mon_serial_live(rdch_u8 *out, unsigned capacity)
+{
+    unsigned written;
+
+    if (!worker) return 0;
+    EnterCriticalSection(&lock);
+    written = live_call(available && armed_epoch == epoch && !session_blocked &&
+                        (!need_notifications || notifications) && mon_pipe_console() == session_id,
+                        (rdch_u32)epoch, out, capacity);
+    LeaveCriticalSection(&lock);
+    return written;
 }
 
 int mon_serial_view(rdch_u8 *row, int *unavailable)

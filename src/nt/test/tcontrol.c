@@ -9,6 +9,26 @@
 #include "rdchctl.h"
 #include "rdchdiag.h"
 #include "../../core/status/rdchstat.c"
+#define zero live_zero
+#define put16 live_put16
+#define put32 live_put32
+#define get16 live_get16
+#define get32 live_get32
+#include "../../core/status/rdchlive.c"
+#undef zero
+#undef put16
+#undef put32
+#undef get16
+#undef get32
+#define put16 reload_put16
+#define put32 reload_put32
+#define get16 reload_get16
+#define get32 reload_get32
+#include "../../core/status/rdchreload.c"
+#undef put16
+#undef put32
+#undef get16
+#undef get32
 #include "../../win32/rdchmon/rdchmon_ioctl.h"
 
 #undef NTSYSAPI
@@ -18,6 +38,12 @@
 #undef ObDereferenceObject
 #define ObDereferenceObject FakeDereference
 #define KeGetCurrentIrql FakeIrql
+#undef KeRaiseIrql
+#undef KeLowerIrql
+#define KeRaiseIrql FakeRaise
+#define KeLowerIrql FakeLower
+static void FakeRaise(KIRQL To, KIRQL *Old);
+static void FakeLower(KIRQL To);
 #define RtlInitUnicodeString FakeInitString
 #define ZwOpenKey FakeOpenKey
 #define ZwQueryValueKey FakeQuery
@@ -71,7 +97,7 @@ static ACCESS_MASK EveryoneMask, AdminMask, SystemMask;
 static PSECURITY_SUBJECT_CONTEXT SubjectLock;
 static PSECURITY_DESCRIPTOR Descriptor;
 static NTSTATUS RefusalStatus;
-static ULONG Result[RDCH_ST_MAX_BLOCK / sizeof(ULONG)], Info;
+static ULONG Result[RDCH_LV_MAX_BLOCK / sizeof(ULONG)], Info;
 static UCHAR SharedMajor;
 static IO_STATUS_BLOCK Completed;     /* as the completion found it */
 static unsigned PlacedEntries = IRP_MJ_MAXIMUM_FUNCTION + 1;
@@ -111,6 +137,8 @@ static BOOLEAN StatusSignaled;
 static unsigned StatusCalls;
 static void (*AfterStatusSample)(void);
 static KIRQL FakeIrql(void) { return CurrentIrql; }
+static void FakeRaise(KIRQL To, KIRQL *Old) { *Old = CurrentIrql; CurrentIrql = To; }
+static void FakeLower(KIRQL To) { CurrentIrql = To; }
 
 static VOID InitStatusEvent(PKEVENT E, EVENT_TYPE Type)
 {
@@ -148,12 +176,22 @@ static NTSTATUS FakeOpenKey(PHANDLE Key, ACCESS_MASK Mask, POBJECT_ATTRIBUTES At
 { (void)Mask; (void)Attr; *Key = (HANDLE)1; return STATUS_SUCCESS; }
 static NTSTATUS FakeClose(HANDLE Handle)
 { Check(Handle == (HANDLE)1 || Handle == (HANDLE)78, "close opened handle"); return STATUS_SUCCESS; }
+static ULONG ReloadInput;
+static BOOLEAN ReloadFails, InvertStored, PadStored;        /* record 0048 */
 static NTSTATUS FakeQuery(HANDLE Key, PUNICODE_STRING Name, KEY_VALUE_INFORMATION_CLASS Class,
                           PVOID Data, ULONG Length, PULONG Used)
 {
     PKEY_VALUE_PARTIAL_INFORMATION value = Data;
 
     (void)Key; (void)Class; (void)Length;
+    if (ReloadFails) return STATUS_ACCESS_DENIED;
+    if ((InvertStored && !wcscmp(Name->Buffer, L"MouseSwapButtons")) || (PadStored && !wcscmp(Name->Buffer, L"TouchpadAccel"))) {
+        value->Type = REG_DWORD;
+        value->DataLength = sizeof(ULONG);
+        *(PULONG)value->Data = InvertStored;
+        *Used = FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data) + sizeof(ULONG);
+        return STATUS_SUCCESS;
+    }
     if (wcscmp(Name->Buffer, L"DebugLevel") != 0) return STATUS_OBJECT_NAME_NOT_FOUND;
     KeyReads++;
     value->Type = REG_DWORD;
@@ -589,6 +627,19 @@ void NtInputPinchPowerDone(PDEVICE_OBJECT Dev, ULONG_PTR Request, BOOLEAN System
 #endif
 
 #include "rdchset.c"
+#ifndef RDC_NT_SERIAL
+volatile ULONG RdcSetSerial;
+#endif
+static unsigned Reloads;
+static BOOLEAN MouseHeldNow;
+void NtReload(struct rdch_reload *R)
+{
+    Reloads++;
+    rdch_reload_wait(R, "StickImage", 0, RDCH_RL_WAIT_RESTART);
+}
+#if !defined(TEST_MON_DISPATCH) || !defined(RDC_NT_STATUS)     /* else ntinput.c's */
+BOOLEAN NtMouseHeld(void) { return MouseHeldNow; }
+#endif
 #ifdef TEST_MON_DISPATCH
 #include "tmonchannel.inc"
 #else
@@ -639,9 +690,32 @@ ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
     return count;
 }
 
+static ULONG LiveCount, LiveCalls, LivePeriod, LiveEpoch = 1, LiveEpochAfter;
+#ifdef TEST_MON_DISPATCH
+#define LiveClock MonitorNow        /* the channel's part has the clock */
+#else
+static ULONG LiveClock = 5000;
+ULONG OsTimeMs(void) { return LiveClock; }
+#endif
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    ULONG i;
+
+    ++LiveCalls;
+    LivePeriod = rdch_live.period;
+    Check(!StatusSignaled, "Live rows are gathered under the Status gate");
+    Check(rdch_live.on && rdch_live.asked == LiveClock, "a request is noted before its rows");
+    for (i = 0; i < LiveCount && i < Max; i++) {
+        rdch_live_row(&Rows[i], i + 1, 7, RDCH_LV_KIND_PAD, 1);
+        Rows[i].hw_buttons = i + 1;
+    }
+    if (LiveEpochAfter) LiveEpoch = LiveEpochAfter;
+    return i;
+}
+
 #ifndef TEST_MON_DISPATCH
 void NtStatusStart(PDRIVER_OBJECT Driver) { (void)Driver; }
-ULONG NtStatusConsoleEpoch(PULONG Session) { if (Session) *Session = 0; return 1; }
+ULONG NtStatusConsoleEpoch(PULONG Session) { if (Session) *Session = 0; return LiveEpoch; }
 BOOLEAN NtStatusCallerActive(PIRP Irp, ULONG Console)
 {
     (void)Irp;
@@ -650,6 +724,7 @@ BOOLEAN NtStatusCallerActive(PIRP Irp, ULONG Console)
 }
 #endif
 
+static BOOLEAN CalLease, CalHeld;
 #ifdef RDC_NT_CAL
 /* The producer has its own suite; here only what the control device says. */
 #include "calnt.h"
@@ -659,6 +734,12 @@ NTSTATUS NtCalIoctl(PIRP Irp, PIO_STACK_LOCATION Stack)
     return STATUS_INVALID_DEVICE_REQUEST;
 }
 void NtCalCleanup(PFILE_OBJECT File) { (void)File; }
+BOOLEAN NtCalReload(BOOLEAN Begins)
+{
+    if (Begins && CalLease) return FALSE;
+    CalHeld = Begins;
+    return TRUE;
+}
 #define EXPECT_STATUS_FLAGS 3 /* Status and the capture ABI */
 #define EXPECT_CAL_CAP RDCHCAP_CALIB
 #else
@@ -762,7 +843,7 @@ static NTSTATUS SendWithFlags(PDEVICE_OBJECT Dev, UCHAR Major, UCHAR Minor, KPRO
         stack.Parameters.Create.SecurityContext = &Context;
     else if (Major == IRP_MJ_DEVICE_CONTROL) {
         stack.Parameters.DeviceIoControl.IoControlCode = Code;
-        stack.Parameters.DeviceIoControl.InputBufferLength = Code == RDCHCTL_STATUS ? 0 : Length;
+        stack.Parameters.DeviceIoControl.InputBufferLength = Code == RDCHCTL_STATUS || Code == RDCHCTL_RELOAD ? ReloadInput : Length;
         stack.Parameters.DeviceIoControl.OutputBufferLength = Length;
     }
     status = Driver.MajorFunction[Major](Dev, &irp);
@@ -967,6 +1048,126 @@ static void TestStatus(void)
     ExpectStatus(sizeof(Result), STATUS_SUCCESS, pad, sizeof(pad), "Status changes revision on a new generation");
 }
 
+/* Record 0047, sections 1, 3 and 4. */
+static void TestLive(void)
+{
+#ifndef TEST_MON_DISPATCH
+    struct rdch_live_head head;
+    struct rdch_live_row row;
+    UCHAR *data = (UCHAR *)Result;
+    ULONG period, calls;
+
+    Check(RDCHCTL_LIVE == 0x8d422078UL, "Live uses a buffered any-access IOCTL");
+    Check(Ioctl(RDCHCTL_GET_VERSION, 12) == STATUS_SUCCESS && (Result[1] & RDCHCAP_LIVE), "Live capability");
+    Check(!rdch_live.on, "nothing is collected before a request");
+    CurrentIrql = DISPATCH_LEVEL;
+    Check(Ioctl(RDCHCTL_LIVE, sizeof(Result)) == STATUS_INVALID_DEVICE_STATE && !Info, "raised IRQL rejects Live");
+    CurrentIrql = PASSIVE_LEVEL;
+    Check(Ioctl(RDCHCTL_LIVE, RDCH_LV_HEADER_SIZE - 1) == STATUS_BUFFER_TOO_SMALL && !Info, "Live requires its header");
+    StatusActive = FALSE;
+    memset(Result, 0xa5, sizeof(Result));
+    Check(Ioctl(RDCHCTL_LIVE, sizeof(Result)) == STATUS_SUCCESS && Info == RDCH_LV_HEADER_SIZE &&
+          rdch_live_head(&head, data, Info) && (head.flags & RDCH_LV_F_WITHHELD) && !head.count && !head.period &&
+          data[Info] == 0xa5, "withheld Live is a header alone");
+    Check(!rdch_live.on && !LiveCalls, "a withheld Live starts no collection");
+    StatusActive = TRUE;
+    LiveCount = 2;
+    Check(Ioctl(RDCHCTL_LIVE, sizeof(Result)) == STATUS_SUCCESS && Info == RDCH_LV_HEADER_SIZE + 2 * RDCH_LV_ENTRY_SIZE &&
+          rdch_live_head(&head, data, Info) && head.count == 2 && head.period && head.now_ms == LiveClock &&
+          rdch_live_read(&row, data, Info, 1) && row.id == 2 && row.generation == 7 && row.hw_buttons == 2,
+          "Live gives the provider's rows");
+    period = head.period;
+    Check(Ioctl(RDCHCTL_LIVE, RDCH_LV_HEADER_SIZE + RDCH_LV_ENTRY_SIZE) == STATUS_SUCCESS && Info == RDCH_LV_HEADER_SIZE,
+          "Live without room for all rows is its header");
+    LiveClock += 999;
+    Check(Ioctl(RDCHCTL_LIVE, sizeof(Result)) == STATUS_SUCCESS && LivePeriod == period, "a program that keeps asking keeps the period");
+    LiveClock += 1000;
+    Check(Ioctl(RDCHCTL_LIVE, sizeof(Result)) == STATUS_SUCCESS && LivePeriod != period, "one that paused starts another");
+    period = LivePeriod;
+    LiveEpochAfter = 2;
+    Check(Ioctl(RDCHCTL_LIVE, sizeof(Result)) == STATUS_SUCCESS && rdch_live_head(&head, data, Info) &&
+          (head.flags & RDCH_LV_F_WITHHELD) && Info == RDCH_LV_HEADER_SIZE, "a console that changed meanwhile gets nothing");
+    LiveEpochAfter = 0;
+    calls = LiveCalls;
+    Check(Ioctl(RDCHCTL_LIVE, sizeof(Result)) == STATUS_SUCCESS && LiveCalls == calls + 1 && LivePeriod != period,
+          "the new console starts its own period");
+    LiveEpoch = 1;
+    LiveCount = 0;
+    LiveCalls = 0;
+    rdch_live.on = 0;
+#endif
+}
+
+/* Record 0048: the request, its rule and its answer; the settings are trdcset.c's. */
+static void TestReload(void)
+{
+#ifndef TEST_MON_DISPATCH
+    static const WCHAR text[] = L"\\Registry\\Machine\\Test";
+    struct rdch_reload_head head;
+    UNICODE_STRING path;
+    char name[RDCH_RL_NAME_SIZE];
+    UCHAR *data = (UCHAR *)Result;
+    unsigned reads;
+    ULONG state = StatusRow.state, count = StatusCount;
+
+    FakeInitString(&path, text);
+    RdcSetLoad(&path, L"TEST");
+    Check(RDCHCTL_RELOAD == 0x8d42a07cUL, "Reload uses a buffered write-access IOCTL");
+    Check(Open(GENERIC_READ, 1, OpenWdm, UserMode, 0) == STATUS_SUCCESS && !File.FsContext, "a read open");
+    reads = KeyReads;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_ACCESS_DENIED && !Info && KeyReads == reads && !Reloads,
+          "Reload follows the write mark");
+    Check(Open(GENERIC_WRITE, 1, OpenWdm, UserMode, 0) == STATUS_SUCCESS && File.FsContext, "a write open");
+    CurrentIrql = DISPATCH_LEVEL;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_INVALID_DEVICE_STATE && !Info, "raised IRQL rejects Reload");
+    CurrentIrql = PASSIVE_LEVEL;
+    ReloadInput = 4;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_INVALID_PARAMETER && !Info, "Reload takes no input");
+    ReloadInput = 0;
+    Check(Ioctl(RDCHCTL_RELOAD, RDCH_RL_HEADER_SIZE - 1) == STATUS_BUFFER_TOO_SMALL && !Info && !Reloads, "Reload requires its header");
+    StatusCount = 1;
+    StatusRow.state = RDCH_ST_S_PRESENT | RDCH_ST_S_CALIBRATING;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_DEVICE_BUSY && !Info && !Reloads, "a calibration keeps its lease");
+    StatusRow.state = RDCH_ST_S_PRESENT;
+    if (EXPECT_CAL_CAP) {
+        CalLease = TRUE;
+        Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_DEVICE_BUSY && !Info && !Reloads && !CalHeld, "one that begins just now, too");
+        CalLease = FALSE;
+    }
+    ReloadFails = TRUE;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_UNSUCCESSFUL && !Info && !Reloads, "a failed read reaches no device");
+    ReloadFails = FALSE;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_SUCCESS && rdch_reload_head(&head, data, Info) && !head.changed &&
+          head.waiting == 1 && rdch_reload_read(name, data, Info, 0) == RDCH_RL_WAIT_RESTART && !strcmp(name, "StickImage") &&
+          !(head.flags & RDCH_RL_F_LATER) && Reloads == 1, "the image's own names are in the answer");
+    InvertStored = TRUE;
+    StatusRow.state |= RDCH_ST_S_TOUCHING;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_SUCCESS && rdch_reload_head(&head, data, Info) && head.changed == 1 &&
+          !(head.flags & RDCH_RL_F_LATER) && (head.groups & RDCH_RL_G_MOUSE) && RdcGetConfig("MouseSwapButtons", 0) == 1,
+          "a mouse's change does not wait for a touch");
+    InvertStored = FALSE;
+    PadStored = TRUE;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_SUCCESS && rdch_reload_head(&head, data, Info) && head.changed == 2 &&
+          (head.flags & RDCH_RL_F_LATER) && !RdcGetConfig("TouchpadAccel", 1), "a pad's change in a touch takes effect behind it");
+    PadStored = FALSE;
+    InvertStored = TRUE;
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_SUCCESS && rdch_reload_head(&head, data, Info) && head.changed == 2,
+          "both back");
+    Check(Ioctl(RDCHCTL_RELOAD, sizeof(Result)) == STATUS_SUCCESS && rdch_reload_head(&head, data, Info) && !head.changed &&
+          !(head.flags & RDCH_RL_F_LATER), "nothing changed, nothing waits for the touch");
+    StatusRow.state &= ~RDCH_ST_S_TOUCHING;
+    InvertStored = FALSE;
+    MouseHeldNow = TRUE;
+    Check(Ioctl(RDCHCTL_RELOAD, RDCH_RL_HEADER_SIZE) == STATUS_SUCCESS && Info == RDCH_RL_HEADER_SIZE &&
+          !rdch_reload_head(&head, data, Info) && head.total == RDCH_RL_HEADER_SIZE + RDCH_RL_ENTRY_SIZE &&
+          (head.flags & RDCH_RL_F_LATER), "a held mouse button, and an answer without room");
+    MouseHeldNow = FALSE;
+    Check(!CalHeld, "calibration is free again");
+    StatusRow.state = state;
+    StatusCount = count;
+#endif
+}
+
 #ifdef RDC_NT_CAL
 static void TestAccessAndIoctls(void);
 /* The control device's own answers for a screen, for tcaloffer.c to give to
@@ -1032,7 +1233,7 @@ static void TestAccessAndIoctls(void)
     Check(Ioctl(RDCHCTL_GET_VERSION, 7) == STATUS_BUFFER_TOO_SMALL && !Info, "short version buffer refused");
     Check(Ioctl(RDCHCTL_GET_VERSION, 8) == STATUS_SUCCESS && Info == 8 &&
           Result[0] == ((version[0] << 8) | version[1]) &&
-          Result[1] == (RDCHCAP_VALID | EXPECT_CAP | EXPECT_CAL_CAP | RDCHCAP_SET_LEVEL | 0x00370000UL) && Result[2] == 0xffffffffUL,
+          Result[1] == (RDCHCAP_VALID | EXPECT_CAP | EXPECT_CAL_CAP | RDCHCAP_SET_LEVEL | RDCHCAP_LIVE | RDCHCAP_RELOAD | 0x00370000UL) && Result[2] == 0xffffffffUL,
           "8-byte version and capability answer");
     Check((Result[1] & 0x00170000UL) == 0x00170000UL, "channel capability bits");
     Check(Ioctl(RDCHCTL_WHEEL_WAIT, 3) == STATUS_BUFFER_TOO_SMALL, "short wheel wait");
@@ -1101,6 +1302,8 @@ static void TestLifetime(void)
     TestDispatch();
     TestAccessAndIoctls();
     TestStatus();
+    TestLive();
+    TestReload();
 #ifdef RDC_NT_CAL
     WriteOffer();
 #endif
@@ -1293,6 +1496,8 @@ int __cdecl main(void)
     TestDispatch();
     TestAccessAndIoctls();
     TestStatus();
+    TestLive();
+    TestReload();
     ((CTL_EXTENSION *)Device.DeviceExtension)->Deleted = TRUE;
     ExpectStatus(sizeof(Result), STATUS_DELETE_PENDING, NULL, 0, "stale legacy handle returns no Status");
 #endif

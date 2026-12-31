@@ -52,6 +52,45 @@ reject_status kind-zero-accepted '!kind || ' '' 'reader drops unknown kinds'
 reject_status stick-fit-allowed '(row->fit_required || row->cal_valid || row->caps ||' \
     '(row->cal_valid || row->caps ||' 'stick rejects fit required'
 
+# Live input data (record 0047).
+live_cflags="-std=c89 -pedantic -Wall -Wextra -Werror -O2 -ffreestanding -Isrc/include -Isrc/core/status"
+gcc $live_cflags -o "$out/tlive" src/core/status/test/tlive.c src/core/status/rdchlive.c
+"$out/tlive"
+reject_live() {
+    altered=$out/rdchlive-$1.c
+    python3 - "$2" "$3" src/core/status/rdchlive.c "$altered" <<'PY'
+import sys
+old, new, source, target = sys.argv[1:]
+text = open(source, newline="").read()
+assert text.count(old) == 1, old
+open(target, "w", newline="").write(text.replace(old, new))
+PY
+    gcc $live_cflags -Wno-unused-function -Wno-unused-parameter -o "$out/tlive-$1" \
+        src/core/status/test/tlive.c "$altered"
+    if "$out/tlive-$1" > "$out/tlive-$1.log" 2>&1 || ! grep -Fq "FAIL $4" "$out/tlive-$1.log"; then
+        cat "$out/tlive-$1.log"
+        echo "Live data fixture did not reject $1"
+        exit 1
+    fi
+    echo "Rejected live data alteration: $1"
+}
+reject_live never-ends 'since < 0x80000000UL) {' 'since > 0x80000000UL) {' 'collected only while asked'
+reject_live flag-stays '        Arm->on = 0;' '        ;' 'collected only while asked'
+reject_live session-kept ' || Arm->epoch != Epoch' '' 'periods and sessions'
+reject_live old-period '!D->events || D->period != Arm->period' '!D->events' 'periods and sessions'
+reject_live key-at-once 'if (age >= 0x80000000UL || Now / RDCH_LV_KEY_STEP_MS == D->last_ms / RDCH_LV_KEY_STEP_MS) --events;' '' 'keyboard gives a count alone'
+reject_live every-key 'if (D->events && Now / RDCH_LV_KEY_STEP_MS == D->last_ms / RDCH_LV_KEY_STEP_MS) return;' '' 'keyboard gives a count alone'
+reject_live key-row-whole 'if (row->kind == RDCH_LV_KIND_KEYBOARD' 'if (0' 'keyboard gives a count alone'
+reject_live key-time '        put32(out + 32, RDCH_LV_AGE_UNKNOWN);' '        put32(out + 32, row->age_ms);' 'keyboard gives a count alone'
+reject_live press-held 'Buttons & ~D->sent' 'Buttons' 'counters'
+reject_live entry-fixed 'entry * Index' 'RDCH_LV_ENTRY_SIZE * Index' 'later drivers'
+reject_live contact-fixed 'in + fixed + i * contact' 'in + RDCH_LV_FIXED_SIZE + i * RDCH_LV_CONTACT_SIZE' 'later drivers'
+reject_live contacts-unchecked 'count > (entry - fixed) / contact' '0' 'malformed blocks'
+
+# The answer to "read the settings again" (record 0048).
+gcc $live_cflags -o "$out/treload" src/core/status/test/treload.c src/core/status/rdchreload.c
+"$out/treload"
+
 watcom=${WATCOM:-}
 if [ -z "$watcom" ] && command -v cmd.exe >/dev/null 2>&1; then
     watcom=$(cmd.exe /d /c set WATCOM 2>/dev/null | tr -d '\r' |
@@ -81,7 +120,8 @@ compile_target()
         return
     fi
 
-    object=$out/rdchstat-$bits.obj
+    for unit in rdchstat rdchlive rdchreload; do
+    object=$out/$unit-$bits.obj
     [ ! -L "$object" ]
     (
         cd "$out"
@@ -94,16 +134,17 @@ compile_target()
                 WSLENV="${WSLENV:+$WSLENV:}WATCOM:INCLUDE:TEMP:TMP" \
                     "$compiler" -q "$model" -s -zl -ox -wx -we \
                     "-I$root_win\src\include" "-fo=$(wslpath -w "$object")" \
-                    "$(wslpath -w "$root/src/core/status/rdchstat.c")"
+                    "$(wslpath -w "$root/src/core/status/$unit.c")"
                 ;;
             *)
                 WATCOM="$watcom" INCLUDE="$watcom/h" TEMP="$out" TMP="$out" \
                     "$compiler" -q "$model" -s -zl -ox -wx -we \
                     "-I$root/src/include" "-fo=$object" \
-                    "$root/src/core/status/rdchstat.c"
+                    "$root/src/core/status/$unit.c"
                 ;;
         esac
     )
+    done
     echo "PASS $bits-bit compile-only check"
 }
 

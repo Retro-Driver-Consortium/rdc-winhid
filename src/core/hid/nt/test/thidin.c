@@ -1019,8 +1019,72 @@ static void BridgeMixedPointer(void)
     Bus = saved;
 }
 
+/* Live data (record 0047): the rows beside those of Status, and no more. */
+static ULONG LiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    struct rdch_st_row status[4];
+    ULONG n = HidiStatusRows(status, 4), count = HidiLiveRows(Rows, Max, Now), i;
+
+    for (i = 0; i < n; i++)
+        if (Rows[i].id != status[i].id || Rows[i].generation != status[i].generation || Rows[i].kind != status[i].kind)
+            return 0;
+    return count;
+}
+
+/* Keyboards and mice have no Status row. A keyboard tells that keys came, not
+ * which nor how many. */
+static void LiveKeysAndMice(void)
+{
+    static UCHAR answer[3][RDCH_LV_HEADER_SIZE + 2 * RDCH_LV_ENTRY_SIZE];
+    struct rdch_live_row rows[4];
+    void *k, *m;
+    UCHAR boot[8] = {0};
+    int run, i;
+
+    Now = 100000;
+    rdch_live.on = 0;
+    k = HidExtAdd(HID_EXT_KBD, NULL, NULL, NULL);
+    m = HidExtAdd(HID_EXT_MOUSE, NULL, NULL, NULL);
+    boot[2] = 4;
+    HidExtReport(k, boot, sizeof(boot));
+    HidExtMouse(m, 1, 5, -3, 0, 0);
+    chk(HidLiveRows(rows, 4, Now) == 2, "live: a row for the keyboard and one for the mouse");
+    chk(!(rows[0].flags & RDCH_LV_S_DATA) && !(rows[1].flags & RDCH_LV_S_DATA), "live: nothing is collected unasked");
+    chk(rows[0].kind == RDCH_LV_KIND_KEYBOARD && rows[0].id >= RDCH_LV_ID_KEYBOARD &&
+        rows[1].kind == RDCH_LV_KIND_MOUSE && rows[1].id >= RDCH_LV_ID_MOUSE && rows[1].id < RDCH_LV_ID_KEYBOARD, "live: their kinds");
+    chk(rows[1].hw_buttons == 1, "live: a mouse button that is held");
+    chk(HidLiveRows(rows, 1, Now) == 1, "live: no more rows than asked for");
+    /* one key, nine others, and one with every modifier: the answers are the same */
+    for (run = 0; run < 3; run++) {
+        Now += 5000;
+        rdch_live_ask(&rdch_live, Now, 1);
+        for (i = 0; i < (run ? 9 : 1); i++) {
+            boot[0] = (UCHAR)(run == 2 ? 0xFF : 0);
+            boot[2] = (UCHAR)(5 + run * 20 + i);
+            HidExtReport(k, boot, sizeof(boot));
+        }
+        chk(HidLiveRows(rows, 4, Now) == 2 && !rows[0].events, "live: rows, and no key yet");
+        Now += 250;
+        HidLiveRows(rows, 4, Now);
+        rdch_live_answer(rows, 1, &rdch_live, 0, answer[run], sizeof(answer[run]));
+        chk(rows[0].events == 1, "live: one count for all keys of a moment");
+    }
+    /* past the header, which holds the period */
+    chk(!memcmp(answer[0] + RDCH_LV_HEADER_SIZE, answer[1] + RDCH_LV_HEADER_SIZE, RDCH_LV_ENTRY_SIZE) &&
+        !memcmp(answer[0] + RDCH_LV_HEADER_SIZE, answer[2] + RDCH_LV_HEADER_SIZE, RDCH_LV_ENTRY_SIZE),
+        "live: a keyboard's answer does not tell which keys, nor how many");
+    HidExtMouse(m, 1, 5, -3, 0, 0);
+    HidLiveRows(rows, 4, Now);
+    chk(rows[1].events == 1 && rows[1].sum_x == 5 && rows[1].sum_y == -3 && rows[1].sent_buttons == 1, "live: a mouse's motion");
+    rdch_live.on = 0;
+    HidExtRemove(k);
+    HidExtRemove(m);
+    chk(HidLiveRows(rows, 4, Now) == 0, "live: they go with their devices");
+}
+
 static void BridgeStatus(void)
 {
+    struct rdch_live_row live[4];
     static I2C_BUS bridge;
     static const UCHAR hover[] = {10, 0, 5, 0x10, 30, 0, 60, 0, 0, 1};
     static const UCHAR hover2[] = {10, 0, 5, 0x10, 31, 0, 60, 0, 0, 1};
@@ -1088,6 +1152,33 @@ static void BridgeStatus(void)
     Report(h, hover, sizeof(hover));
     chk(HidiStatusRows(rows, 2) == 2 && (rows[1].state & RDCH_ST_S_PEN_IN_RANGE),
         "real combined bridge admits pen hover");
+    chk(LiveRows(live, 4) == 2 && !(live[1].flags & RDCH_LV_S_CONTACTS) && !live[1].contacts,
+        "live: a pen that is there, and no report since the request");
+    rdch_live_ask(&rdch_live, Now, ConsoleEpoch);
+    {
+        UCHAR other[sizeof(hover)];
+
+        UsbMemCpy(other, hover, sizeof(hover));
+        other[4] = 40;
+        Report(h, other, sizeof(other));
+    }
+    chk(LiveRows(live, 4) == 2 && live[1].contacts == 1 && !live[1].c[0].flags && !live[1].touches && !live[0].contacts,
+        "live: the pen's place, without a touch");
+    {
+        UCHAR tip[sizeof(hover)];
+
+        UsbMemCpy(tip, hover, sizeof(hover));
+        tip[3] = 0x11;
+        Report(h, tip, sizeof(tip));
+        chk(LiveRows(live, 4) == 2 && live[1].presses[0] == 1 && live[1].sent_buttons == 1 && live[1].touches == 1 &&
+            !live[0].events && !live[0].sent_buttons && !live[0].presses[0], "live: what the pen gave is not the screen's");
+        tip[3] = 0x10;
+        tip[4] = 41;
+        Report(h, tip, sizeof(tip));
+        chk(LiveRows(live, 4) == 2 && !live[1].sent_buttons && live[1].lifts == 1, "live: the pen lifted");
+    }
+    rdch_live.on = 0;
+    Report(h, hover, sizeof(hover));
     ++ConsoleEpoch;
     Report(h, hover, sizeof(hover));
     chk(!h->Repeats && h->SameCount == 1 && HidiStatusRows(rows, 2) == 2 &&
@@ -1145,6 +1236,44 @@ static void BridgeStatus(void)
     chk(Mn != 0 && !Kn, "screen delivers legacy pointer input with the engine off");
     chk(HidiStatusRows(rows, 2) == 2 && (rows[0].state & RDCH_ST_S_TOUCHING) &&
         !(rows[1].state & RDCH_ST_S_TOUCHING), "legacy digitizer reports an accepted screen contact");
+    rdch_live_ask(&rdch_live, Now, ConsoleEpoch);
+    {
+        const UCHAR pen[] = {10, 0, 5, 0x11, 30, 0, 60, 0, 0, 1}, gone[] = {10, 0, 5, 0, 30, 0, 60, 0, 0, 1};
+        UCHAR up[sizeof(first)];
+
+        UsbMemCpy(up, first, sizeof(up));
+        ++up[5];
+        Report(h, up, sizeof(up));
+        chk(LiveRows(live, 4) == 2 && live[0].contacts == 1 && live[0].touches == 1 && live[0].c[0].screen_x &&
+            (live[0].c[0].flags & RDCH_LV_C_TOUCH) && !(live[0].flags & RDCH_LV_S_NATIVE) && !live[1].events,
+            "live: a finger on a screen without the touch engine");
+        up[3] &= ~1;
+        Report(h, up, sizeof(up));
+        chk(LiveRows(live, 4) == 2 && !live[0].contacts && live[0].lifts == 1 && live[0].presses[0] == 1 &&
+            !live[0].sent_buttons, "live: its lift and click");
+        Report(h, pen, sizeof(pen));
+        chk(LiveRows(live, 4) == 2 && live[1].contacts == 1 && live[1].touches == 1 && live[1].presses[0] == 1 &&
+            live[0].presses[0] == 1, "live: a pen there counts for itself");
+        {
+            /* the pen's barrel button is held while a finger touches the screen */
+            UCHAR barrel[sizeof(pen)];
+
+            UsbMemCpy(barrel, pen, sizeof(barrel));
+            barrel[3] = 0x13;
+            Report(h, barrel, sizeof(barrel));
+            up[3] |= 1;
+            ++up[7];
+            Report(h, up, sizeof(up));
+            chk(LiveRows(live, 4) == 2 && live[0].contacts == 1 && live[0].presses[0] == 2 && !live[0].presses[1] &&
+                live[0].sent_buttons == 1 && live[1].presses[1] == 1 && live[1].sent_buttons == 3, "live: a pen's button is not the screen's");
+            up[3] &= ~1;
+            Report(h, up, sizeof(up));
+        }
+        Report(h, gone, sizeof(gone));
+        chk(LiveRows(live, 4) == 2 && !live[1].contacts && !live[1].sent_buttons, "live: the pen away");
+        rdch_live.on = 0;
+        Report(h, first, sizeof(first));
+    }
     {
         const UCHAR tip[] = {10, 0, 5, 0x11, 30, 0, 60, 0, 0, 1};
         const UCHAR away[] = {10, 0, 5, 0, 30, 0, 60, 0, 0, 1};
@@ -1498,6 +1627,7 @@ int main(void)
     TouchHostInput();
 #ifdef TEST_I2C_STATUS
     BridgeStatus();
+    LiveKeysAndMice();
     BridgeMixedPointer();
     BridgeLeds(0);
     BridgeLeds(1);

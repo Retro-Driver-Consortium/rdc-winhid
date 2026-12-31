@@ -76,5 +76,8 @@ void NtCalTick(void);
  * that the handle was opened for write. */
 NTSTATUS NtCalIoctl(PIRP Irp, PIO_STACK_LOCATION Stack);
 void NtCalCleanup(PFILE_OBJECT File);
+/* Record 0048, around a Reload. FALSE: a calibration has a lease. After TRUE none
+ * begins until the call with FALSE. */
+BOOLEAN NtCalReload(BOOLEAN Begins);
 
 #endif

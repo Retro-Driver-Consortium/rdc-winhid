@@ -2,6 +2,8 @@
 
 Build, check and packaging scripts. They run under Windows PowerShell 5.1 and need git on the path; their Python checks need Python 3 with the standard library alone.
 
+`gate.py` is the one command for a change: the release build and every host test, side by side, each in a tree of its own. `docs/build-and-test.md` says how to use it. `side-by-side.sh` is what the WSL suites source to run a list of independent jobs at once and print their output in order.
+
 `check-platform-pin.ps1` checks that the platform checkout named by `src/platform.commit` holds the files `src/include/platform-files.txt` lists (it runs `src/nt/platform_paths.py`; `-PlatformDir` or `PLATFORMDIR` names the checkout). `check_settings.py` checks NT source setting names, generated header freshness, package values and documentation. `--report-missing` prints settings still absent from the packages while keeping unknown names and invalid image assignments as errors.
 
 `check_names.py` checks NT package branding, device descriptions and service display names, and rejects retired names in NT packages and guest files. The judge of the RDCHCF32 readings may name the platform's own services `platps2`, `platsmb` and `plathidi`, which RDCHCF32 reports.
@@ -12,7 +14,7 @@ Build, check and packaging scripts. They run under Windows PowerShell 5.1 and ne
 
 `check_setup.py` checks NT Setup run-time names and the source manifest when present. Pass one or more built Setup images as arguments to check their NT 3.1 imports and embedded manifests as well. `src/nt/setup/build.py` builds and checks all three NT Setup entries. `--partial` compiles available sources when inputs are missing.
 
-Phase 1 of `docs/roadmap.md` plans `build-all.cmd` (the one command), `build.ps1`, `check-text.ps1`, `check-lists.ps1`, `check-imports.ps1`, `check-irql.py`, `check-provenance.py`, `check-version.ps1`, `check-keys.ps1`, `check-resource-strings.ps1`, `check-paths.ps1` and `run-host-tests.ps1`, modelled on rdc-usb-windows's set. None of those exists yet.
+Phase 1 of `docs/roadmap.md` plans `build-all.cmd` (`gate.py` does its work now), `build.ps1`, `check-text.ps1`, `check-lists.ps1`, `check-imports.ps1`, `check-irql.py`, `check-provenance.py`, `check-version.ps1`, `check-keys.ps1`, `check-resource-strings.ps1`, `check-paths.ps1` and `run-host-tests.ps1`, modelled on rdc-usb-windows's set. None of those exists yet.
 
 Line endings follow `.gitattributes`: `*.sh` and `*.py` are LF, other text files are CRLF in the working tree; `check-text.ps1` checks that and ASCII, and the no-dates rule exempts the arrived files that have a row in `docs/provenance/source-files.tsv`.
 

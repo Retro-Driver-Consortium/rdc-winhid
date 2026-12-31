@@ -1967,7 +1967,9 @@ int cf_devices_row[RDCH_ST_KIND_LAST + 1];
 #define VIEW_NAME 61            /* 60 characters of a name at most */
 /* Past every source a Status row can come from. */
 #define NO_STATUS CAL_SOURCE_COUNT  /* a driver of ours that sends no row */
-#define NO_SOURCE (NO_STATUS + 1)   /* not a driver of ours */
+#define NO_STATUS_GAME (NO_STATUS + 1)  /* the game pads' */
+#define NO_STATUS_REST (NO_STATUS + 2)
+#define NO_SOURCE CF_NO_SOURCE      /* not a driver of ours */
 /* Two more states of a device in the list. */
 #define VIEW_OFF (-3)               /* a setting switched its input off */
 
@@ -2010,8 +2012,8 @@ static unsigned source_of(const char *name)
     static const struct { const char *name; unsigned char source; } list[] = {
         { "rdchid", 0 }, { "plat", 0 }, { "rdcps2", 1 }, { "platps2", 1 }, { "rdcsmb", 2 },
         { "platsmb", 2 }, { "rdchidi", 3 }, { "rdchidc", 3 }, { "plathidi", 3 },
-        { "rdctouch", 4 }, { "rdctser", 5 }, { "rdcupad", NO_STATUS }, { "rdcutpad", NO_STATUS },
-        { "plati2c", NO_STATUS }
+        { "rdctouch", 4 }, { "rdctser", 5 }, { "rdcupad", NO_STATUS_GAME }, { "rdcutpad", NO_STATUS },
+        { "plati2c", NO_STATUS_REST }
     };
     char text[24];
     unsigned i, n;
@@ -2381,7 +2383,9 @@ static void view_write(struct cf_output *o)
     }
 }
 
-int cf_view_devices(struct cf_output *o)
+/* The list as it is asked for: 1 when it is whole, 0 when a part could not be
+ * read, -1 without memory. The caller drops viewing. */
+static int view_collect(void)
 {
     struct report_context *ctx = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, sizeof *ctx);
     struct cf_output discard = { view_discard, NULL, 0 };
@@ -2395,7 +2399,7 @@ int cf_view_devices(struct cf_output *o)
         if (ctx) GlobalFree(ctx);
         if (viewing) GlobalFree(viewing);
         viewing = NULL;
-        return 0;
+        return -1;
     }
     cf_device_seen = view_seen;
     ok = cf_windows_devices(&discard);
@@ -2405,12 +2409,65 @@ int cf_view_devices(struct cf_output *o)
     view_sources(ctx);
     close_sources(ctx);
     view_join();
-    view_write(o);
     if (viewing->cut) ok = 0;
+    GlobalFree(ctx);
+    return ok;
+}
+
+int cf_view_devices(struct cf_output *o)
+{
+    int ok = view_collect();
+
+    if (ok < 0) return 0;
+    view_write(o);
     if (!ok) cf_text(o, "Some Windows device information could not be read.\r\n");
     GlobalFree(viewing);
     viewing = NULL;
-    GlobalFree(ctx);
+    return ok;
+}
+
+int cf_view_list(void (*each)(void *, const struct cf_viewed *), void *context)
+{
+    struct cf_viewed v;
+    int ok = view_collect();
+    unsigned i;
+
+    if (ok < 0) return 0;
+    for (i = 0; i < viewing->devices; ++i) {
+        const struct view_device *d = &viewing->device[i];
+
+        v.name = d->name;
+        v.who = d->source != NO_SOURCE ? CF_BY_RDC : !d->who ? CF_BY_UNKNOWN :
+                !lstrcmpA(d->who, "Windows driver") ? CF_BY_WINDOWS :
+                !lstrcmpA(d->who, "No driver") ? CF_BY_NONE : CF_BY_OTHER;
+        v.state = d->state;
+        v.off = d->state == VIEW_OFF;
+        v.source = d->source;
+        v.pointer = d->pointer;
+        v.keyboard = d->keyboard;
+        v.row = d->from_row ? d->row_id : 0;
+        v.kind = 0;
+        v.said = NULL;
+        each(context, &v);
+    }
+    /* What a driver says that no line above tells. */
+    v.name = NULL;
+    v.who = CF_BY_RDC;
+    v.state = CF_WORKING;
+    v.off = v.pointer = v.keyboard = 0;
+    for (i = 0; i < viewing->rows; ++i) {
+        v.kind = viewing->row[i].row.kind;
+        v.row = viewing->row[i].row.id;
+        v.source = viewing->row[i].source;
+        v.said = v.kind == RDCH_ST_KIND_REFUSAL && viewing->row[i].say ? "refused by the driver" :
+                 viewing->row[i].say == VIEW_OFF ? "switched off" :
+                 viewing->row[i].say ? "not working" : NULL;
+        if (v.said) each(context, &v);
+        v.said = "needs calibration";
+        if (viewing->row[i].calibrate) each(context, &v);
+    }
+    GlobalFree(viewing);
+    viewing = NULL;
     return ok;
 }
 

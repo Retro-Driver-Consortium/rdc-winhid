@@ -36,5 +36,6 @@ What was run, on what, and what was observed. A reading on an emulator is called
 - [Windows 95, 98 and Me serial touch guest readings](serial-9x-guest.md)
 - [Quick save worker: guest readings on Windows 95, 98 SE and Me](quick-save-guest.md)
 - [DOS-line Setup: guest readings](dos-setup-guest.md)
+- [Release 0.1.1.0: the cut record](release-0.1.1.0.md)
 - [Release 0.1.0.0: the cut record](release-0.1.0.0.md)
 - [Release 0.0.1.0: the cut record (draft)](release-0.0.1.0.md)

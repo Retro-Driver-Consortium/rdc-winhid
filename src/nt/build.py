@@ -136,7 +136,7 @@ IMAGES = (
     Image(
         "rdcps2", "rdcps2.sys", INPUT_SOURCES + PS2_SOURCES + VMW_SOURCES + (
             ("input/ps2nt", "ntps2.c"),
-        ), ("host/nt", "img_ps2.c"), "RDCPS2", (0, 1, 0, 0),
+        ), ("host/nt", "img_ps2.c"), "RDCPS2", (0, 1, 1, 0),
         "PS/2 Pointing Device (RDC)", "ps2",
     ),
     Image(
@@ -148,7 +148,7 @@ IMAGES = (
             ("core/smbus/nt", "smbus.c"),
             ("core/smbus/nt", "smbtp.c"),
             ("core/smbus/nt", "smbtpdec.c"),
-        ) + SMB_CORE_SOURCES, ("host/nt", "img_smb.c"), "RDCSMB", (0, 1, 0, 0),
+        ) + SMB_CORE_SOURCES, ("host/nt", "img_smb.c"), "RDCSMB", (0, 1, 1, 0),
         "SMBus Touch Pad Controller (RDC)", "smb",
     ),
     Image(
@@ -163,7 +163,7 @@ IMAGES = (
             ("core/i2chid/nt", "i2chid.c"),
             ("core/i2chid/quirks", "i2cquirk.c"),
             ("core/touch/elants", "telan.c"),
-        ) + I2C_CLIENT_SOURCES + HID_CORE_SOURCES + TOUCH_SOURCES + CAL_SOURCES, ("host/nt", "img_hidi.c"), "RDCHIDI", (0, 1, 0, 0),
+        ) + I2C_CLIENT_SOURCES + HID_CORE_SOURCES + TOUCH_SOURCES + CAL_SOURCES, ("host/nt", "img_hidi.c"), "RDCHIDI", (0, 1, 1, 0),
         "HID over I2C Device (RDC)", "hidi",
     ),
     Image(
@@ -172,7 +172,7 @@ IMAGES = (
             ("host/nt", "platutil.c"),
             ("host/nt", "ntinput.c"),
             ("nt", "rdchset.c"),
-        ) + TOUCH_SOURCES + CAL_SOURCES + SERIAL_SOURCES, ("nt", "img_tser.c"), "RDCTSER", (0, 1, 0, 0),
+        ) + TOUCH_SOURCES + CAL_SOURCES + SERIAL_SOURCES, ("nt", "img_tser.c"), "RDCTSER", (0, 1, 1, 0),
         "Serial Touch Screen (RDC)", "tser",
     ),
 )
@@ -218,8 +218,9 @@ SERIAL_DIAG_SOURCES = (("core/diag", "rdchdiag.c"), ("core/diag", "hidlog.c"))
 
 IMAGE_SUPPORT_SOURCES = (("nt", "rdchset.c"), ("nt", "rdchentry.c"),
                          ("nt", "rdchctl.c"), ("nt", "rdcrefuse.c"),
-                         ("core/status", "rdchstat.c"))
-COMMON_MODULES = {"ntos", "ntmain", "platutil", "rdchset", "rdchentry", "rdchctl", "rdcrefuse", "rdchstat", "rdchdiag", "hidlog"}
+                         ("core/status", "rdchstat.c"), ("core/status", "rdchlive.c"),
+                         ("core/status", "rdchreload.c"))
+COMMON_MODULES = {"ntos", "ntmain", "platutil", "rdchset", "rdchentry", "rdchctl", "rdcrefuse", "rdchstat", "rdchlive", "rdchreload", "rdchdiag", "hidlog"}
 LINK_LIBRARIES = {"int64", "ntoskrnl", "hal"}
 
 

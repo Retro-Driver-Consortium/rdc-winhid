@@ -90,10 +90,21 @@ static void each_switch(void)
     CHECK(only("/upgrade", &opt.upgrade), "/upgrade");
     CHECK(only("/vxdonly", &opt.vxdonly), "/vxdonly");
     CHECK(parse("/Untried-Touch /yes") == 0 && opt.untried_touch == 1, "/untried-touch");
+    CHECK(parse("/Panels /APPLE") == 0 && opt.untried_touch == 1 && opt.untried_apple == 1, "/panels, /apple");
+    CHECK(refused("/panels /untried-touch", "/panels"), "/panels under both its names is a repeat");
+    CHECK(parse("/DIR=d:\\RDC\\ /yes") == 0 && !strcmp(opt.folder, "D:\\RDC"), "/DIR=");
+    CHECK(parse("/dir=\"C:\\Program Files\\RDC\"") == 0 && !strcmp(opt.folder, "C:\\Program Files\\RDC"), "/DIR= with a blank");
+    CHECK(parse("\"/dir=C:\\My Tools\"") == 0 && !strcmp(opt.folder, "C:\\My Tools"), "/DIR= quoted as a whole");
+    CHECK(parse("/yes") == 0 && !opt.folder[0], "no /DIR=, no folder");
+    CHECK(refused("/dir=", "folder name"), "/DIR= with nothing");
+    CHECK(refused("/dir=\\\\server\\x", "\\\\server\\x"), "/DIR= of a server, named");
+    CHECK(refused("/dir=D:\\A /dir=D:\\B", "/DIR= is given twice"), "/DIR= twice");
+    CHECK(refused("/dir=D:\\A /uninstall", "/uninstall and /DIR="), "/DIR= with /uninstall");
+    CHECK(refused("/verify /dir=D:\\A", "/verify and /DIR="), "/DIR= with /verify");
     CHECK(parse("/yes") == 0 && opt.untried_touch == 0, "untried ids are off unless asked");
-    CHECK(refused("/untried-touch /uninstall", "/uninstall and /untried-touch"), "/untried-touch with /uninstall");
-    CHECK(refused("/verify /untried-touch", "/verify and /untried-touch"), "/untried-touch with /verify");
-    CHECK(refused("/untried-touch /vxdonly", "/vxdonly and /untried-touch"), "/untried-touch with /vxdonly");
+    CHECK(refused("/untried-touch /uninstall", "/uninstall and /panels"), "/untried-touch with /uninstall");
+    CHECK(refused("/verify /untried-touch", "/verify and /panels"), "/untried-touch with /verify");
+    CHECK(refused("/untried-touch /vxdonly", "/vxdonly and /panels"), "/untried-touch with /vxdonly");
     CHECK(only("/nopause", &opt.nopause), "/nopause");
     CHECK(only("/verify", &opt.verify), "/verify");
     CHECK(parse("/ADD:TOUCH,KEYBOARD") == 0 && opt.sw.seen_add &&

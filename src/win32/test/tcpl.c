@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Where the Control Panel applet looks for the settings program: on Windows
-   NT in the Windows folder, on 95, 98 and Me in the folder their Setup
-   recorded, else as on NT. */
+   NT in the folder the user chose, on 95, 98 and Me in the one their Setup
+   recorded, else in the Windows folder. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <cpl.h>
@@ -15,7 +15,7 @@
 static DWORD version, type;
 static const char *recorded, *present;
 static char started[MAX_PATH], command_line[MAX_PATH + 2];
-static int starts, registry_reads, failures;
+static int starts, other_keys, failures;
 
 static DWORD fake_GetVersion(void) { return version; }
 
@@ -23,10 +23,14 @@ static LONG fake_RegOpenKeyExA(HKEY root, const char *key, DWORD options, REGSAM
 {
     (void)options;
     (void)access;
-    registry_reads++;
-    if (!recorded || root != HKEY_LOCAL_MACHINE ||
-        strcmp(key, "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RDCWinHid"))
+    if (root != HKEY_LOCAL_MACHINE ||
+        strcmp(key, version & 0x80000000UL ?
+               "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RDCWinHid" :
+               "Software\\RDC\\WinHid Setup")) {
+        other_keys++;
         return ERROR_FILE_NOT_FOUND;
+    }
+    if (!recorded) return ERROR_FILE_NOT_FOUND;
     *out = (HKEY)1;
     return ERROR_SUCCESS;
 }
@@ -40,7 +44,7 @@ static LONG fake_RegQueryValueExA(HKEY key, const char *name, DWORD *reserved, D
 {
     (void)key;
     (void)reserved;
-    if (strcmp(name, "UninstallString"))
+    if (strcmp(name, version & 0x80000000UL ? "UninstallString" : "Folder"))
         return ERROR_FILE_NOT_FOUND;
     *kind = type;
     if (stored > *size) {
@@ -146,7 +150,7 @@ static void opens(const char *what, DWORD os, const char *value, DWORD kind, con
     stored = value ? (DWORD)strlen(value) + 1 : 0;
     type = kind;
     present = file;
-    starts = registry_reads = 0;
+    starts = other_keys = 0;
     started[0] = command_line[0] = 0;
     CPlApplet(NULL, CPL_DBLCLK, 0, 0);
     sprintf(quoted, "\"%s\"", want);
@@ -154,8 +158,8 @@ static void opens(const char *what, DWORD os, const char *value, DWORD kind, con
         printf("FAIL %s: %d starts, %s\n", what, starts, started);
         failures++;
     }
-    if (os == NT4 && registry_reads) {
-        printf("FAIL %s: the registry was read\n", what);
+    if (other_keys) {
+        printf("FAIL %s: another key was read\n", what);
         failures++;
     }
 }
@@ -179,7 +183,14 @@ int main(void)
           NT_PATH);
     memset(longest, 'a', sizeof(longest) - 1);
     opens("9x, too long", NINE_X, longest, REG_SZ, there, NT_PATH);
-    opens("NT, as before", NT4, ours, REG_SZ, there, NT_PATH);
+    opens("NT, no folder chosen", NT4, NULL, REG_SZ, NULL, NT_PATH);
+    opens("NT, the folder chosen", NT4, "D:\\Own programs\\RDC", REG_SZ, NULL,
+          "D:\\Own programs\\RDC\\RDCHCF32.EXE");
+    opens("NT, a folder of the network", NT4, "\\\\server\\share\\RDC", REG_SZ, NULL, NT_PATH);
+    opens("NT, no full path", NT4, "RDC", REG_SZ, NULL, NT_PATH);
+    opens("NT, a drive alone", NT4, "D:\\", REG_SZ, NULL, NT_PATH);
+    opens("NT, not a string", NT4, "D:\\RDC", REG_BINARY, NULL, NT_PATH);
+    opens("NT, too long", NT4, longest, REG_SZ, NULL, NT_PATH);
 
     /* An open window: 95, 98 and Me bring it to the front, NT starts another. */
     open_window = 1;

@@ -82,6 +82,24 @@ HKLM,"Software\RDC\WinHid",TouchFourFingerUp,3,00,00,00,00
 HKLM,"Software\RDC\WinHid",TouchFourFingerDown,3,00,00,00,00
 HKLM,"Software\RDC\WinHid",TouchZoomCtrlHold,3,DC,05,00,00
 HKLM,"Software\RDC\WinHid",TouchEnable,3,01,00,00,00
+; The pad's and the stick's. FFFFFFFF is out of range: not set, the stick keeps its own.
+HKLM,"Software\RDC\WinHid",TouchpadTap,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadTapTime,3,2C,01,00,00
+HKLM,"Software\RDC\WinHid",TouchpadTapDrag,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadDragLock,3,00,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadScroll,3,02,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadScrollSpeed,3,64,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadEdgeScroll,3,02,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadSpeed,3,64,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadAccel,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadSwipe,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadPinch,3,00,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadTwoFingerRight,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",TouchpadCornerRight,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",StickMiddleScroll,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",StickResetCheck,3,01,00,00,00
+HKLM,"Software\RDC\WinHid",StickSensitivity,3,FF,FF,FF,FF
+HKLM,"Software\RDC\WinHid",StickSpeed,3,FF,FF,FF,FF
 
 [Strings]
 Provider="Retro Driver Consortium"

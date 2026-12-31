@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; rdcutpad - Windows 2000 to 7, x86 and x64: Apple USB trackpads (design record 0032).
 ;
-; Untried: no reading on any real trackpad. No class match: each model line names one
+; No class match: each model line names one
 ; interface of a composite device, never the device as a whole, whose other interfaces are
 ; its keyboard. The ids and interface numbers are recorded in design record 0032, section 3.
 ; Copyright (C) 2026 Yeo Kheng Meng

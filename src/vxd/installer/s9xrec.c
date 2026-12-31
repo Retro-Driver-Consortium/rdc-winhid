@@ -63,6 +63,7 @@ void s9x_rec_free(const struct s9x_sys *sys, struct s9x_rec *r)
     s9x_free(sys, r->version);
     s9x_free(sys, r->folder);
     s9x_free(sys, r->phase);
+    s9x_free(sys, r->first);
     s9x_free(sys, r->components);
     s9x_free(sys, r->plan);
     s9x_free(sys, r->unresolved);
@@ -163,6 +164,7 @@ int s9x_rec_read(const struct s9x_sys *sys, const char *path, struct s9x_rec *r)
                 if (s9x_span_is(k, "Version")) ok = take(sys, &r->version, v);
                 else if (s9x_span_is(k, "Folder")) ok = take(sys, &r->folder, v);
                 else if (s9x_span_is(k, "Phase")) ok = take(sys, &r->phase, v);
+                else if (s9x_span_is(k, "First")) ok = take(sys, &r->first, v);
                 else if (s9x_span_is(k, "Components")) ok = take(sys, &r->components, v);
                 else if (s9x_span_is(k, "Plan")) ok = take(sys, &r->plan, v);
                 else if (s9x_span_is(k, "Unresolved")) ok = take(sys, &r->unresolved, v);
@@ -256,6 +258,7 @@ int s9x_rec_write(const struct s9x_sys *sys, const char *path, const struct s9x_
     put(&b, "Version", r->version);
     put(&b, "Folder", r->folder);
     put(&b, "Phase", r->phase);
+    put(&b, "First", r->first);
     put(&b, "Components", r->components);
     put(&b, "Plan", r->plan);
     put(&b, "Unresolved", r->unresolved);

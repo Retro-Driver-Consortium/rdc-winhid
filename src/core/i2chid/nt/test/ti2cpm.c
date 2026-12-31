@@ -27,6 +27,8 @@ void  DwWr32(volatile ULONG *a, ULONG v);
 #define RDC_NT_STATUS
 #include "i2chid.c"
 #undef RDC_NT_STATUS
+#define LIVESTUB_HID
+#include "../../../status/test/livestub.h"
 #include "i2clegacy.c"
 
 /* ------------------------------------------------------------------ */

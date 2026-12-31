@@ -4,7 +4,7 @@
 
 enum {
     A_LIST, A_YES, A_UNINSTALL, A_UPGRADE, A_VXDONLY, A_PURGE, A_NOPAUSE,
-    A_LOG, A_VERIFY, A_SERIAL, A_NOSERIAL, A_UNTRIED, A_APPLE, A_ADD, A_DROP, A_COUNT
+    A_LOG, A_VERIFY, A_SERIAL, A_NOSERIAL, A_UNTRIED, A_APPLE, A_DIR, A_ADD, A_DROP, A_COUNT
 };
 
 struct a_switch {
@@ -19,14 +19,16 @@ static const struct a_switch a_switches[] = {
     { "uninstall", A_UNINSTALL }, { "upgrade", A_UPGRADE },
     { "vxdonly", A_VXDONLY }, { "purge", A_PURGE },
     { "nopause", A_NOPAUSE }, { "log", A_LOG }, { "verify", A_VERIFY },
-    { "noserial", A_NOSERIAL }, { "untried-touch", A_UNTRIED },
-    { "untried-apple", A_APPLE }
+    { "noserial", A_NOSERIAL }, { "panels", A_UNTRIED },
+    { "apple", A_APPLE },
+    /* Their earlier names, still taken. */
+    { "untried-touch", A_UNTRIED }, { "untried-apple", A_APPLE }
 };
 
 static const char *const a_names[A_COUNT] = {
     "/list", "/yes", "/uninstall", "/upgrade", "/vxdonly", "/purge",
-    "/nopause", "/log", "/verify", "/serial=", "/noserial", "/untried-touch",
-    "/untried-apple",
+    "/nopause", "/log", "/verify", "/serial=", "/noserial", "/panels",
+    "/apple", "/DIR=",
     "/ADD:", "/DROP:"
 };
 
@@ -44,8 +46,12 @@ static const unsigned char a_conflicts[][2] = {
     { A_VERIFY, A_NOSERIAL }, { A_VXDONLY, A_SERIAL },
     { A_VXDONLY, A_NOSERIAL }, { A_SERIAL, A_NOSERIAL },
     { A_UNINSTALL, A_UNTRIED }, { A_VERIFY, A_UNTRIED }, { A_VXDONLY, A_UNTRIED },
-    { A_UNINSTALL, A_APPLE }, { A_VERIFY, A_APPLE }, { A_VXDONLY, A_APPLE }
+    { A_UNINSTALL, A_APPLE }, { A_VERIFY, A_APPLE }, { A_VXDONLY, A_APPLE },
+    { A_UNINSTALL, A_DIR }, { A_VERIFY, A_DIR }
 };
+
+/* The two Setups share the folder's rule. */
+typedef char a_folder_size[S9X_FOLDER_SIZE == SETUP_FOLDER ? 1 : -1];
 
 #define A_TOKEN 261 /* one path of S9X_PATH and its terminator, plus one */
 
@@ -262,7 +268,7 @@ int s9x_parse_args(const char *tail, struct s9x_options *opt,
     opt->sw = none;
     opt->log_path = 0;
     opt->serial = opt->noserial = opt->untried_touch = opt->untried_apple = 0;
-    opt->serial_choice[0] = '\0';
+    opt->serial_choice[0] = opt->folder[0] = '\0';
     if (log_size != 0) {
         log_buf[0] = '\0';
     }
@@ -294,6 +300,21 @@ int s9x_parse_args(const char *tail, struct s9x_options *opt,
             s9x_serial_text(tok + 8, opt->serial_choice,
                             sizeof opt->serial_choice)) {
             id = A_SERIAL;
+        }
+        /* In quotation marks as a whole, or the folder alone. */
+        if (id < 0 && a_prefix(tok, "/dir=")) {
+            char folder[S9X_FOLDER_SIZE];
+
+            enum setup_folder_code code = setup_folder_name(tok + 5, folder);
+
+            if (code != FOLDER_TAKEN) {
+                a_say(bad, bad_size, setup_folder_sentence(code), "\r\nFolder: ", tok + 5, "", "");
+                return 1;
+            }
+            if (opt->folder[0] == '\0') {
+                a_cat(opt->folder, sizeof opt->folder, folder);
+            }
+            id = A_DIR;
         }
         if (id < 0 && tok[0] == '/' && !quoted) {
             got = rk_parse_switch(&opt->sw, tok);
@@ -336,6 +357,7 @@ int s9x_parse_args(const char *tail, struct s9x_options *opt,
         case A_NOPAUSE: opt->nopause = 1; break;
         case A_VERIFY: opt->verify = 1; break;
         case A_SERIAL: opt->serial = 1; break;
+        case A_DIR: break;
         case A_NOSERIAL: opt->noserial = 1; break;
         case A_UNTRIED: opt->untried_touch = 1; break;
         case A_APPLE: opt->untried_apple = 1; break;

@@ -70,6 +70,11 @@ unsigned TouchHostScreenContacts(const void *state);
 int TouchHostBusy(const void *state);
 void TouchHostReset(void *state);
 
+/* Told of each frame the engine has taken; NULL ends it. Inits clear it. */
+typedef void (*TOUCHHOST_SEEN)(void *ctx, const struct tw_frame *frame);
+void TouchHostSetSeen(void *state, TOUCHHOST_SEEN seen, void *ctx);
+const struct tw_hid *TouchHostHid(const void *state);
+
 /* A gate sees each accepted finger or pen frame before it is mapped. A
  * nonzero return consumes the frame. */
 typedef int (*TOUCHHOST_GATE)(void *ctx, const struct tw_frame *frame);

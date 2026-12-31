@@ -256,6 +256,16 @@ static void Scroll(void)
     s.NoScroll = 1;
     Packet(&s, 0, 2, 4);
     Check(Gots == 1 && Is(0, 0, -2, 0, 4), "scrolling off: a plain middle button");
+    /* Record 0048: switched while the button is held */
+    Open(&s);
+    Packet(&s, 0, 0, 4);
+    s.NextNoScroll = 2;
+    Packet(&s, 3, STICK_SCROLL_STEP, 4);
+    Check(Gots == 1 && Is(0, 0, 0, 1, 0) && !s.NoScroll, "a changed setting waits for the middle button");
+    Packet(&s, 0, 0, 0);
+    Check(Gots == 1 && !s.NoScroll, "its release is still the old one's");
+    Packet(&s, 0, 0, 4);
+    Check(Gots == 2 && Is(1, 0, 0, 0, 4) && s.NoScroll && !s.NextNoScroll, "the next press has the new one");
 }
 
 static void Merge(void)

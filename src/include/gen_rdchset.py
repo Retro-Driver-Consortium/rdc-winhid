@@ -8,6 +8,10 @@ import re
 
 INCLUDE = Path(__file__).resolve().parent
 IMAGES = {"ps2": 1, "smb": 2, "hidi": 4, "tser": 8}
+# What a stored change needs (design record 0048). Every other setting is read
+# once, when the driver or its device starts.
+NOW = {"DebugLevel", "WheelMode", "StickMiddleScroll", "MouseSpeed", "MouseAccel", "MouseInvertWheel",
+       "MouseSwapButtons"}
 SYSTEM = r"(?:w2k-7\([a-z0-9]+(?:,[a-z0-9]+)*\)|[a-z0-9-]+)"
 
 
@@ -42,6 +46,14 @@ def w2k_images(row):
     return selected
 
 
+def when(name):
+    if name == "TouchpadPinch":
+        return "RDC_SET_PINCH"      # rdchset.c decides
+    if name in NOW or (name.startswith("Touch") and name not in {"TouchpadGestures", "TouchEnable"}):
+        return "RDC_SET_NOW"
+    return "RDC_SET_RESTART"
+
+
 def read_rows(path):
     with path.open(encoding="ascii") as source:
         return list(csv.DictReader((line for line in source if
@@ -64,12 +76,12 @@ def settings(include):
             "where": "hkcu" if name == "TouchFeedback" else
                      "parameters",
             "reader": "later" if userspace else "serial" if serial else
-                      "host" if name == "TouchHoldTime" else "winhid",
+                      "stored" if name == "TouchHoldTime" else "winhid",
             "doc": "docs/using/nt-settings.md",
             "serial_direct": not userspace,
         })
     for row in rows:
-        if row["reader"] not in {"host", "winhid", "helper", "later", "serial"}:
+        if row["reader"] not in {"host", "winhid", "stored", "helper", "later", "serial"}:
             raise ValueError(f"{row['name']}: invalid reader {row['reader']}")
         w2k_images(row)
     return rows
@@ -110,10 +122,8 @@ def header(include):
                     lines.append(f"#define {macro} {number}UL")
             for field in ("min", "max"):
                 lines.append(f"#define {key}_{field.upper()} {int(row[field], 0)}UL")
-        if row["reader"] == "winhid" and row["where"] == "parameters":
+        if row["type"] == "dword" and row["reader"] in {"winhid", "stored", "host"} and row["where"] == "parameters":
             legacy, wdm = legacy_images(row), w2k_images(row)
-            if row.get("serial_direct"):
-                legacy.discard("tser")
             variants = ((legacy, ""),) if legacy == wdm else (
                 (legacy, "#ifndef USB_WDM"), (wdm, "#ifdef USB_WDM"))
             for images, guard in variants:
@@ -123,8 +133,11 @@ def header(include):
                     table.append(guard)
                 mask = " | ".join("RDC_SET_IMAGE_" + image.upper() for image in IMAGES if image in images)
                 # outside the range such a row is not set, where others are clamped
-                unset = ", TRUE" if row["default"] == "unset" else ""
-                table.append(f"    {{ {key}, L\"{name}\", {key}_MIN, {key}_MAX, {mask}{unset} }},")
+                unset = "TRUE" if row["default"] == "unset" else "FALSE"
+                # the reader of such a row takes the number as it is stored
+                raw = "FALSE" if row["reader"] == "winhid" else "TRUE"
+                table.append(f"    {{ {key}, L\"{name}\", {key}_MIN, {key}_MAX, {key}_DEFAULT, "
+                             f"{mask}, {unset}, {raw}, {when(name)} }},")
                 if guard:
                     table.append("#endif")
     agent = agent_touch_settings(include)

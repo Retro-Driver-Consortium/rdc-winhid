@@ -43,6 +43,7 @@ typedef struct { LONGLONG QuadPart; } LARGE_INTEGER;
 #define STATUS_INTERNAL_ERROR             ((NTSTATUS)0xC00000E5L)
 #define STATUS_CANCELLED                  ((NTSTATUS)0xC0000120L)
 #define STATUS_DEVICE_CONFIGURATION_ERROR ((NTSTATUS)0xC0000182L)
+#define STATUS_INVALID_DEVICE_STATE       ((NTSTATUS)0xC0000184L)
 #define STATUS_INVALID_BUFFER_SIZE        ((NTSTATUS)0xC0000206L)
 #define NT_SUCCESS(s) ((NTSTATUS)(s) >= 0)
 
@@ -54,6 +55,7 @@ typedef struct { LONGLONG QuadPart; } LARGE_INTEGER;
 #define PAGE_SIZE 4096
 #define IO_NO_INCREMENT 0
 #define PASSIVE_LEVEL 0
+#define APC_LEVEL 1
 #define DISPATCH_LEVEL 2
 #define DO_DEVICE_INITIALIZING 0x80
 #define DO_BUFFERED_IO 4
@@ -65,6 +67,9 @@ typedef struct { LONGLONG QuadPart; } LARGE_INTEGER;
 #define REG_BINARY 3
 #define REG_DWORD 4
 #define REG_SZ 1
+#define REG_MULTI_SZ 7
+#define STATUS_OBJECT_NAME_NOT_FOUND ((NTSTATUS)0xC0000034L)
+#define STATUS_OBJECT_PATH_NOT_FOUND ((NTSTATUS)0xC000003AL)
 #define OBJ_CASE_INSENSITIVE 0x40
 #define InitializeObjectAttributes(o, n, a, r, s) ((o)->ObjectName = (n))
 enum { NonPagedPool };

@@ -950,11 +950,19 @@ sys.exit(package.main())
         except (OSError, NotImplementedError) as error:
             self.skipTest(f"Cannot create a {'directory' if directory else 'file'} symlink: {error}")
 
-    def make_junction(self, link, target):
+    def make_junction(self, link, target, followed=True):
         result = subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(target)],
                                 cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.addCleanup(link.rmdir)
+        if not followed:
+            return
+        try:
+            os.listdir(link)
+        except OSError as error:
+            if error.winerror != 448:
+                raise
+            self.skipTest(f"Windows refuses to follow a junction in this session: {error}")
 
     def test_build_source_symlink(self):
         path = self.build / "9x/RDCHID.VXD"
@@ -1030,7 +1038,7 @@ sys.exit(package.main())
         path = self.output / "nt3-4"
         target = path.rename(self.output.parent / "moved")
         if os.name == "nt":
-            self.make_junction(path, target)
+            self.make_junction(path, target, followed=False)
         else:
             self.make_link(path, target, directory=True)
         self.check(code=1, message="Redirected package entry: nt3-4")
@@ -1264,5 +1272,5 @@ sys.exit(package.main())
 
 if __name__ == "__main__":
     if GIT_DIR is None:
-        print("Skipping package history checks: " + HISTORY_REQUIRED, flush=True)
+        print("SKIP package history checks: " + HISTORY_REQUIRED, flush=True)
     unittest.main()

@@ -599,7 +599,9 @@ int s9x_inf_addreg(const struct s9x_sys *sys, const char *inf, const char *insta
             if (flags & 2UL) {
                 unsigned long t, n = sizeof(data);
                 int g = sys->reg_get(sys->ctx, S9X_HKLM, key, name, &t, data, &n);
-                if (g == S9X_OK || g == S9X_SMALL) continue; /* no clobber */
+                if (g != S9X_OK && g != S9X_SMALL && g != S9X_ABSENT)
+                    s9x_log(sys, "Could not read, left as it is: ", name, 0);
+                if (g != S9X_ABSENT) continue; /* no clobber, nor what cannot be read */
             }
             if (flags & 1UL) {
                 type = S9X_REG_BINARY;

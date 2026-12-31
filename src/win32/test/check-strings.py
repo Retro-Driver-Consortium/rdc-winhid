@@ -10,7 +10,10 @@ DESIGN = WIN32.parents[1] / 'docs' / 'design'
 
 # Scan every literal by default. Entries here are exact, including spaces.
 FORMAT = {'', ' ', ' - ', ' -', '-', '.', ':', ': ', ', ', ' = ', ' / '}
+ICONS = {'status-pad.ico', 'status-pad-inuse.ico', 'status-screen-inuse.ico', 'status-stick-inuse.ico',
+         'status-stylus-inuse.ico', 'status-disabled.ico', 'status-fault.ico'}
 EXCLUDED = {
+    'instdir.h': {'Folder', r'Software\RDC\WinHid Setup'},
     'sertouch.c': {
         'user32.dll', 'kernel32.dll', 'SendInput', 'GetSystemMetrics', 'MulDiv',
         r'Global\RdcHidSerialCOM%u', r'\\.\COM%u', r'Software\RDC\WinHid',
@@ -28,7 +31,7 @@ EXCLUDED = {
     'calsetup.h': {r'Software\RDC\WinHid\Serial\Parameters\Calibration'},
     'client.h': {r'Software\RDC\WinHid', r'System\CurrentControlSet\Services'},
     'facecolor.h': {'Button', 'Static'},
-    'rdchcpl.c': {'"', r'\RDCHID\RDCHCF32.EXE', r'\RDCHCF32.EXE',
+    'rdchcpl.c': {'"', r'\RDCHID', r'\RDCHID\RDCHCF32.EXE', r'\RDCHCF32.EXE',
                   r'\SETUP.EXE /uninstall', 'UninstallString', 'RdcHidControl',
                   r'Software\Microsoft\Windows\CurrentVersion\Uninstall\RDCWinHid'},
     'inventory.c': {
@@ -203,7 +206,7 @@ REPORT_INTERNAL = {
         'Translation',
         'VarFileInfo',
         'rdchcf32.manifest',
-        'settings.ico',
+        'settings.ico', *ICONS,
     },
     'rptout.c': {
         '0123456789ABCDEF',
@@ -1003,6 +1006,8 @@ CALIBRATION = {
     'Touch and hold the target until it moves. Press Esc to cancel.', 'Calibration saved.',
     'Check the result: draw on the screen, then choose Accept or Retry.',
     'Calibration is unavailable for this touch screen.',
+    'Calibration is unavailable for this touch screen. If Windows reads it as a touch screen, calibrate it in '
+    'Control Panel, Tablet PC Settings.',
 }
 CALIBRATION_DRAFTS = {
     'Calibration complete.', 'Calibration skipped.', 'Calibration cancelled.',
@@ -1057,28 +1062,13 @@ START_CHECK = {
     '\n\nGive this device back to Windows now?',
     'Give this device back to Windows now?',
 }
-# The touch pad page (draft until approved).
 # The hosted device lines: the names Setup shows.
 HOSTED_NAMES = {'USB game pad', 'USB touch screen'}
-PADPAGE_DRAFTS = {
-    '&Touch pad settings...', 'Touch pad settings...', 'RDC WinHID Touch Pad ',
-    '&Settings for:', 'Touch pad and pointing stick', 'Pointing stick', '(', ')', ' (',
-    'PS/2', 'SMBus', 'I2C', 'USB',
-    'Tw&o-finger tap: right-click', 'Press &bottom right corner: right-click',
-    'Tap to &click', 'Tap and &drag', 'Drag &lock', 'Three-finger s&wipe: back and forward',
-    'Pinch to &zoom', 'Pointer acceleratio&n', '&Middle button scrolls',
-    '&Two-finger scrolling:', 'Ed&ge scrolling:', 'Off', 'Natural', 'Traditional', 'On', 'Automatic',
-    '&Pointer speed:', 'Sc&roll speed:', 'S&ensitivity:', 'Speed (&IBM):',
-    'Slow', 'Fast', 'Low', 'High', 'Default', 'Reset',
-    'Restore de&faults', 'C&hange as administrator...', 'OK', 'Cancel', '&Apply',
-    'All USB touch pads use these settings. Changes take effect after you plug the pad in '
-    'again or restart Windows.',
-    'Edge scrolling works only on some PS/2 touch pads. Changes take effect after you '
-    'restart Windows.',
-    'Changes take effect after you restart Windows.',
-    'Changing these settings needs administrator rights.',
-    'The settings could not be saved.',
-    'Apply the changes?',
+# The settings window's texts outside src/win32/ui (record 0049, a draft until
+# approved); the others are in ui-strings.txt.
+WINDOW_DRAFTS = {
+    'The old direction of the touch screen is back, because nobody said that the new one was right.',
+    'The old direction of the touch screen could not be put back.',
 }
 CALIBRATION_INTERNAL = {
     'calserialreg.c': {'TouchCalData', 'TouchCalBackup', 'advapi32.dll', 'RegDeleteKeyExA',
@@ -1094,7 +1084,7 @@ CALIBRATION_INTERNAL = {
                    'kernel32.dll', 'SetupDiGetClassDevsA', 'SetupDiEnumDeviceInfo',
                    'SetupDiGetDeviceRegistryPropertyA', 'SetupDiGetDeviceInstanceIdA',
                    'SetupDiDestroyDeviceInfoList', 'CM_Get_DevNode_Status', 'OutputDebugStringA',
-                   'shell32.dll', 'ShellExecuteA', 'runas', '/restore', r'RDCHID\SETUP.EXE',
+                   'shell32.dll', 'ShellExecuteA', 'runas', '/restore', r'RDCHID\SETUP.EXE', r'\SETUP.EXE',
                    # Debug output only.
                    'message shown', 'message already shown in this logon',
                    'message not shown or closed again', '%08lX%08lX ',
@@ -1142,23 +1132,14 @@ CALIBRATION_INTERNAL = {
         '/SETUPQUERY', '/SETUPRUN', '/FIRSTUSE', '/TARGET', '/ROUTE', '/ATTEMPT',
         'DOS', 'WINREAL', 'WINENH', 'WIN9X', 'NT',
     },
-    'rdchcfn.rc': {'rdchcfn.manifest', 'settings.ico', 'StringFileInfo', '040904B0', 'Build',
+    'rdchcfn.rc': {'rdchcfn.manifest', 'settings.ico', *ICONS, 'StringFileInfo', '040904B0', 'Build',
                    'VarFileInfo', 'Translation'},
     'window.c': {'/CALIBRATE', 'COMDLG32.DLL', 'GetSaveFileNameA', 'USER32.DLL',
-                 'SendNotifyMessageA', '"%s"', 'RDCHMON.EXE', 'UXTHEME.DLL', 'IsThemeActive'},
+                 '"%s"', 'RDCHMON.EXE', '/padsettings %u.%u.%lu', 'NOTEPAD.EXE %s', 'SHELL32.DLL',
+                 'ShellExecuteExA', 'runas', 'README.TXT', 'SETTINGS.TXT'},
     'privacy.c': {'KERNEL32.DLL', 'GetShortPathNameA'},
-    # The touch pad page: classes, registry names, entry points and its switch.
-    'padpage.c': {'BUTTON', 'COMBOBOX', 'STATIC', 'SCROLLBAR', 'RdcHidPad', '%lu', '%lu%%', '/padsettings',
-                  'comctl32.dll', 'InitCommonControls', 'msctls_trackbar32', 'MS Sans Serif', '1000%', '255', '/padsettings 0',
-                  'SHELL32.DLL', 'ShellExecuteExA', 'runas'},
     'padmodel.c': {'NOSTICKSCROLL'},
-    'padset.c': {'Options', r'Software\RDC\WinHid',
-                 'System\\CurrentControlSet\\Services\\', r'WDMHOST\Drivers\RDCUTPAD',
-                 r'\Parameters'},
     'hosted.c': {r'\\.\RdcUsbPad', r'\\.\RdcTouch', 'RDCUPAD', 'RDCTOUCH', ' - driver: '},
-    'padfind.c': {r'Config Manager\Enum', 'HIDClass', 'HIDClass\\', 'Count', 'Driver', 'Enum', 'HardWareKey', 'NTMPDriver',
-                  'System\\CurrentControlSet\\Services\\Class\\', r'WDMHOST\Drivers\RDCUTPAD',
-                  'rdcutpad.sys'},
 }
 
 
@@ -1168,7 +1149,8 @@ DEVICE_LIST_DRAFTS = {
     'No driver', 'SMBus touch pad', 'I2C HID touch pad', 'I2C HID mouse', 'I2C HID keyboard',
     'I2C HID touch screen', 'I2C HID pen', 'working', 'not working', 'switched off',
     'not working (problem %u)', 'Device', 'A device', ': needs calibration', ': not working',
-    ': switched off', ': refused by the driver',
+    ': switched off', ': refused by the driver', 'refused by the driver', 'needs calibration',
+    '%s could not be opened.',
 }
 # Registry names, driver names and layout of the same list.
 DEVICE_LIST_INTERNAL = {
@@ -1183,8 +1165,48 @@ DEVICE_LIST_INTERNAL = {
 }
 
 
+def window_texts():
+    """The settings window's own list, which must be neither short nor long."""
+    listed = {}
+    part = None
+    for line in (WIN32 / 'test' / 'ui-strings.txt').read_text(encoding='ascii').splitlines():
+        if line.startswith('['):
+            part = line
+        elif line and not line.startswith('#'):
+            listed[ast.literal_eval(line)] = part
+    found = {}
+    for path in sorted((WIN32 / 'ui').glob('*.[ch]')):
+        if path.name == 'uidemo.c':     # not shipped
+            continue
+        for label, line in literals(path.read_text(encoding='ascii')):
+            found.setdefault(label, f'{path.name}:{line}')
+    for label in sorted(found.keys() - listed.keys()):
+        print(f'{found[label]}: not in ui-strings.txt: {label!r}')
+    for label in sorted(listed.keys() - found.keys()):
+        print(f'ui-strings.txt: nowhere in src/win32/ui: {label!r}')
+    if found.keys() != listed.keys():
+        raise SystemExit(1)
+    shown = sum(part == '[shown]' for part in listed.values())
+    print(f'Settings window: {shown} texts, {len(listed) - shown} names listed')
+
+
+def missing_icons():
+    """Pictures the page of the status icon draws that a program does not carry."""
+    pages = (WIN32 / 'ui' / 'uipages.c').read_text(encoding='ascii')
+    drawn = re.search(r'BYTE icons\[\] = \{([^}]*)\}', pages).group(1)
+    return [f'{name}: no icon {number}, which ui/uipages.c draws'
+            for name in ('rdchcf32.rc', 'rdchcfn.rc', 'ui/uidemo.rc')
+            for number in re.findall(r'\d+', drawn)
+            if not re.search(rf'(?m)^{number} ICON ', (WIN32 / name).read_text(encoding='ascii'))]
+
+
 def main():
-    known = DEVICE_LIST_DRAFTS | documented() | CALIBRATION | CALIBRATION_DRAFTS | PERTYPE_DRAFTS | TITLES | START_CHECK | STATUS_DRAFTS | PADPAGE_DRAFTS | HOSTED_NAMES
+    lost = missing_icons()
+    if lost:
+        print('\n'.join(lost))
+        return 1
+    window_texts()
+    known = DEVICE_LIST_DRAFTS | documented() | CALIBRATION | CALIBRATION_DRAFTS | PERTYPE_DRAFTS | TITLES | START_CHECK | STATUS_DRAFTS | WINDOW_DRAFTS | HOSTED_NAMES
     record = section((DESIGN / '0016-device-report.md').read_text(encoding='ascii'), 12)
     r4_words = set(re.findall(r'\x60([^\x60\n]+)\x60', record))
     for template_map in R4_TEMPLATES.values():

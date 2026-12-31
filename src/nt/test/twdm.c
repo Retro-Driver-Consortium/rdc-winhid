@@ -478,6 +478,7 @@ ULONG OsGetConfig(const char *Name, ULONG Default)
 }
 BOOLEAN NtMouseInvertWheel(void) { return (BOOLEAN)(InvertWheel != 0); }
 static BOOLEAN PinchSetting;
+volatile ULONG RdcSetSerial;
 ULONG RdcGetConfig(const char *Name, ULONG Default)
 {
     if (StickScrollOff && !strcmp(Name, "StickMiddleScroll")) return 0;
@@ -1106,11 +1107,23 @@ ULONG TwdmStatusIsrEpoch(void);
 #define KeInitializeSpinLock(lock) ((void)(*(lock) = 0))
 #define KeAcquireSpinLockAtDpcLevel(lock) ((void)(lock))
 #define KeReleaseSpinLockFromDpcLevel(lock) ((void)(lock))
+#undef KeAcquireSpinLock
+#undef KeReleaseSpinLock
+#define KeAcquireSpinLock(lock, irql) ((void)(lock), *(irql) = 0)
+#define KeReleaseSpinLock(lock, irql) ((void)(lock), (void)(irql))
 #include "wdmps2.c"
 #undef NtStatusConsoleEpoch
 #undef NtStatusIsrEpoch
 #undef PS2_NT_CLOCK_TEST
 #undef RDC_NT_STATUS
+#include "../../../status/test/livestub.h"
+#ifndef TEST_STATUS_INTEGRATION
+struct rdch_live_data Ps2StickLive;
+UCHAR Ps2InStick;
+BOOLEAN Ps2LiveEpochs;
+BOOLEAN Ps2LiveCounts(const PS2PAD *P) { return (BOOLEAN)(RDCH_LIVE_ON(&rdch_live) && P->PacketEpoch == rdch_live.epoch); }
+BOOLEAN Ps2PadHasPressure(const PS2PAD *P) { return (BOOLEAN)(P->Pressure != 0); }
+#endif
 #undef InterlockedIncrement
 
 ULONG NtStatusAppendRefusal(struct rdch_st_row *Rows, ULONG Max, ULONG Count)
@@ -1166,7 +1179,7 @@ wh_s32 wh_diag(const PS2PAD *pad, wh_u16 event_id, wh_diag_sink publish, void *h
 }
 void Ps2PadStarted(PS2PAD *Pad, const PS2PAD_IO *Io) { (void)Pad; (void)Io; }
 #ifndef TEST_STATUS_INTEGRATION
-BOOLEAN Ps2StickSetup(const PS2PAD *p, const PS2PAD_IO *io, const TP_SETTINGS *s, TP_INFO *guest)
+BOOLEAN Ps2StickSetup(PS2PAD *p, const PS2PAD_IO *io, const TP_SETTINGS *s, TP_INFO *guest)
 {
     (void)p; (void)io; (void)s;
     guest->Variant = 0;
@@ -1312,6 +1325,52 @@ static void CheckPs2FrameEpochs(PFLT *Filter, PINTERNAL_I8042_HOOK_MOUSE Hook)
     Poll();
     Check(pad->Packets == 7 && NtStatusRows(&row, 1) == 1 && (row.state & RDCH_ST_S_TOUCHING),
           "PS/2 ALPS lookahead keeps the new header in the next frame's epoch");
+    {
+        /* Live data (record 0047). */
+        static const UCHAR lift[] = {0xEF, 0x2D, 0x10, 0x20, 0x7D, 0};
+        struct rdch_live_row live[2];
+
+        Check(NtLiveRows(live, 0) == 0, "live: no more rows than asked for");
+        Check(NtLiveRows(live, 2) == 1 && live[0].id == row.id && live[0].generation == row.generation &&
+              live[0].kind == RDCH_LV_KIND_PAD && LiveTouched && !live[0].events, "live: the pad's row, with nothing collected unasked");
+        rdch_live_ask(&rdch_live, OsTimeMs(), TwdmConsoleEpoch);
+        FeedPs2(Hook, lift, sizeof(lift));
+        Poll();
+        FeedPs2(Hook, down, sizeof(down));
+        Poll();
+        Out(Filter, 1, 4, -2, 1, 0);
+        Ps2InStick = 1;
+        Out(Filter, 2, 100, 100, 0, 0);
+        Ps2InStick = 0;
+        /* the finger that was there counts too */
+        Check(NtLiveRows(live, 2) == 1 && live[0].touches == 2 && live[0].lifts == 1 && live[0].sum_x == 4 && live[0].sum_y == -2 &&
+              live[0].wheel == 1 && live[0].presses[0] == 1 && !live[0].presses[1],
+              "live: a touch and what was sent for the pad alone");
+        /* queued for one session, decoded behind the first request of the next */
+        FeedPs2(Hook, lift, sizeof(lift));
+        ++TwdmConsoleEpoch;
+        rdch_live_ask(&rdch_live, OsTimeMs(), TwdmConsoleEpoch);
+        Poll();
+        Out(Filter, 0, 9, 9, 0, 0);
+        Check(NtLiveRows(live, 2) == 1 && !live[0].events && !live[0].sum_x, "live: queued bytes of another session");
+        FeedPs2(Hook, down, sizeof(down));
+        Poll();
+        FeedPs2(Hook, down, sizeof(down));
+        Poll();
+        Check(NtLiveRows(live, 2) == 1 && live[0].touches == 1, "live: its own count");
+        --TwdmConsoleEpoch;
+        rdch_live_ask(&rdch_live, OsTimeMs(), TwdmConsoleEpoch);
+        FeedPs2(Hook, down, sizeof(down));
+        Poll();
+        Out(Filter, 0, 4, -2, 0, 0);
+        pad->Stick = 1;
+        pad->StickButtons = 4;
+        rdch_live_pointer(&rdch_live, &Ps2StickLive, OsTimeMs(), 4, 7, 8, 0, 0);
+        Check(NtLiveRows(live, 2) == 2 && live[1].kind == RDCH_LV_KIND_STICK && live[1].id == row.id &&
+              live[1].sum_x == 7 && live[1].hw_buttons == 4 && live[0].sum_x == 4, "live: the stick beside the pad");
+        pad->Stick = pad->StickButtons = 0;
+        rdch_live.on = 0;
+    }
 }
 #endif
 
@@ -1927,6 +1986,45 @@ static void CheckPs2StickClick(PDEVICE_OBJECT Dev, PFLT *f)
     *f = copy;
 }
 
+/* Record 0048: a changed StickMiddleScroll waits for the middle button. */
+static void CheckPs2StickReload(PFLT *f)
+{
+    static struct rdch_reload r;
+    PFLT copy = *f, *active = ActivePad;
+
+    ActivePad = f;
+    f->Prev = 0;
+    f->Pad.StickButtons = 0;
+    f->Pad.StickMid = 0;
+    f->PressRouted = FALSE;
+    f->Routed = 0;
+    f->Pad.StickNoScroll = 0;
+    f->Scroll.Held = 1;
+    StickScrollOff = 1;
+    RdcSetSerial += 2;
+    FilterSettingsAgain(f);
+    rdch_reload_init(&r, 0);
+    r.took = RDCH_RL_G_STICK;
+    NtReload(&r);
+    Check(!f->Pad.StickNoScroll && (r.flags & RDCH_RL_F_LATER), "stick reload: a held middle button keeps its meaning");
+    rdch_reload_init(&r, 0);
+    r.took = RDCH_RL_G_PAD;
+    NtReload(&r);
+    Check(!(r.flags & RDCH_RL_F_LATER), "stick reload: nothing of the stick changed");
+    f->Scroll.Held = 0;
+    FilterSettingsAgain(f);
+    rdch_reload_init(&r, 0);
+    r.took = RDCH_RL_G_STICK;
+    NtReload(&r);
+    Check(f->Pad.StickNoScroll && !(r.flags & RDCH_RL_F_LATER), "stick reload: then the new value is there");
+    StickScrollOff = 0;
+    RdcSetSerial += 2;
+    FilterSettingsAgain(f);
+    Check(!f->Pad.StickNoScroll, "stick reload: and back");
+    ActivePad = active;
+    *f = copy;
+}
+
 static BOOLEAN UpperHook(PVOID Ctx, PMOUSE_INPUT_DATA Input, POUTPUT_PACKET Output, UCHAR Status,
                          PUCHAR Byte, PBOOLEAN Continue, PMOUSE_STATE State, PMOUSE_RESET_SUBSTATE Reset)
 {
@@ -2254,6 +2352,7 @@ static void CheckPs2Dispatch(void)
     UpperConsumes = 1;
     InvertWheel = 0;
     CheckPs2StickClick(dev, f);
+    CheckPs2StickReload(f);
 
     hook.Context = &HookCalls;
     hook.IsrRoutine = UpperHook;
@@ -2353,6 +2452,7 @@ static void CheckPs2Dispatch(void)
     Check(!x->Sleeping && Sleeping == 0 && !Paused, "a gone, still-started devnode cannot enter sleep");
     x->Gone = FALSE;
     RecordPadDetection(f, FALSE);
+    rdch_live.on = 0;
     Check(NtStatusRows(&row, 1) == 1, "Status sees the selected live PS/2 filter");
     f->RestorePending = f->ResetDebt = 0;
     f->Native = TRUE;
@@ -2447,6 +2547,33 @@ static void CheckPs2Dispatch(void)
         f->StickTp.Variant = 0;
         f->StickStatus = 0;
         Check(NtStatusRows(&row, 1) == 0, "a plain PS/2 mouse publishes no row");
+        {
+            struct rdch_live_row live[2];
+            MOUSE_INPUT_DATA packet;
+
+            RtlZeroMemory(&packet, sizeof(packet));
+            packet.ButtonFlags = 1;
+            packet.LastX = 9;
+            rdch_live.on = 0;
+            LivePacket(&packet);
+            Check(NtLiveRows(live, 2) == 1 && live[0].kind == RDCH_LV_KIND_MOUSE && live[0].id == RDCH_LV_ID_MOUSE &&
+                  !live[0].events && !live[0].hw_buttons, "live: a plain mouse has a row, and nothing unasked");
+            rdch_live_ask(&rdch_live, OsTimeMs(), TwdmConsoleEpoch);
+            LivePacket(&packet);
+            packet.ButtonFlags = 4;
+            packet.LastX = -2;
+            LivePacket(&packet);
+            Check(NtLiveRows(live, 2) == 1 && live[0].hw_buttons == 3 && live[0].sum_x == 7 && live[0].dx == -2 &&
+                  live[0].presses[0] == 1 && live[0].presses[1] == 1, "live: a mouse's buttons and motion");
+            packet.ButtonFlags = 2;
+            packet.LastX = 0;
+            LivePacket(&packet);
+            Check(NtLiveRows(live, 2) == 1 && live[0].hw_buttons == 2, "live: a button let go");
+            x->Gone = TRUE;
+            Check(NtLiveRows(live, 2) == 0, "live: a gone mouse has no row");
+            x->Gone = FALSE;
+            rdch_live.on = 0;
+        }
         f->StickTp.Variant = TP_VARIANT_IBM;
         f->StickTp.Start = 0;
         f->StickStatus = 3;
@@ -2455,6 +2582,12 @@ static void CheckPs2Dispatch(void)
               !(row.state & (RDCH_ST_S_TOUCHING | RDCH_ST_S_ACTIVITY_AVAILABLE)) &&
               (row.reason & RDCH_ST_R_ACTIVITY_UNAVAILABLE) && !row.caps && !row.fit_required,
               "a stick alone publishes one stick row");
+        {
+            struct rdch_live_row live[2];
+
+            Check(NtLiveRows(live, 2) == 1 && live[0].kind == RDCH_LV_KIND_STICK && live[0].generation == 3 &&
+                  (live[0].flags & RDCH_LV_S_IBM_STICK), "live: a stick alone has its Status row and no mouse");
+        }
         Check(NtStatusRows(&row, 0) == 0, "a stick alone with no room publishes nothing");
         x->Gone = TRUE;
         Check(NtStatusRows(&row, 1) == 1 && !(row.state & RDCH_ST_S_ENABLED), "a gone stick is not enabled");

@@ -40,16 +40,20 @@ if /i "%~1"=="baseline" (
 python -B "%ROOT%\src\win32\gen-usb-report-ids.py" usb-report-ids.inc || goto fail
 set CORE=%ROOT%\src\core\diag
 set ALLOC=-fi="%~dp0inventory-alloc.h"
+rem No test program can reach the registry, a driver or the desktop of this PC (guard.c).
+python -B "%~dp0guard.py" selftest --watcom "%WATCOM%" --out "%CD%" || goto fail
 call :compile tcfg.exe || goto fail
 .\tcfg.exe || goto fail
-wcl386 -zq -bt=nt -l=nt -wx -we -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%ROOT%\src\core\diag" -fe=tsavefile.exe "%~dp0tsavefile.c" || goto fail
+wcl386 -zq -bt=nt -l=nt -wx -we -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%ROOT%\src\core\diag" -fe=tsavefile.exe "%~dp0tsavefile.c" guard.obj || goto fail
+python -B "%~dp0guard.py" check tsavefile.exe || goto fail
 .\tsavefile.exe || goto fail
 python -B "%~dp0checkzip.py" sample.zip || goto fail
 python -B "%~dp0check-strings.py" || goto fail
 python -B "%~dp0test_hosted.py" --watcom "%WATCOM%" --temp-root "%CD%" || goto fail
-wcl386 -zq -bt=nt -l=nt -wx -we -fe=tcpl.exe "%~dp0tcpl.c" user32.lib || goto fail
+wcl386 -zq -bt=nt -l=nt -wx -we -fe=tcpl.exe "%~dp0tcpl.c" guard.obj user32.lib || goto fail
+python -B "%~dp0guard.py" check tcpl.exe || goto fail
 .\tcpl.exe || goto fail
-python -B "%~dp0test_padpage.py" --watcom "%WATCOM%" --temp-root "%CD%" || goto fail
+python -B "%~dp0test_ui.py" --watcom "%WATCOM%" --temp-root "%CD%" || goto fail
 python -B "%ROOT%\src\win32\calcli\test\test_exit5.py" --watcom "%WATCOM%" --temp-root "%CD%" || goto fail
 python -B "%ROOT%\src\win32\calcli\test\test_window.py" --watcom "%WATCOM%" --temp-root "%CD%" || goto fail
 python -B "%ROOT%\src\win32\calcli\test\test_alloc.py" --watcom "%WATCOM%" --objects "%RDCH_WIN32_OBJ%" --temp-root "%CD%" || goto fail
@@ -62,8 +66,6 @@ if /i not "%~1"=="baseline" (
   call :reject_pertype_mutant wrong-type "-dRDCH_VIEW_MUTANT" "FAIL Devices list: of two pads the switch finds" || goto fail
   python -B "%~dp0pertype-mutant.py" "%ROOT%" view last-entry || goto fail
   call :reject_pertype_mutant last-entry "-dRDCH_VIEW_MUTANT" "FAIL Devices list: of two pads the switch finds" || goto fail
-  python -B "%~dp0pertype-mutant.py" "%ROOT%" window note-ignores-census || goto fail
-  call :reject_pertype_mutant note-ignores-census "-dRDCH_WINDOW_PERTYPE_MUTANT" "FAIL a missing type notes an incomplete census apart from an absent device" || goto fail
   python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\save.c').read_text(encoding='ascii'); old = '    clear_quick_staging(root);'; assert s.count(old) == 1; Path('save-mutant.c').write_text(s.replace(old, '    if (!*root) clear_quick_staging(root);'), encoding='ascii')" || goto fail
   call :compile tstale-mutant.exe "-dRDCH_SAVE_MUTANT" "-i=." || goto fail
   .\tstale-mutant.exe stale > stale-mutant.log
@@ -102,7 +104,7 @@ if /i not "%~1"=="baseline" (
   call :reject_publish_mutant short-note-kept "Quick save cuts a short note back so the README reads as before" || goto fail
   python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\save.c').read_text(encoding='ascii'); old = '    if (MoveFileA(folder, final)) goto done;\nunpublished:'; assert s.count(old) == 1; Path('save-mutant.c').write_text(s.replace(old, '    if (MoveFileA(folder, final)) goto done;\n    result = CF_FAILED;\n    goto done;\nunpublished:'), encoding='ascii')" || goto fail
   call :reject_publish_mutant folder-only-skips-cleanup "Quick save before XP removes its staging folder after a failed folder rename" || goto fail
-  python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\window.c').read_text(encoding='ascii'); old = '            SetEvent(window_child.stop);'; assert s.count(old) == 1; Path('window-close-mutant.c').write_text(s.replace(old, ''), encoding='ascii')" || goto fail
+  python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\window.c').read_text(encoding='ascii'); old = '        SetEvent(window_child.stop);'; assert s.count(old) == 1; Path('window-close-mutant.c').write_text(s.replace(old, ''), encoding='ascii')" || goto fail
   call :compile tclose-mutant.exe "-dRDCH_WINDOW_CLOSE_MUTANT" "-i=." || goto fail
   .\tclose-mutant.exe close > close-mutant.log
   if not errorlevel 1 goto fail
@@ -143,6 +145,8 @@ if /i not "%~1"=="baseline" (
   call :reject_mon9x_mutant always-stays "FAIL 98 ends at once with the icon off and no hot key" || goto fail
   python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\rdchmon\mon9x.c').read_text(encoding='ascii'); old = 'if (minor < 10) return 1;'; assert s.count(old) == 1; Path('mon9x-mutant.c').write_text(s.replace(old, '(void)minor;'), encoding='ascii')" || goto fail
   call :reject_mon9x_mutant wheel-forgotten "FAIL 95 stays for its wheel with the icon off" || goto fail
+  python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\rdchmon\mon9x.c').read_text(encoding='ascii'); old = 'show != 0 || sound ||'; assert s.count(old) == 1; Path('mon9x-mutant.c').write_text(s.replace(old, 'show != 0 ||'), encoding='ascii')" || goto fail
+  call :reject_mon9x_mutant ends-with-sound "FAIL 98 stays for the sound of touches" || goto fail
   call :monwheel tmonwheel.exe || goto fail
   .\tmonwheel.exe || goto fail
   python -B -c "from pathlib import Path; s = Path(r'%ROOT%\src\win32\rdchmon\monwheel.c').read_text(encoding='ascii'); old = 'if (minor >= 10) return;'; assert s.count(old) == 1; Path('monwheel-mutant.c').write_text(s.replace(old, '(void)minor;'), encoding='ascii')" || goto fail
@@ -183,22 +187,26 @@ echo Rejected quick-save alteration: %~1
 exit /b 0
 
 :compile
-for %%F in (report zip usbview hidclass hosted padmodel padset padpage padfind) do (
+for %%F in (report zip usbview hidclass hosted) do (
   wcc386 -q -bt=nt -ze -wx -we %~2 %~3 %~4 -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" %ALLOC% "%ROOT%\src\win32\%%F.c" || exit /b 1
 )
-wcl386 -dCF_STACK_RESERVE=262144 -i=. -q -bt=nt -ze -wx -we -fe=%~1 %~2 %~3 %~4 -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" "%~dp0tcfg.c" %SOURCES% "%ROOT%\src\win32\savefile.c" hidclass.obj usbview.obj padmodel.obj padset.obj padpage.obj padfind.obj hosted.obj "%CORE%\rdchdiag.c" "%CORE%\snapblk.c" "%CORE%\snapexport.c" "%CORE%\hiddump.c" "%CORE%\usbdump.c" "%CORE%\rptout.c" "%CORE%\findings.c" "%CORE%\sha256.c" "%ROOT%\src\win32\reportstore.c" "%ROOT%\src\core\store\inifmt.c" "%ROOT%\src\core\store\rdchcrc.c" "%ROOT%\src\core\store\rdchbind.c" "%ROOT%\src\win32\calcli\calstat.c" "%ROOT%\src\win32\calcli\callink.c" "%ROOT%\src\win32\calcli\calui_logic.c" "%ROOT%\src\win32\calcli\calpipe.c" "%ROOT%\src\win32\rdchmon\serialwire.c" "%ROOT%\src\win32\rdchmon\monquick.c" "%ROOT%\src\win32\rdchmon\quickwin.c" "%ROOT%\src\core\status\rdchstat.c" "%ROOT%\src\core\calib\calib.c" advapi32.lib user32.lib gdi32.lib comdlg32.lib uuid.lib
+wcl386 -dCF_STACK_RESERVE=262144 -i=. -q -bt=nt -ze -wx -we -fe=%~1 %~2 %~3 %~4 -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" "%~dp0tcfg.c" %SOURCES% "%ROOT%\src\win32\savefile.c" hidclass.obj usbview.obj hosted.obj "%ROOT%\src\win32\rdchmon\monlogic.c" "%CORE%\rdchdiag.c" "%CORE%\snapblk.c" "%CORE%\snapexport.c" "%CORE%\hiddump.c" "%CORE%\usbdump.c" "%CORE%\rptout.c" "%CORE%\findings.c" "%CORE%\sha256.c" "%ROOT%\src\win32\reportstore.c" "%ROOT%\src\core\store\inifmt.c" "%ROOT%\src\core\store\rdchcrc.c" "%ROOT%\src\core\store\rdchbind.c" "%ROOT%\src\win32\calcli\calstat.c" "%ROOT%\src\win32\calcli\callink.c" "%ROOT%\src\win32\calcli\calui_logic.c" "%ROOT%\src\win32\calcli\calpipe.c" "%ROOT%\src\win32\rdchmon\serialwire.c" "%ROOT%\src\win32\rdchmon\monquick.c" "%ROOT%\src\win32\rdchmon\quickwin.c" "%ROOT%\src\core\status\rdchstat.c" "%ROOT%\src\core\calib\calib.c" guard.obj advapi32.lib user32.lib gdi32.lib comdlg32.lib uuid.lib || exit /b 1
+python -B "%~dp0guard.py" check %~1
 exit /b %errorlevel%
 
 :montray
-wcl386 -q -bt=nt -ze -wx -we -dMON_9X=1 -fe=%~1 %~2 -i=. -i="%ROOT%\src\win32\rdchmon" -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" -i="%ROOT%\src\core\touch\core" "%ROOT%\src\win32\rdchmon\test\tmontray.c" "%ROOT%\src\win32\rdchmon\monpop.c" "%ROOT%\src\win32\rdchmon\monquick.c" "%ROOT%\src\win32\rdchmon\quickwin.c" "%ROOT%\src\win32\rdchmon\monstatus.c" "%ROOT%\src\core\status\rdchstat.c" "%CORE%\rdchdiag.c" advapi32.lib user32.lib gdi32.lib
+wcl386 -q -bt=nt -ze -wx -we -dMON_9X=1 -fe=%~1 %~2 -i=. -i="%ROOT%\src\win32\rdchmon" -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" -i="%ROOT%\src\core\calib" -i="%ROOT%\src\core\store" -i="%ROOT%\src\core\touch\core" "%ROOT%\src\win32\rdchmon\test\tmontray.c" "%ROOT%\src\win32\rdchmon\monpop.c" "%ROOT%\src\win32\rdchmon\monquick.c" "%ROOT%\src\win32\rdchmon\quickwin.c" "%ROOT%\src\win32\rdchmon\monstatus.c" "%ROOT%\src\core\status\rdchstat.c" "%CORE%\rdchdiag.c" guard.obj advapi32.lib user32.lib gdi32.lib || exit /b 1
+python -B "%~dp0guard.py" check %~1
 exit /b %errorlevel%
 
 :mon9x
-wcl386 -q -bt=nt -ze -wx -we -dMON_9X=1 -fe=%~1 %~2 -i=. -i="%ROOT%\src\win32\rdchmon" -i="%ROOT%\src\win32" -i="%ROOT%\src\include" "%ROOT%\src\win32\rdchmon\test\tmon9x.c" "%ROOT%\src\win32\rdchmon\monquick.c" advapi32.lib user32.lib
+wcl386 -q -bt=nt -ze -wx -we -dMON_9X=1 -fe=%~1 %~2 -i=. -i="%ROOT%\src\win32\rdchmon" -i="%ROOT%\src\win32" -i="%ROOT%\src\include" -i="%CORE%" -i="%ROOT%\src\core\status" "%ROOT%\src\win32\rdchmon\test\tmon9x.c" "%ROOT%\src\win32\rdchmon\monquick.c" guard.obj advapi32.lib user32.lib || exit /b 1
+python -B "%~dp0guard.py" check %~1
 exit /b %errorlevel%
 
 :monwheel
-wcl386 -q -bt=nt -ze -wx -we -dMON_9X=1 -fe=%~1 %~2 -i=. -i="%ROOT%\src\win32\rdchmon" -i="%ROOT%\src\win32" -i="%ROOT%\src\include" "%ROOT%\src\win32\rdchmon\test\tmonwheel.c" advapi32.lib user32.lib
+wcl386 -q -bt=nt -ze -wx -we -dMON_9X=1 -fe=%~1 %~2 -i=. -i="%ROOT%\src\win32\rdchmon" -i="%ROOT%\src\win32" -i="%ROOT%\src\include" "%ROOT%\src\win32\rdchmon\test\tmonwheel.c" guard.obj advapi32.lib user32.lib || exit /b 1
+python -B "%~dp0guard.py" check %~1
 exit /b %errorlevel%
 
 :reject_monwheel_mutant

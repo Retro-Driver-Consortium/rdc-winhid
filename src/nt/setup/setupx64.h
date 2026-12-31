@@ -14,7 +14,7 @@
  *
  * Both frames hold only 32-bit fields and byte arrays, so both compilers
  * give them one layout. */
-#define SETUP_X64_VERSION 2UL
+#define SETUP_X64_VERSION 3UL
 #define SETUP_X64_NONCE 16
 #define SETUP_X64_DIGEST 32
 #define SETUP_X64_IMAGE "RDCH64.EXE"
@@ -32,6 +32,7 @@ struct setup_x64_request {
     unsigned long untried_touch, untried_apple, untried_elan;
     char serial_choice[SETUP_SERIAL_CHOICE];
     char log_path[SETUP_ROOT];
+    char folder[SETUP_FOLDER];          /* /DIR=, or empty */
     unsigned char nonce[SETUP_X64_NONCE];
     unsigned char digest[SETUP_X64_DIGEST];
 };

@@ -14,5 +14,6 @@ void mon_tray_stop(void);
 int mon_tray_message(UINT, WPARAM, LPARAM);
 int mon_tray_argument(const char *);
 HANDLE mon_gate_open(const char *, DWORD *);
+void mon_gate_close(HANDLE);
 #define mon_status_argument() mon_tray_argument("/STATUS")
 #endif

@@ -28,6 +28,7 @@ void Ps2AlpsV1(PS2PAD *P)
     int z = p[5];
     PTP_TOUCH t;
 
+    P->Pressure = (UCHAR)z;
     if (z > 30) P->Touching = TRUE;
     if (z < 25) P->Touching = FALSE;
     t.Id = 0;

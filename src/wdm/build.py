@@ -33,7 +33,8 @@ CORE_SOURCES = (*(CORE / name for name in ("twhid.c", "twgest.c", "twcfg.c", "de
                                                   "bind/tgroup.c", "vendor/tvendor.c", "vendor/tvstart.c",
                                                   "wacom/twacom.c", "wacom/twcdesc.c")))
 SUPPORT_SOURCES = (*CORE_SOURCES, *DIAG, *STORE, CALIB,
-                   CALIB.with_name("calibload.c"), CALIB.with_name("calibcap.c"), STATUS)
+                   CALIB.with_name("calibload.c"), CALIB.with_name("calibcap.c"), STATUS,
+                   STATUS.with_name("rdchlive.c"), STATUS.with_name("rdchreload.c"))
 # The image of rdc-winwdm's hosts, 98 and Me also answers the wheel requests of RDCHMON.
 LEGACY_SOURCES = (HERE.parent / "core" / "wheel" / "rdchwheel.c", HERE / "rdcscreen95.c")
 HID_LIBRARY = {"hidclass"}

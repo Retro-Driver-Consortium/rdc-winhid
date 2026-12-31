@@ -45,6 +45,10 @@
 #define RDCHCTL_CAL_IDENTITY     0x8d42a068UL
 #define RDCHCTL_CAL_STREAM       0x8d42a06cUL
 #define RDCHCTL_CAL_APPLY        0x8d42a070UL
+/* Record 0047: the newest input of each device, for a program that shows it. */
+#define RDCHCTL_LIVE             0x8d422078UL
+/* Record 0048: read the settings again. */
+#define RDCHCTL_RELOAD           0x8d42a07cUL
 
 /* The device answered at the start and its Windows class driver is connected. */
 #define RDCH_PORT_KEYBOARD       0x00000001UL
@@ -78,6 +82,8 @@
 #define RDCHCAP_STREAM_CHECK     0x01000000UL
 #define RDCHCAP_PAD_POLICY       0x02000000UL
 #define RDCHCAP_INI_GATE         0x04000000UL
+#define RDCHCAP_LIVE             0x08000000UL
+#define RDCHCAP_RELOAD           0x10000000UL
 #define RDCHCAP_VALID            0x80000000UL
 
 #define RDCHAPI_GET_DIAGNOSTICS  0x30

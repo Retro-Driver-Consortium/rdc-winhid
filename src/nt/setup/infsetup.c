@@ -5,6 +5,7 @@
 #include "realsys.h"
 #include "facthash.h"
 #include "padnames.h"
+#include "progdir.h"
 #include "../../include/rdchver.h"
 #include "../../include/rdchset.h"
 #include "../../include/untried-ids.h"
@@ -24,6 +25,8 @@
 #define BOOT_MARK "SYSTEM\\CurrentControlSet\\Control\\RDCWinHidRestart"
 /* I2C controllers that a run has looked at and found nothing on. */
 #define EMPTY_KEY RECORD_KEY "\\Empty"
+/* There from the first write of an installation over nothing to its end. */
+#define FIRST_RUN "First"
 #define RETAINED_KEY "Software\\RDC\\WinHid\\Retained"
 #define SERVICES_KEY "SYSTEM\\CurrentControlSet\\Services"
 #define RECORD_FORMAT 1UL
@@ -138,6 +141,13 @@ static const char *const kind_names[DEVICE_KINDS] = {
     "PS/2 touch pad or mouse", "SMBus touch pad", "I2C touch pad, touch screen or keyboard",
     "USB game pad", "USB touch pad", "USB touch screen"
 };
+
+/* The window's kind of each role. */
+static int role_shown(enum x86_role role)
+{
+    return role == X86_UTOUCH || role == X86_UTOUCH7 ? WK_PANELS : role == X86_UAPPLE ? WK_APPLE :
+           role == X86_UELAN ? WK_ELAN : setup_view_kind(role_kind[role]);
+}
 
 static const char *const names[X86_ROLE_COUNT] = {
     "PS/2 touch pad or mouse", "SMBus touch pad controller", "SMBus touch pad",
@@ -280,6 +290,8 @@ struct work {
     int unsettled;                      /* a device could not go back to its driver */
     int unwritten;                      /* a volume flush failed: nothing counts as done */
     int incomplete;                     /* a package that nothing needs stays */
+    int not_again;                      /* Windows refused a driver of a repair, or did not open its device */
+    unsigned away;                      /* roles of recorded devices that are not plugged in */
     int unread;                         /* an oemN.inf could not be read */
     int pair_waits;                     /* the 64-bit part or its inventory is replaced at the next start */
     const char *missing;                /* INF without which a device was left out */
@@ -326,6 +338,8 @@ struct work {
     char picked[SETUP_DEVICE_ROWS][SETUP_DEVICE_ID];     /* and those ticked in the window */
     unsigned picks;
     int answered;                       /* the user has changed the page */
+    enum { AS_ASKED, OTHER_TASK, FIRST_PAGE } instead;
+    int viewed;                         /* the first page has its data */
 };
 
 /* --- text ------------------------------------------------------------- */
@@ -608,6 +622,15 @@ static int stock_inf(const char *inf)
     return same(inf, "msmouse.inf") || same(inf, "input.inf");
 }
 
+/* Whether an INF is Windows' own: those are signed and come back without a
+ * question. Windows names one it did not bring itself oemN.inf, but a maker's
+ * can also lie in its folder under the maker's name. */
+static int windows_inf(const char *inf, const char *provider)
+{
+    return same(provider, "Microsoft") &&
+           !((inf[0] | 0x20) == 'o' && (inf[1] | 0x20) == 'e' && (inf[2] | 0x20) == 'm');
+}
+
 /* The one Windows has for a role, or NULL. */
 static const char *stock_name(enum x86_role role)
 {
@@ -869,6 +892,10 @@ static int copy_values(const struct work *w, const char *from, const char *to)
 static int record_state(struct work *w, const char *state)
 {
     DWORD format = RECORD_FORMAT;
+    if (same(state, "installing") ?
+            w->state == STATE_NONE && !write_value(w, RECORD_KEY, FIRST_RUN, REG_DWORD, &format, sizeof(format)) :
+            same(state, "installed") && !delete_value(w, RECORD_KEY, FIRST_RUN))
+        return 0;
     return write_value(w, RECORD_KEY, "Format", REG_DWORD, &format, sizeof(format)) &&
            write_text(w, RECORD_KEY, "Version", RDCH_PRODUCT_VERSION) &&
            /* The tick is on disk before the first change: a rerun has no switch. */
@@ -925,7 +952,7 @@ static int drop_incomplete(const struct work *w)
     }
     /* What record_state writes ahead of State. */
     return delete_value(w, RECORD_KEY, "Format") && delete_value(w, RECORD_KEY, "Version") &&
-           delete_value(w, RECORD_KEY, ELAN_TICK);
+           delete_value(w, RECORD_KEY, ELAN_TICK) && delete_value(w, RECORD_KEY, FIRST_RUN);
 }
 
 /* 0 when a record is there that this Setup cannot read. */
@@ -1830,8 +1857,18 @@ static void add_recorded(struct work *w)
             role >= X86_ROLE_COUNT)
             continue;
         h = open_device(w, id, &d);
-        if (h == INVALID_HANDLE_VALUE)
+        if (h == INVALID_HANDLE_VALUE) {
+            /* "-" is an entry of a device that was left alone. */
+            if (same(id, "-"))
+                continue;
+            if (GetLastError() != ERROR_NO_SUCH_DEVINST) {
+                /* It may be there: no success is claimed for it. */
+                report(w, "Windows did not open the device", names[role]);
+                w->not_again = 1;
+            }
+            w->away |= 1U << role;
             continue;
+        }
         w->a.inf.destroy(h);
         if (!add_target(w, id, (enum x86_role)role))
             report(w, "Too many devices", device_shown(w, id, names[role]));
@@ -1922,12 +1959,12 @@ static int choose_node(struct work *w, HDEVINFO h, PSP_DEVINFO_DATA d, DWORD lis
  * be torn, and Windows stops when it loads it, so the system volume is
  * written out before a device names what was copied, and before anything
  * is recorded as done. */
-static int flush_disk(struct work *w)
+static int flush_volume(struct work *w, char letter)
 {
     char path[] = "\\\\.\\C:";
     HANDLE volume;
     BOOL done = FALSE;
-    path[4] = w->r->system_root[0];
+    path[4] = letter;
     volume = w->a.open_volume(path, GENERIC_READ | GENERIC_WRITE,
                               FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     if (volume != INVALID_HANDLE_VALUE) {
@@ -1939,6 +1976,20 @@ static int flush_disk(struct work *w)
         w->unwritten = 1;
     }
     return done;
+}
+
+static int flush_disk(struct work *w)
+{
+    return flush_volume(w, w->r->system_root[0]);
+}
+
+/* And the disk of a chosen folder, once the programs are in it or gone. */
+static int flush_programs(struct work *w)
+{
+    char root[] = "X:\\";
+    root[0] = w->r->install_dir[0];
+    return !root[0] || (root[0] | 32) == (w->r->system_root[0] | 32) ||
+           GetDriveTypeA(root) == DRIVE_NO_ROOT || flush_volume(w, root[0]);
 }
 
 /* A driver that shows other HID parts than Windows' own does. */
@@ -3115,18 +3166,36 @@ static int put_back(struct work *w, struct target *t, const struct x86_binding *
 }
 
 static void keep_refusal(struct work *w, const char *id);
+static void view_failed(struct work *w, int what, const struct target *t, int cause);
+static int applies(const struct work *w, enum x86_role role);
+
+/* No driver this Windows can use is missing in the package or damaged. */
+static int packages_whole(const struct work *w)
+{
+    unsigned i;
+    for (i = 0; i < X86_ROLE_COUNT; ++i)
+        if (applies(w, (enum x86_role)i) && !w->pack[i].digest[0])
+            return 0;
+    return !w->missing;
+}
+
+/* Record 0051: every driver is installed again, also one that seems to work. */
+static int repairs(const struct work *w)
+{
+    return w->ui->view && w->ui->view->task == WT_REPAIR && w->state == STATE_INSTALLED;
+}
 
 static int take(struct work *w, struct target *t)
 {
     static struct x86_binding before;
     static char upper[FILTERS], lower[FILTERS];
-    int given = 0, rebind = 0, started, held;
+    int given = 0, rebind = 0, ours = bound_to_ours(w, t), started, held;
     held = came_since(w, t);
     if (held < 0)
         return 0;
     if (held)
         return leave_pad(w, t);
-    if (!bound_to_ours(w, t)) {
+    if (!ours || repairs(w)) {
         /* A mouse of an earlier run that runs another driver again, as after
          * an upgrade of Windows. */
         if (t->role == X86_PS2 && t->recorded && !t->added && t->readable && !t->ours && !t->now.unbound) {
@@ -3145,7 +3214,9 @@ static int take(struct work *w, struct target *t)
             }
         }
         note(w, "Installing the driver for", target_shown(w, t));
-        if (!plain_mouse(w, t))
+        /* The filter of our own driver stays: a repair Windows refuses must
+         * leave the driver at work. */
+        if (!ours && !plain_mouse(w, t))
             note(w, "The present filters could not be taken out", target_shown(w, t));
         else if (!install_from(w, t, FROM_OURS, w->pack[t->role].published, NULL))
             note(w, "Windows did not install the driver", target_shown(w, t));
@@ -3162,6 +3233,12 @@ static int take(struct work *w, struct target *t)
         }
         if (rebind)
             forget_present(w, t->id.id);
+        if (repairs(w) && !given) {
+            /* It works as before; the repair of it did not happen. */
+            report(w, "Windows did not install the driver again for", target_shown(w, t));
+            view_failed(w, WI_NOT, t, WC_NOT_TAKEN);
+            w->not_again = 1;
+        }
         w->bound |= given;
         return 1;
     }
@@ -4077,11 +4154,22 @@ static void select_devices(struct work *w)
     unsigned i;
     int chosen, again;
     real_zero(&found, sizeof(found));
+    w->away = 0;
+    w->not_again = 0;
     add_recorded(w);
     /* A recorded device that is not there now waits for its return. */
+    if (w->ui->view)
+        w->ui->view->away_count = 0;
     for (i = 0; i < w->targets;)
-        if (gone(w, w->target[i].id.id))
+        if (gone(w, w->target[i].id.id)) {
+            struct setup_view *v = w->ui->view;
+            w->away |= 1U << w->target[i].role;
+            if (v && v->away_count < sizeof(v->away) / sizeof(v->away[0]) && parent_role(w->target[i].role)) {
+                v->away[v->away_count].kind = (BYTE)role_shown(w->target[i].role);
+                setup_ui_copy(v->away[v->away_count++].name, target_shown(w, &w->target[i]), WIZ_NAME);
+            }
             w->target[i] = w->target[--w->targets];
+        }
         else
             ++i;
     if (applies(w, X86_PS2) && x86_select(&w->st, X86_PS2, NULL, &found) == PORT_OK &&
@@ -4504,13 +4592,19 @@ static int agreed(struct work *w, const char *question, int window)
     if (w->unattended)
         return w->ui->show(0) >= 0 ? 1 : (finish(w, EXIT_FAILED, REASON_ACCESS), 0);
     put(w, question);
-    /* Of the questions, only the installation's is asked in the window. */
-    if (w->ui->asks)
-        /* A run that only gives something back asks in the window too. */
-        w->ui->asks(window && !w->serial_off && (w->targets || w->serial_write));
+    /* Of the questions, only the installation's has the pages before it. */
     answer = window && w->ui->choose ? ask_window(w, 1) : w->ui->show(1);
     if (answer == 2)
         return -1;
+    if (answer > 2) {
+        /* Another task, or back to the first page. */
+        w->instead = answer == 3 ? OTHER_TASK : FIRST_PAGE;
+        return 0;
+    }
+    if (!answer && w->ui->view && w->ui->view->told) {
+        finish(w, EXIT_DONE, REASON_NONE);
+        return 0;
+    }
     if (answer < 1)
         finish(w, answer ? EXIT_FAILED : EXIT_REFUSED, answer ? REASON_ACCESS : REASON_CANCELLED);
     return answer == 1;
@@ -4813,6 +4907,174 @@ static int serial_admit(struct work *w, const char *com)
 }
 
 /* The plan is shown in a window that offers the choice. */
+/* --- the window's data (wizdata.h) ------------------------------------- */
+
+static int serial_recorded(const struct work *w, char out[SERIAL_TEXT]);
+
+static void show_step(const struct work *w, int step, int kind)
+{
+    if (w->ui->step)
+        w->ui->step(step, kind);
+}
+
+static void windows_asks(const struct work *w, int on)
+{
+    if (w->ui->windows_asks)
+        w->ui->windows_asks(on);
+}
+
+/* Something that failed or stays, for the last page. */
+static void view_failed(struct work *w, int what, const struct target *t, int cause)
+{
+    struct setup_view *v = w->ui->view;
+    struct wiz_item *i;
+    if (!v)
+        return;
+    i = setup_view_item(v->result.item, &v->result.items, &v->result.omitted, what, WH_DEVICE, role_shown(t->role));
+    if (!i)
+        return;
+    i->cause = (BYTE)cause;
+    setup_ui_copy(i->text, t->id.id, sizeof(i->text));
+}
+
+/* Why Setup goes no further, where the reason alone does not say it. */
+static void view_stop(struct work *w, int code)
+{
+    if (w->ui->view)
+        w->ui->view->stop = code + 1;
+}
+
+/* A controller is not a device of its own: what is on it is named. */
+static void view_items(struct work *w, struct wiz_plan *p, int remove)
+{
+    unsigned i;
+    for (i = 0; i < w->targets; ++i) {
+        const struct target *t = &w->target[i];
+        struct wiz_item *n;
+        int kind = role_shown(t->role), what;
+        unsigned k;
+        if (t->shared || (t->role != X86_I2C && !parent_role(t->role)))
+            continue;
+        what = remove ? WP_REMOVE :
+               t->ours && w->settled ? WP_STAYS : t->ours || t->recorded ? WP_AGAIN : WP_INSTALL;
+        /* Two controllers of one PC are one line. */
+        for (k = 0; k < p->items && (kind != WK_I2C || p->item[k].kind != WK_I2C || p->item[k].thing != WH_DEVICE); ++k)
+            ;
+        if (k < p->items || !(n = setup_view_item(p->item, &p->items, &p->omitted, what, WH_DEVICE, kind)))
+            continue;
+        if (!t->ours && !t->now.unbound && t->readable)
+            setup_ui_copy(n->text, t->now.provider, sizeof(n->text));
+    }
+}
+
+static int programs_settled(struct work *);
+
+static void view_plan(struct work *w, int remove, int warn, int other)
+{
+    struct setup_view *v = w->ui->view;
+    struct wiz_plan *p;
+    struct wiz_item *n;
+    char port[SERIAL_TEXT];
+    unsigned i;
+    int purge;
+    if (!v)
+        return;
+    p = &v->plan;
+    purge = p->purge;
+    real_zero(p, sizeof(*p));
+    p->purge = (BYTE)(purge || w->args->request.purge);
+    setup_ui_copy(p->from, v->state.version, sizeof(p->from));
+    setup_ui_copy(p->to, RDCH_PRODUCT_VERSION, sizeof(p->to));
+    setup_ui_copy(p->folder, w->r->install_dir, sizeof(p->folder));
+    view_items(w, p, remove);
+    port[0] = 0;
+    if (remove ? serial_recorded(w, port) == 1 : w->serial[0] || w->serial_off) {
+        n = setup_view_item(p->item, &p->items, &p->omitted, remove || w->serial_off ? WP_REMOVE :
+                            w->serial_write ? WP_INSTALL : WP_STAYS, WH_DEVICE, WK_SERIAL);
+        if (n)
+            setup_ui_copy(n->text, remove ? port : w->serial, sizeof(n->text));
+    }
+    setup_view_item(p->item, &p->items, &p->omitted, remove ? WP_REMOVE : w->state == STATE_NONE ? WP_INSTALL :
+                    w->settled ? WP_STAYS : WP_AGAIN, WH_PROGRAMS, 0);
+    n = setup_view_item(p->item, &p->items, &p->omitted, remove ? WP_REMOVE : w->state == STATE_NONE ? WP_INSTALL :
+                        WP_STAYS, WH_FOLDER, 0);
+    if (n)
+        setup_ui_copy(n->text, w->r->install_dir, sizeof(n->text));
+    p->nothing = (BYTE)(!remove && w->settled && w->state == STATE_INSTALLED && !w->serial_write && !w->serial_off &&
+                        v->task == WT_CHANGE && programs_settled(w));
+    if (p->nothing)
+        return;
+    p->notes = remove || w->serial_off ? WN_RESTART : WN_RESTART_MAYBE;
+    for (i = 0; i < w->targets; ++i) {
+        const struct target *t = &w->target[i];
+        if (!remove && t->ours)
+            continue;
+        if (!remove && t->role == X86_PS2)
+            p->notes = (p->notes & ~WN_RESTART_MAYBE) | WN_RESTART;
+        if (t->role == X86_PS2 || t->role == X86_SMB || t->role == X86_I2C)
+            p->notes |= WN_SILENT;
+        if (!remove && t->role == X86_TPAD)
+            p->notes |= WN_LATER_PAD;
+        if (!remove && (t->role == X86_TOUCH || t->role == X86_TOUCH7))
+            p->notes |= WN_LATER_SCREEN;
+        if (!remove && foreign(w, t) && !p->maker[0])
+            setup_ui_copy(p->maker, t->now.provider, sizeof(p->maker));
+    }
+    if (warn)
+        p->notes |= w->r->os_major == 5 && w->r->os_minor ? WN_LOGO : WN_ASKS;
+    if (!remove && w->keep)
+        p->notes |= WN_TEST_MODE;
+    if (other)
+        p->notes |= WN_ASK_MAKER;
+    if (!remove && real_folder_exposed(w->r))
+        p->notes |= WN_SHARED;
+}
+
+/* The first page: what is there, and what a cut run was at. */
+static void view_state(struct work *w)
+{
+    struct setup_view *v = w->ui->view;
+    struct wiz_state *s;
+    DWORD first;
+    unsigned i;
+    int cut;
+    if (!v)
+        return;
+    s = &v->state;
+    real_zero(s, sizeof(*s));
+    s->only_add = 1;
+    s->newer_windows = (BYTE)only_windows_serves(w);
+    setup_ui_copy(s->package, RDCH_PRODUCT_VERSION, sizeof(s->package));
+    setup_ui_copy(s->folder, w->r->install_dir, sizeof(s->folder));
+    if (w->state != STATE_NONE &&
+        read_value(w, RECORD_KEY, "Version", REG_SZ, s->version, sizeof(s->version), NULL) != 1)
+        s->version[0] = 0;
+    cut = w->state == STATE_INSTALLING || w->state == STATE_REMOVING;
+    s->was = (BYTE)(w->state == STATE_NONE ? WW_NOTHING : w->state == STATE_REMOVING ? WW_CUT_REMOVE :
+                    cut ? WW_CUT_INSTALL : same(s->version, RDCH_PRODUCT_VERSION) ? WW_SAME : WW_OLDER);
+    /* A cut update is not taken back: what was there before is not known. */
+    s->no_undo = (BYTE)(w->state != STATE_INSTALLING ||
+                        read_value(w, RECORD_KEY, FIRST_RUN, REG_DWORD, &first, sizeof(first), NULL) != 1);
+    for (i = 0; i < w->rows.count; ++i) {
+        const struct setup_device_row *row = &w->rows.row[i];
+        int ours = same(row->provider, "RDC WinHID");
+        if (!row->found)
+            continue;
+        s->found += !ours && row->can_leave;
+        if (ours || (row->can_leave && !row->windows_screen && !cut && w->state != STATE_NONE))
+            setup_view_item(s->item, &s->items, NULL, cut ? 2 : ours ? 0 : 1, WH_DEVICE, setup_view_kind(row->kind));
+    }
+    for (i = 0; i < v->away_count; ++i)
+        setup_view_item(s->item, &s->items, NULL, cut ? 2 : 0, WH_DEVICE, v->away[i].kind);
+    s->task = (BYTE)(w->args->request.operation == SETUP_UNINSTALL ? WT_REMOVE : w->state == STATE_NONE ? WT_INSTALL :
+                     w->state == STATE_REMOVING ? WT_REMOVE : cut ? WT_FINISH : s->was == WW_OLDER ? WT_UPDATE :
+                     WT_CHANGE);
+    v->task = s->task;
+    v->system = w->r;
+    v->first = w->state == STATE_NONE && !w->r->folder_bound;
+    v->start = 1;
+}
+
 static int window_there(const struct work *w)
 {
     return w->ui->choose && !w->unattended && w->args->request.mode != SETUP_PREVIEW;
@@ -4960,6 +5222,7 @@ static int ask_window(struct work *w, int question)
     c.screens = w->screens;
     /* serial_off: a removal that was cut goes on. */
     c.serial = !w->serial_off && (w->serial_ask > 0 || (!w->serial_ask && had));
+    c.serial_recorded = had;
     now = w->asked[0] ? w->asked : had ? recorded : "COM1 auto";
     /* The lists write no choice longer than their room. */
     serial_copy(c.serial_choice, now, sizeof(c.serial_choice));
@@ -5394,7 +5657,7 @@ static int programs_wait(const struct work *w)
     char path[SETUP_ROOT];
     unsigned i;
     for (i = 0; i < sizeof(programs) / sizeof(programs[0]); ++i)
-        if (join(path, sizeof(path), w->r->system_root, programs[i].to) && file_waits(w, path))
+        if (real_target(w->r, programs[i].to, path) && file_waits(w, path))
             return 1;
     return 0;
 }
@@ -5433,6 +5696,31 @@ static int inventory_changes(const struct work *w, const char *from)
 /* The programs, their Start menu items, the status program at logon and the
  * entry in Add or Remove Programs. Each looks first, so a rerun completes
  * them. A program the package does not have is named and left out. */
+/* Every program is there as this package has it, with its item in the Start
+ * menu: "Nothing to change" says no less. */
+static int programs_settled(struct work *w)
+{
+    char from[SETUP_ROOT], to[SETUP_ROOT], want[DIGEST], have[DIGEST];
+    unsigned i, k, roles = w->away | (w->serial[0] ? SERIAL_ITEM : 0);
+    for (i = 0; i < sizeof(programs) / sizeof(programs[0]); ++i) {
+        if ((programs[i].x64 && (programs[i].x64 > 0) != (w->r->arch == ARCH_AMD64)) ||
+            same(programs[i].to, NEXT_INVENTORY))
+            continue;
+        if (!program_source(w, &programs[i], from) || !real_target(w->r, programs[i].to, to))
+            return 0;
+        if (GetFileAttributesA(from) != (DWORD)-1 &&
+            (!file_digest(from, want) || !file_digest(to, have) || !same(want, have)))
+            return 0;
+    }
+    for (k = 0; k < w->targets; ++k)
+        roles |= 1U << w->target[k].role;
+    for (i = 0; i < sizeof(menus) / sizeof(menus[0]); ++i)
+        if ((!menus[i].roles || (menus[i].roles & roles)) && program_there(w, menus[i].program, to) &&
+            !real_menu_there(w->r, menus[i].name))
+            return 0;
+    return 1;
+}
+
 static int install_programs(struct work *w)
 {
     char from[SETUP_ROOT], to[SETUP_ROOT], command[SETUP_ROOT + 16], port[SERIAL_TEXT * 4];
@@ -5446,7 +5734,7 @@ static int install_programs(struct work *w)
         if (programs[i].x64 && (programs[i].x64 > 0) != (w->r->arch == ARCH_AMD64))
             continue;
         if (!program_source(w, &programs[i], from) ||
-            !join(to, sizeof(to), w->r->system_root, programs[i].to))
+            !real_target(w->r, programs[i].to, to))
             return 0;
         if (same(programs[i].to, NEXT_INVENTORY) && !inventory_changes(w, from))
             continue;
@@ -5471,6 +5759,7 @@ static int install_programs(struct work *w)
         roles = w->serial_write ||
                 (serial_stored(w, port, sizeof(port)) && port[0] && lstrcmpiA(port, "off")) ?
                 SERIAL_ITEM : 0;
+        roles |= w->away;
         for (k = 0; k < w->targets; ++k)
             roles |= 1U << w->target[k].role;
         if (menus[i].roles && !(menus[i].roles & roles)) {
@@ -5548,7 +5837,7 @@ static int remove_programs(struct work *w)
         w->out->restart = 1;
     }
     for (i = 0; i < sizeof(programs) / sizeof(programs[0]); ++i)
-        if (!join(path, sizeof(path), w->r->system_root, programs[i].to) || !remove_file(w, path)) {
+        if (!real_target(w->r, programs[i].to, path) || !remove_file(w, path)) {
             ok = 0;
             report(w, "The program was not removed", programs[i].from);
         }
@@ -5572,6 +5861,9 @@ static void not_installed(struct work *w, struct target *t)
 {
     t->failed = 1;
     t->refused = w->declined != w->declined_before;
+    view_failed(w, WI_NOT, t, t->refused ? WC_NOT_ALLOWED : t->ours ? WC_NOT_STARTED : WC_FAILED);
+    if (t->refused && w->ui->view)
+        w->ui->view->refused = 1;
     report(w, t->refused ? "Windows did not get your permission to install the driver for" :
               "The driver was not installed for", target_shown(w, t));
     keep_refusal(w, t->id.id);
@@ -6201,7 +6493,14 @@ plan:
     trace_found(w);
     if (!serial_choose(w))
         return;
-    if (!w->targets && !w->serial[0] && !w->serial_off) {
+    if (!w->viewed) {
+        view_state(w);
+        w->viewed = 1;
+    }
+    if (w->ui->view)
+        w->ui->view->serial_bad = w->serial_bad;
+    /* A repair with every device unplugged still has the programs. */
+    if (!w->targets && !w->serial[0] && !w->serial_off && !(repairs(w) && w->away && packages_whole(w))) {
         w->ui->clear();
         plan_left(w);
         /* Only the boxes of the window can add something here. With none to
@@ -6217,12 +6516,15 @@ plan:
                 put(w, "No supported touch pad, touch screen or mouse was found\r\n");
             /* A port that cannot be used is shown with the way back to it;
              * without the question the wizard would end the run. */
-            if (w->ui->asks)
-                w->ui->asks(0);
+            view_plan(w, 0, 0, 0);
             i = w->ui->log() ? (unsigned)ask_window(w, w->serial_bad) : 1U;
             if (i == 2) {
                 trace(w, "Again: the choice changed, the plan is made again", NULL, NULL);
                 goto plan;
+            }
+            if (i > 2) {
+                w->instead = OTHER_TASK;
+                return;
             }
             if (!i) {
                 finish(w, EXIT_REFUSED, REASON_CANCELLED);
@@ -6264,6 +6566,7 @@ plan:
         }
     if (newer_installed(w)) {
         report(w, "A newer version of RDC WinHID is installed. Remove it first", NULL);
+        view_stop(w, WX_NEWER);
         finish(w, EXIT_REFUSED, REASON_SOURCE);
         return;
     }
@@ -6284,9 +6587,13 @@ plan:
             same_mouse &= done || ((i == X86_HIDI || i == X86_HIDK || i == X86_HIDM) &&
                                    !w->pack[i].published[0] && key_exists(w, EMPTY_KEY));
         }
+    if (repairs(w))
+        settled = same_mouse = 0;
     refused = settled ? NULL : refused_by_windows(w);
     if (refused) {
         report(w, refused, NULL);
+        view_stop(w, switched_on(w, "SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State",
+                                 "UEFISecureBootEnabled") ? WX_SECURE_BOOT : WX_MEMORY);
         w->out->explained = 1;
         finish(w, EXIT_REFUSED, REASON_SOURCE);
         return;
@@ -6307,6 +6614,7 @@ plan:
                 note_error(w, "Signature error", x86_trust_error());
                 report(w, "Windows does not trust its signer. Add the certificate of this package as readme.txt describes, then run Setup again", NULL);
                 w->out->explained = 1;
+                view_stop(w, WX_SIGNER);
             }
             finish(w, EXIT_REFUSED, question ? REASON_CONSENT : REASON_SOURCE);
             return;
@@ -6315,6 +6623,7 @@ plan:
     }
     if (warn && !loads_ours(w)) {
         report(w, "Windows loads these drivers only in Test Mode. Turn it on as readme.txt describes, restart Windows, then run Setup again", NULL);
+        view_stop(w, WX_TEST_MODE);
         w->out->explained = 1;
         finish(w, EXIT_REFUSED, REASON_SOURCE);
         return;
@@ -6337,6 +6646,7 @@ plan:
         other = 1;
         put(w, "    This driver stops working while RDC WinHID is installed. Its own program can report an error when you log on. Removing RDC WinHID brings it back.\r\n");
     }
+    put(w, real_folder_line(w->r));
     if (pads)
         put(w, "If you connect another USB touch pad later, run Setup again.\r\n");
     if (screens)
@@ -6366,15 +6676,21 @@ plan:
     }
     /* A run that takes the serial driver out is not asked about as one that
      * only installs. */
+    view_plan(w, 0, warn, other);
     agree = agreed(w, !w->serial_off ? "Install?\r\n" :
                       w->targets ? "Continue?\r\n" : "Remove?\r\n", 1);
     if (agree < 0) {
         trace(w, "Again: the choice changed, the plan is made again", NULL, NULL);
         goto plan;
     }
+    if (w->instead)
+        return;
     trace_chosen(w);
     if (!agree)
         return;
+    if (w->ui->work)
+        w->ui->work(1U << WZ_KEEP | 1U << WZ_DRIVERS | 1U << WZ_PROGRAMS | 1U << WZ_DISK);
+    show_step(w, WZ_KEEP, -1);
     w->acting = 1;
     if (w->serial_bad) {
         finish(w, EXIT_REFUSED, REASON_SERIAL);
@@ -6437,6 +6753,12 @@ plan:
     }
     /* The /purge of a removal that is not gone on with is forgotten. */
     serial_save(w);
+    /* The registry names the folder before anything is in it. */
+    if (!real_folder_prepare(w->r)) {
+        report(w, "Setup could not make the folder to install in", w->r->install_dir);
+        finish(w, EXIT_FAILED, REASON_EVIDENCE);
+        return;
+    }
     if (!delete_value(w, SERIAL_RECORD, "Purge") || !serial_remember(w) || !record_state(w, "installing")) {
         finish(w, EXIT_FAILED, REASON_RECORD);
         return;
@@ -6507,7 +6829,10 @@ plan:
             int changed;
             (void)elan_setting(w, 0, &changed);
         }
+        show_step(w, WZ_DRIVERS, role_shown(t->role));
+        windows_asks(w, 1);
         done = done && (t->shared || take(w, t));
+        windows_asks(w, 0);
         if (renew && !renew_parts(w, t->id.id)) {
             if (done)
                 ++failed;
@@ -6601,7 +6926,7 @@ plan:
         return;
     }
     if (later) {
-        finish(w, EXIT_RESTART, REASON_PENDING);
+        finish(w, w->not_again ? EXIT_PENDING : EXIT_RESTART, w->not_again ? REASON_EVIDENCE : REASON_PENDING);
         return;
     }
     /* The reader lets an old port go by itself; the restart makes sure. */
@@ -6609,19 +6934,21 @@ plan:
         w->out->restart = 1;
     /* The port is written after the programs: a reader that could not be
      * installed leaves the old port in force. */
+    show_step(w, WZ_PROGRAMS, -1);
     if ((w->serial_off && !serial_restore(w)) || !install_programs(w) || !serial_apply(w)) {
         finish(w, EXIT_FAILED, REASON_EVIDENCE);
         return;
     }
+    show_step(w, WZ_DISK, -1);
     /* A rerun finds its devices bound and copies nothing. */
-    if (!flush_disk(w) || w->unwritten) {
+    if (!flush_disk(w) || !flush_programs(w) || w->unwritten) {
         report(w, "The system disk could not be written. Run Setup again", NULL);
         finish(w, EXIT_FAILED, REASON_EVIDENCE);
         return;
     }
     /* The worker and its inventory are in place and on the disk. When one
      * waits for the next start, a later run or the removal deletes this. */
-    if (w->r->arch == ARCH_AMD64 && !w->pair_waits && join(inventory, sizeof(inventory), w->r->system_root, NEXT_INVENTORY))
+    if (w->r->arch == ARCH_AMD64 && !w->pair_waits && real_target(w->r, NEXT_INVENTORY, inventory))
         (void)remove_file(w, inventory);
     /* The record of a serial choice taken out goes last: until then a cut
      * run is run again. */
@@ -6638,7 +6965,7 @@ plan:
     /* Also beside a restart: that alone does not give the screen its port. */
     if (w->serial_waits)
         finish(w, EXIT_PENDING, REASON_SERIAL);
-    else if (w->incomplete && !w->out->restart)
+    else if (w->not_again || (w->incomplete && !w->out->restart))
         finish(w, EXIT_PENDING, REASON_EVIDENCE);
     else
         finish(w, w->out->restart ? EXIT_RESTART : EXIT_DONE, REASON_NONE);
@@ -6787,6 +7114,8 @@ static int not_started(struct work *w, struct target *t)
 static void restore(struct work *w)
 {
     static unsigned char failing[TARGETS];
+    static struct x86_binding was;
+    char inf[SETUP_ROOT];
     DWORD root;
     unsigned i, count, found = 0;
     int failed = 0;
@@ -6817,6 +7146,18 @@ static void restore(struct work *w)
         w->ui->clear();
         finish(w, EXIT_DONE, REASON_NONE);
         return;
+    }
+    if (w->ui->view) {
+        struct wiz_plan *p = &w->ui->view->plan;
+        real_zero(p, sizeof(*p));
+        for (i = 0; i < w->targets; ++i)
+            if (failing[i]) {
+                struct wiz_item *n = setup_view_item(p->item, &p->items, &p->omitted, WP_REMOVE, WH_DEVICE,
+                                                     role_shown(w->target[i].role));
+                if (n && earlier(w, w->target[i].id.id, inf, &was))
+                    setup_ui_copy(n->text, was.provider, sizeof(n->text));
+            }
+        p->notes = WN_RESTART_MAYBE;
     }
     if (!agreed(w, "Give back?\r\n", 0))
         return;
@@ -6852,6 +7193,7 @@ static void uninstall(struct work *w)
             return;
         }
         report(w, "RDC WinHID is not installed", NULL);
+        view_stop(w, WX_NOT_INSTALLED);
         finish(w, EXIT_REFUSED, REASON_REQUEST);
         return;
     }
@@ -6878,17 +7220,27 @@ static void uninstall(struct work *w)
         put(w, "\r\n");
     }
     for (i = 0; w->unattended && i < w->targets; ++i)
-        if (earlier(w, w->target[i].id.id, inf, &was) && !stock_inf(inf) &&
+        if (earlier(w, w->target[i].id.id, inf, &was) && !windows_inf(inf, was.provider) &&
             !find_owned(w, inf)) {
             report(w, "Another product's driver comes back, and its installer can ask. Run Setup attended", inf);
             finish(w, EXIT_REFUSED, REASON_CONSENT);
             return;
         }
+    if (!w->viewed) {
+        view_state(w);
+        w->viewed = 1;
+        if (w->ui->view)
+            w->ui->view->start = 0;     /* the command line asks for it */
+    }
+    view_plan(w, 1, 0, 0);
     if (!agreed(w, "Remove?\r\n", 0))
         return;
+    if (w->ui->work)
+        w->ui->work(1U << WZ_BACK | 1U << WZ_FILES | 1U << WZ_DISK);
+    show_step(w, WZ_BACK, -1);
     /* A /purge that is cut stays one for the run that goes on. */
     purge = 1;
-    w->serial_purge = w->args->request.purge ||
+    w->serial_purge = w->args->request.purge || (w->ui->view && w->ui->view->plan.purge) ||
         read_value(w, SERIAL_RECORD, "Purge", REG_DWORD, &root, sizeof(root), NULL) == 1;
     if (w->serial_purge && key_exists(w, SERIAL_RECORD) &&
         !write_value(w, SERIAL_RECORD, "Purge", REG_DWORD, &purge, sizeof(purge))) {
@@ -6929,6 +7281,7 @@ static void uninstall(struct work *w)
             if (!give_back(w, &w->target[i])) {
                 failed = 1;
                 report(w, "The driver could not be given back for", target_shown(w, &w->target[i]));
+                view_failed(w, WI_LEFT, &w->target[i], WC_FAILED);
             }
             /* One that failed can have changed the binding too. */
             if (!j)
@@ -6944,8 +7297,11 @@ static void uninstall(struct work *w)
     if (!failed)
         failed = !elan_restore(w);
     if (!failed)
+        show_step(w, WZ_FILES, -1);
+    if (!failed)
         failed = !serial_leaving(w) || !serial_restore(w) || !remove_programs(w) || !flush_system(w);
-    if (!failed && (!flush_disk(w) || w->unwritten)) {
+    show_step(w, WZ_DISK, -1);
+    if (!failed && (!flush_disk(w) || !flush_programs(w) || w->unwritten)) {
         report(w, "The system disk could not be written. Run Setup again", NULL);
         failed = 1;
     }
@@ -6956,7 +7312,7 @@ static void uninstall(struct work *w)
     w->out->restart = 1;
     if (w->detect && !w->a.locate(&root, NULL, 0))
         w->a.reenumerate(root, 0);
-    if (!delete_tree(w, RECORD_KEY)) {
+    if (!delete_tree(w, RECORD_KEY) || !real_folder_forget(w->r)) {
         finish(w, EXIT_FAILED, REASON_RECORD);
         return;
     }
@@ -7014,22 +7370,39 @@ void inf_setup_run(struct real_system *r, const struct setup_args *args,
         if (!scan_published(w)) {
             report(w, "The INF folder could not be read", NULL);
             finish(w, EXIT_FAILED, REASON_EVIDENCE);
-        } else if (args->restore)
+        } else if (args->restore) {
+            if (ui->view)
+                ui->view->task = WT_GIVE_BACK;
             restore(w);
-        else if (args->request.operation == SETUP_UNINSTALL ||
-                   ((args->recover || args->resume || args->verify) && w->state == STATE_REMOVING))
-            uninstall(w);
-        else if ((args->request.operation == SETUP_UPGRADE || args->recover || args->resume ||
-                  args->verify) && w->state == STATE_NONE)
-            finish(w, EXIT_REFUSED, REASON_REQUEST);
-        else {
-            install(w);
-            /* For the last page: after a success where the plan installed a
-             * driver, and after a run that failed part way with one left. */
-            if (w->acting && w->r->arch == ARCH_AMD64 && w->r->os_major >= 6)
-                out->keep_test_mode = out->code == EXIT_DONE || out->code == EXIT_RESTART ?
-                                      w->keep : any_driver_there(w);
         }
+        else for (;;) {
+            /* The window can choose the removal, and come back from it. */
+            int removal = args->request.operation == SETUP_UNINSTALL ||
+                          ((args->recover || args->resume || args->verify) && w->state == STATE_REMOVING);
+            if (ui->view && w->instead == OTHER_TASK)
+                removal = ui->view->task == WT_REMOVE || ui->view->task == WT_UNDO;
+            else if (ui->view && removal)
+                ui->view->task = WT_REMOVE;
+            w->instead = AS_ASKED;
+            w->targets = 0;
+            if (removal)
+                uninstall(w);
+            else if ((args->request.operation == SETUP_UPGRADE || args->recover || args->resume ||
+                      args->verify) && w->state == STATE_NONE)
+                finish(w, EXIT_REFUSED, REASON_REQUEST);
+            else {
+                install(w);
+                /* For the last page: after a success where the plan installed a
+                 * driver, and after a run that failed part way with one left. */
+                if (w->acting && w->r->arch == ARCH_AMD64 && w->r->os_major >= 6)
+                    out->keep_test_mode = out->code == EXIT_DONE || out->code == EXIT_RESTART ?
+                                          w->keep : any_driver_there(w);
+            }
+            if (!w->instead)
+                break;
+        }
+        if (ui->view)
+            ui->view->nothing_changed = !w->acting && out->code == EXIT_REFUSED ? 1 : !w->changed && !w->bound;
     }
     if (w->unattended && w->a.inf.mode)
         w->a.inf.mode(old);

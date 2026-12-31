@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "rdctser.h"
+#include "rdchset.h"
 #ifndef RDCTSER_TEST
 #include "platimg.h"
 #include "rdchsetrd.h"
@@ -12,6 +13,8 @@
 #include "calnt.h"
 #include "rdchbind.h"
 #include "../core/status/rdchstat.h"
+#include "../core/status/rdchreload.h"
+#include "../core/touch/core/twlive.h"
 
 static RDC_SERIAL_PORT Port;
 static void *Engine;
@@ -55,6 +58,7 @@ static BOOLEAN ReadValue(HANDLE Key, const WCHAR *Name, ULONG Type, void *Out, U
     ULONG length, used;
     NTSTATUS status;
 
+    if (Key == NULL) return FALSE;
     RtlInitUnicodeString(&name, Name);
     status = ZwQueryValueKey(Key, &name, KeyValuePartialInformation, &data,
                              sizeof(data), &used);
@@ -154,6 +158,26 @@ static BOOLEAN ParsePort(WCHAR *Text, RDC_SERIAL_PORT *Settings)
     return TRUE;
 }
 
+/* The port settings as they were at the start, for record 0048. */
+static WCHAR PortText[64], PortPath[64];
+
+static void ReadPort(HANDLE Key, WCHAR Text[64], WCHAR Path[64])
+{
+    static const WCHAR off[] = L"off";
+
+    if (!ReadValue(Key, L"SerialTouch", REG_SZ, Text, 64 * sizeof(WCHAR))) RtlCopyMemory(Text, off, sizeof(off));
+    if (!ReadValue(Key, L"SerialDevice", REG_SZ, Path, 64 * sizeof(WCHAR))) Path[0] = 0;
+}
+
+static BOOLEAN SameText(const WCHAR *A, const WCHAR *B)
+{
+    while (*A && *A == *B) {
+        A++;
+        B++;
+    }
+    return (BOOLEAN)(*A == *B);
+}
+
 static BOOLEAN LoadSettings(PUNICODE_STRING RegistryPath, struct tw_config *Config)
 {
     UNICODE_STRING name;
@@ -168,7 +192,11 @@ static BOOLEAN LoadSettings(PUNICODE_STRING RegistryPath, struct tw_config *Conf
     InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE, service, NULL);
     enabled = NT_SUCCESS(ZwOpenKey(&key, KEY_QUERY_VALUE, &attributes));
     ZwClose(service);
-    if (!enabled) return FALSE;
+    if (!enabled) {
+        ReadPort(NULL, PortText, PortPath);
+        return FALSE;
+    }
+    ReadPort(key, PortText, PortPath);
 
     enabled = TouchHostEnabled(TouchSetting, key) &&
               ReadValue(key, L"SerialTouch", REG_SZ, text, sizeof(text)) &&
@@ -549,22 +577,48 @@ static void CopyRing(char *Out, rdch_u32 Max, rdch_u32 *Used)
     *Used = rdch_ring_copy(&Ring, Out, Max);
 }
 
-static NTSTATUS ReloadTouch(void)
+static NTSTATUS OpenParameters(HANDLE *Key)
 {
     UNICODE_STRING name;
     OBJECT_ATTRIBUTES attributes;
-    struct tw_config config;
-    HANDLE key;
-    NTSTATUS status;
 
     RtlInitUnicodeString(&name, L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\RDCTSER\\Parameters");
     InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
-    status = ZwOpenKey(&key, KEY_QUERY_VALUE, &attributes);
+    return ZwOpenKey(Key, KEY_QUERY_VALUE, &attributes);
+}
+
+static NTSTATUS ReloadTouch(void)
+{
+    struct tw_config config;
+    HANDLE key;
+    NTSTATUS status = OpenParameters(&key);
+
     if (!NT_SUCCESS(status)) return status;
     TouchHostLoadConfig(&config, TouchSetting, key);
     ZwClose(key);
     TouchHostConfigure(Engine, &config);
     return STATUS_SUCCESS;
+}
+
+/* Record 0048. The port and the controller are opened once. */
+void NtReload(struct rdch_reload *R)
+{
+    WCHAR text[64], path[64];
+    HANDLE key;
+
+    RdcSerialLock();
+    Head.level = RdcLogLevel();
+    if (!NT_SUCCESS(OpenParameters(&key))) key = NULL;
+    ReadPort(key, text, path);
+    if (key != NULL) ZwClose(key);
+    if (!SameText(text, PortText)) rdch_reload_wait(R, RDC_SET_SerialTouch, 0, RDCH_RL_WAIT_RESTART);
+    if (!SameText(path, PortPath)) rdch_reload_wait(R, RDC_SET_SerialDevice, 0, RDCH_RL_WAIT_RESTART);
+    if (key != NULL && Configured && Engine != NULL && R->changed) {
+        /* What the touch holds goes up first. */
+        TouchHostRelease(Engine);
+        (void)ReloadTouch();
+    }
+    RdcSerialUnlock();
 }
 
 static NTSTATUS TouchIoctl(ULONG Code, UCHAR *Buffer, ULONG In, ULONG Out, PULONG Used)
@@ -703,6 +757,16 @@ NTSTATUS RdcSerialIoctl(ULONG Code, UCHAR *Buffer, ULONG In, ULONG Out, PULONG U
     return status;
 }
 
+static struct tw_live LiveTouch;
+
+static void Seen(void *Context, const struct tw_frame *Frame)
+{
+    (void)Context;
+    if (!RDCH_LIVE_ON(&rdch_live)) return;
+    tw_live_tool(&LiveTouch, Frame->app, Frame->n);
+    tw_live_frame(&LiveTouch, Frame, OsTimeMs());
+}
+
 ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
 {
     struct rdch_st_row row = { 1, 1, RDCH_ST_KIND_SCREEN, 0, 0, 0, 0, 0 };
@@ -746,6 +810,27 @@ ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
     return count;
 }
 
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    struct rdch_st_row st;
+
+    /* The caller's gate keeps the row's answer and this one together. */
+    if (!Max || !NtStatusRows(&st, 1)) return 0;
+    rdch_live_row(Rows, st.id, st.generation, st.kind, (st.state & RDCH_ST_S_ENABLED) != 0);
+    if (st.state & RDCH_ST_S_CALIBRATING) {
+        Rows->flags |= RDCH_LV_S_BUSY;
+        return 1;
+    }
+    RdcSerialLock();
+    if (Recognized) {
+        Rows->max_contacts = 1;
+        tw_live_row(Rows, &LiveTouch, OsTimeMs(), (st.state & RDCH_ST_S_TOUCHING) != 0,
+                    TouchHostEngine(Engine), NULL);
+    }
+    RdcSerialUnlock();
+    return 1;
+}
+
 static void Emit(void *Context, const struct touchhost_event *Event)
 {
     (void)Context;
@@ -753,6 +838,10 @@ static void Emit(void *Context, const struct touchhost_event *Event)
         USB_MOUSE_EVENT mouse = {0};
         UCHAR buttons = Event->data.pointer.buttons;
         unsigned i;
+
+        if (RDCH_LIVE_ON(&rdch_live))
+            rdch_live_pointer(&rdch_live, tw_live_sent(&LiveTouch), OsTimeMs(), buttons, 0, 0, Event->data.pointer.wheel,
+                              Event->data.pointer.hwheel);
 
         for (i = 0; i < 5; i++) {
             UCHAR bit = (UCHAR)(1 << i);
@@ -902,6 +991,7 @@ NTSTATUS NTAPI DriverEntry(PDRIVER_OBJECT Driver, PUNICODE_STRING RegistryPath)
         return STATUS_INSUFFICIENT_RESOURCES;
     }
     TouchHostInitFrames(Engine, &config, Emit, NULL);
+    TouchHostSetSeen(Engine, Seen, NULL);
     CalStart();
     NtInputRegisterOps(&InputOps);
     /* Legacy class drivers open the numbered stock port names published here. */

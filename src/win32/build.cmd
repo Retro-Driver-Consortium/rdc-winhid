@@ -30,13 +30,22 @@ if /i "%~1"=="mon9x" (
   )
   wcc386 %CF% -fo=rdchdiag.obj "%ROOT%\src\core\diag\rdchdiag.c" || goto failpop
   wcc386 %CF% -fo=rdchstat.obj "%ROOT%\src\core\status\rdchstat.c" || goto failpop
+  wcc386 %CF% -fo=rdchlive.obj "%ROOT%\src\core\status\rdchlive.c" || goto failpop
   call :mon9x || goto failpop
   popd
   exit /b 0
 )
 
-for %%F in (hosted client savefile winreport inventory hidclass usbview save window report privacy zip reportstore padmodel padset padpage padfind) do (
+for %%F in (hosted client savefile winreport inventory hidclass usbview save window report privacy zip reportstore padmodel) do (
   wcc386 %CF% -fo=%%F.obj "%SRC%\%%F.c" || goto failpop
+)
+for %%F in (uimodel uikit uiart uipages uilive uiwin uistore uifind uireal) do (
+  wcc386 %CF% -fo=%%F.obj "%SRC%\ui\%%F.c" || goto failpop
+)
+wcc386 %CF% -dCAL_NT31 -fo=uirealn.obj "%SRC%\ui\uireal.c" || goto failpop
+wcc386 %CF% -fo=monlogic.obj "%SRC%\rdchmon\monlogic.c" || goto failpop
+for %%F in (rdchlive rdchreload) do (
+  wcc386 %CF% -fo=%%F.obj "%ROOT%\src\core\status\%%F.c" || goto failpop
 )
 for %%F in (rdchdiag snapblk snapexport hiddump usbdump rptout findings sha256) do (
   wcc386 %CF% -fo=%%F.obj "%ROOT%\src\core\diag\%%F.c" || goto failpop
@@ -58,7 +67,7 @@ for %%F in (calrecord portboot portfile realsys setupapply setupplan) do (
 for %%F in (calcore calstore calstat callink calpipe calflow calui_logic calmain calui) do (
   wcc386 %CF% -fo=%%F.obj "%SRC%\calcli\%%F.c" || goto failpop
 )
-for %%F in (hosted client inventory hidclass usbview save window privacy padmodel padset padpage padfind) do (
+for %%F in (hosted client inventory hidclass usbview save window privacy) do (
   wcc386 %CF% -dCAL_NT31 -fo=%%Fn.obj "%SRC%\%%F.c" || goto failpop
 )
 for %%F in (calmain calui) do (
@@ -84,7 +93,7 @@ for %%I in (rdchcf32 rdchcfn) do (
   >> %%I.lnk echo option nodefaultlibs, quiet, eliminate, start=_cf_start, stack=%CF_STACK_RESERVE%, map
   >> %%I.lnk echo runtime windows=3.10
   >> %%I.lnk echo name %%I.EXE
-  for %%F in (savefile winreport report zip reportstore rdchdiag snapblk snapexport hiddump usbdump rptout findings sha256 inifmt rdchcrc rdchbind recover storeio storereg receipt calib rdchstat calcore calstore calstat callink calpipe serialwire calflow calui_logic calrecord portboot portfile realsys setupapply setupplan) do (
+  for %%F in (savefile winreport report zip reportstore rdchdiag snapblk snapexport hiddump usbdump rptout findings sha256 inifmt rdchcrc rdchbind recover storeio storereg receipt calib rdchstat calcore calstore calstat callink calpipe serialwire calflow calui_logic calrecord portboot portfile realsys setupapply setupplan padmodel uimodel uikit uiart uipages uilive uiwin uistore uifind monlogic rdchlive rdchreload) do (
     >> %%I.lnk echo file %%F.obj
   )
   for %%L in (kernel32 user32 gdi32 comdlg32 advapi32 uuid) do (
@@ -92,15 +101,15 @@ for %%I in (rdchcf32 rdchcfn) do (
   )
   >> %%I.lnk echo library winstore.lib
 )
->> rdchcf32.lnk echo file calmain.obj, calui.obj, window.obj, client.obj, inventory.obj, hidclass.obj, usbview.obj, save.obj, privacy.obj, monquick.obj, quickwin.obj, padmodel.obj, padset.obj, padpage.obj, padfind.obj, hosted.obj
->> rdchcfn.lnk echo file calmainn.obj, caluin.obj, windown.obj, clientn.obj, inventoryn.obj, hidclassn.obj, usbviewn.obj, saven.obj, privacyn.obj, padmodeln.obj, padsetn.obj, padpagen.obj, padfindn.obj, hostedn.obj
-wrc -q -bt=nt -r -i="%SRC%" -i=. -i="%ROOT%\src\include" -i="%SRC%\icons" -fo=rdchcf32.res "%SRC%\rdchcf32.rc" || goto failpop
+>> rdchcf32.lnk echo file calmain.obj, calui.obj, window.obj, client.obj, inventory.obj, hidclass.obj, usbview.obj, save.obj, privacy.obj, monquick.obj, quickwin.obj, uireal.obj, hosted.obj
+>> rdchcfn.lnk echo file calmainn.obj, caluin.obj, windown.obj, clientn.obj, inventoryn.obj, hidclassn.obj, usbviewn.obj, saven.obj, privacyn.obj, uirealn.obj, hostedn.obj
+wrc -q -bt=nt -r -i="%SRC%" -i=. -i="%ROOT%\src\include" -i="%SRC%\icons" -i="%SRC%\rdchmon" -fo=rdchcf32.res "%SRC%\rdchcf32.rc" || goto failpop
 wlink @rdchcf32.lnk || goto failpop
 wrc -q rdchcf32.res RDCHCF32.EXE || goto failpop
 python -B "%SRC%\test\check-manifest.py" RDCHCF32.EXE || goto failpop
 python -B "%SRC%\check-imports.py" --win95-client RDCHCF32.EXE || goto failpop
 python -B "%SRC%\check-imports.py" --nt351 --exact RDCHCF32.EXE || goto failpop
-wrc -q -bt=nt -r -i="%SRC%" -i=. -i="%ROOT%\src\include" -i="%SRC%\icons" -fo=rdchcfn.res "%SRC%\rdchcfn.rc" || goto failpop
+wrc -q -bt=nt -r -i="%SRC%" -i=. -i="%ROOT%\src\include" -i="%SRC%\icons" -i="%SRC%\rdchmon" -fo=rdchcfn.res "%SRC%\rdchcfn.rc" || goto failpop
 wlink @rdchcfn.lnk || goto failpop
 wrc -q rdchcfn.res RDCHCFN.EXE || goto failpop
 python -B "%SRC%\test\check-manifest.py" RDCHCFN.EXE --manifest-only || goto failpop
@@ -133,14 +142,14 @@ exit /b 0
 rem The staging tree already maps the 9x tray from out\9x.
 if not defined RDCH_MON9X_OUT set "RDCH_MON9X_OUT=%ROOT%\out\9x"
 if not exist "%RDCH_MON9X_OUT%" mkdir "%RDCH_MON9X_OUT%" || exit /b 1
-for %%F in (mon9x montray monpop monstatus monwheel) do (
+for %%F in (mon9x montray monpop monstatus monwheel monsound) do (
   wcc386 %CF% -dMON_9X=1 -fo=%%F.obj "%SRC%\rdchmon\%%F.c" || exit /b 1
 )
 > mon9x.lnk echo system nt_win
 >> mon9x.lnk echo option nodefaultlibs, quiet, eliminate, start='_mon9x_start@0', stack=%CF_STACK_RESERVE%, map
 >> mon9x.lnk echo runtime windows=4.0
 >> mon9x.lnk echo name RDCHMON.EXE
->> mon9x.lnk echo file mon9x.obj, montray.obj, monpop.obj, monstatus.obj, monwheel.obj, monquick.obj, quickwin.obj, rdchdiag.obj, rdchstat.obj
+>> mon9x.lnk echo file mon9x.obj, montray.obj, monpop.obj, monstatus.obj, monwheel.obj, monsound.obj, monquick.obj, quickwin.obj, rdchdiag.obj, rdchstat.obj, rdchlive.obj
 for %%L in (kernel32 user32 gdi32 advapi32) do (
   >> mon9x.lnk echo library '%WATCOM%\lib386\nt\%%L.lib'
 )

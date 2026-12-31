@@ -14,6 +14,7 @@
 #include "rdcutpdv.h"
 #include "rdchctl.h"
 #include "rdchwheel.h"
+#include "rdchreload.h"
 #include "../../../../core/usbpad/test/padrd.h"
 
 NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath);
@@ -28,8 +29,10 @@ static int On9x;                    /* Windows 95, 98 and Me: a thread's object 
 static KTHREAD *LastThread;
 static int SlowEnd;                 /* a thread takes its time to end: who does not wait for it is caught */
 
+static const char *volatile Last = "the first check";
 static void chk(int c, const char *what)
 {
+    Last = what;
     __sync_fetch_and_add(&Checks, 1);
     if (!c) {
         __sync_fetch_and_add(&Fails, 1);
@@ -88,7 +91,9 @@ VOID ExFreePool(PVOID p)
     __sync_fetch_and_sub(&Pool, 1);
     free(p);
 }
-static struct { ULONG Hosted, WheelMode, Pinch; const WCHAR *Version, *Pack; } Reg;
+static struct { ULONG Hosted, WheelMode, Pinch, Terminal, Speed, NoGestures, Gone, Broken; const WCHAR *Version, *Pack; } Reg;
+
+static void wheel_again(void);
 
 static int is(PUNICODE_STRING n, PCWSTR s)
 {
@@ -98,12 +103,26 @@ static int is(PUNICODE_STRING n, PCWSTR s)
             return 0;
     return s[k] == 0;
 }
+static int KeysOpen;
+static NTSTATUS open_key(HANDLE *h, OBJECT_ATTRIBUTES *o);
 NTSTATUS ZwOpenKey(HANDLE *h, ULONG a, OBJECT_ATTRIBUTES *o)
 {
+    NTSTATUS status = open_key(h, o);
     (void)a;
+    KeysOpen += status == STATUS_SUCCESS;
+    return status;
+}
+static NTSTATUS open_key(HANDLE *h, OBJECT_ATTRIBUTES *o)
+{
     if (is(o->Name, L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\rdcutpad\\Parameters")) {
+        if (Reg.Gone)
+            return STATUS_UNSUCCESSFUL;
         *h = (HANDLE)1;
         return STATUS_SUCCESS;
+    }
+    if (is(o->Name, L"\\Registry\\Machine\\System\\CurrentControlSet\\Control\\ProductOptions")) {
+        *h = (HANDLE)3;
+        return Reg.Terminal ? STATUS_SUCCESS : STATUS_OBJECT_NAME_NOT_FOUND;
     }
     *h = (HANDLE)2;
     return is(o->Name, L"\\Registry\\Machine\\Software\\Microsoft\\Windows NT\\CurrentVersion") ?
@@ -114,8 +133,16 @@ NTSTATUS ZwQueryValueKey(HANDLE h, PUNICODE_STRING n, int c, PVOID b, ULONG l, U
     PKEY_VALUE_PARTIAL_INFORMATION v = b;
     const WCHAR *text = is(n, L"CurrentVersion") ? Reg.Version : is(n, L"CSDVersion") ? Reg.Pack : NULL;
     ULONG number = is(n, L"HostedWheel") ? Reg.Hosted : is(n, L"WheelMode") ? Reg.WheelMode :
-                   is(n, L"TouchpadPinch") ? Reg.Pinch : 0;
-    (void)c; (void)g;
+                   is(n, L"TouchpadPinch") ? Reg.Pinch : is(n, L"TouchpadSpeed") ? Reg.Speed : 0;
+    static const WCHAR suite[] = L"Terminal Server\0";
+    (void)c;
+    if (h == (HANDLE)3) {
+        v->Type = REG_MULTI_SZ;
+        v->DataLength = sizeof(suite);
+        memcpy(v->Data, suite, sizeof(suite));
+        *g = offsetof(KEY_VALUE_PARTIAL_INFORMATION, Data) + sizeof(suite);
+        return STATUS_SUCCESS;
+    }
     if (h == (HANDLE)2 && text) {
         for (v->DataLength = 0; text[v->DataLength / 2]; v->DataLength += 2) {}
         v->DataLength += 2;
@@ -123,16 +150,25 @@ NTSTATUS ZwQueryValueKey(HANDLE h, PUNICODE_STRING n, int c, PVOID b, ULONG l, U
         memcpy(v->Data, text, v->DataLength);
         return STATUS_SUCCESS;
     }
-    if (h != (HANDLE)1 || !number)
+    if (h != (HANDLE)1 || (!number && !(Reg.NoGestures && is(n, L"TouchpadGestures"))))
+        return STATUS_OBJECT_NAME_NOT_FOUND;
+    if (Reg.Broken && is(n, L"TouchpadSpeed"))
         return STATUS_UNSUCCESSFUL;
     v->Type = REG_DWORD;
     v->DataLength = 4;
     memcpy(v->Data, &number, 4);
     return STATUS_SUCCESS;
 }
-NTSTATUS ZwClose(HANDLE h) { (void)h; return STATUS_SUCCESS; }
+NTSTATUS ZwClose(HANDLE h) { KeysOpen -= h == (HANDLE)1 || h == (HANDLE)2 || h == (HANDLE)3; return STATUS_SUCCESS; }
 NTSTATUS IoOpenDeviceRegistryKey(PDEVICE_OBJECT d, ULONG w, ULONG a, HANDLE *h)
-{ (void)d; (void)a; *h = (HANDLE)1; return w == PLUGPLAY_REGKEY_DRIVER ? STATUS_SUCCESS : STATUS_UNSUCCESSFUL; }
+{
+    (void)d; (void)a;
+    *h = (HANDLE)1;
+    if (w != PLUGPLAY_REGKEY_DRIVER || Reg.Gone)
+        return STATUS_UNSUCCESSFUL;
+    KeysOpen++;
+    return STATUS_SUCCESS;
+}
 
 /* ---- the dispatcher ---- */
 
@@ -401,7 +437,7 @@ PDRIVER_CANCEL IoSetCancelRoutine(PIRP i, PDRIVER_CANCEL r)
 }
 VOID IoReleaseCancelSpinLock(KIRQL q) { (void)q; }
 
-static struct { int Run, CancelSome, Moves, Wheel, Pan, Buttons, Ctrl, Ended, Releases, Steps, Told; } H;
+static struct { int Run, CancelSome, Moves, Wheel, Pan, Buttons, Ctrl, Ended, Releases, Steps, Told, Other; } H;
 /* A report counts where it is completed: the two readers wake in any order. */
 static void got_report(PIRP i)
 {
@@ -418,6 +454,7 @@ static void got_report(PIRP i)
         H.Releases += H.Buttons && !r[1];
         H.Steps += (r[2] | r[3]) != 0;
         H.Buttons = r[1];
+        H.Other += r[1] || r[2] || r[3] || r[4] || r[5];
     } else {
         H.Ctrl += r[1];
     }
@@ -799,10 +836,43 @@ static DRIVER_EXTENSION Extension;
 static DEVICE_OBJECT Fdo, Control, Kept;
 static HID_DEVICE_EXTENSION Hid;
 static int NoLink, Controls, Keeps, NoKeep;
+static DEVICE_OBJECT LiveDevice[2];     /* the live data's, and the one before it */
+static int Lives, LiveLinks, LiveNames;
+static WCHAR LiveName[2][32];
+unsigned char SharedPage[0x300];        /* version and console session */
+static ULONG Session;                   /* the caller's */
+static int NoSession, MoveConsole, Dispatch;
+KIRQL KeGetCurrentIrql(void) { return Dispatch ? DISPATCH_LEVEL : PASSIVE_LEVEL; }
+NTSTATUS IoGetRequestorSessionId(PIRP i, PULONG s)
+{
+    (void)i;
+    if (NoSession)
+        return STATUS_UNSUCCESSFUL;
+    *s = Session;
+    if (MoveConsole && --MoveConsole == 0)
+        *(ULONG *)(SharedPage + 0x2D8) = 7;
+    return STATUS_SUCCESS;
+}
+static void windows(ULONG major, ULONG minor, ULONG console)
+{
+    *(ULONG *)(SharedPage + 0x26C) = major;
+    *(ULONG *)(SharedPage + 0x270) = minor;
+    *(ULONG *)(SharedPage + 0x2D8) = console;
+}
 
 NTSTATUS IoCreateDevice(PDRIVER_OBJECT d, ULONG x, PUNICODE_STRING n, ULONG t, ULONG c, BOOLEAN e, PDEVICE_OBJECT *o)
 {
-    (void)d; (void)x; (void)t; (void)c; (void)e;
+    (void)d; (void)x; (void)c; (void)e;
+    if (t == 0x8D43) {
+        int k = LiveNames++ & 1;
+        memcpy(LiveName[k], n->Buffer, n->Length + 2);
+        chk(Lives == 0 && memcmp(LiveName[0], LiveName[1], sizeof(LiveName[0])), "one live device, never by an old name");
+        Lives++;
+        LiveDevice[k].Flags = DO_DEVICE_INITIALIZING;
+        LiveDevice[k].DeviceType = t;
+        *o = &LiveDevice[k];
+        return STATUS_SUCCESS;
+    }
     if (!n) {                   /* the one that keeps the image on 9x */
         if (NoKeep)
             return STATUS_INSUFFICIENT_RESOURCES;
@@ -817,9 +887,32 @@ NTSTATUS IoCreateDevice(PDRIVER_OBJECT d, ULONG x, PUNICODE_STRING n, ULONG t, U
     *o = &Control;
     return STATUS_SUCCESS;
 }
-VOID IoDeleteDevice(PDEVICE_OBJECT d) { chk(d == &Control, "its own device"); Controls--; }
+#define LIVE (&LiveDevice[(LiveNames - 1) & 1])
+VOID IoDeleteDevice(PDEVICE_OBJECT d)
+{
+    if (d->DeviceType == 0x8D43) {
+        chk(d == LIVE, "the live device");
+        Lives--;
+        return;
+    }
+    chk(d == &Control, "its own device");
+    Controls--;
+}
 NTSTATUS IoCreateSymbolicLink(PUNICODE_STRING l, PUNICODE_STRING n)
-{ (void)l; (void)n; return NoLink ? STATUS_UNSUCCESSFUL : STATUS_SUCCESS; }
+{
+    (void)n;
+    if (NoLink)
+        return STATUS_UNSUCCESSFUL;
+    if (is(l, L"\\DosDevices\\RdcTPadL"))
+        LiveLinks++;
+    return STATUS_SUCCESS;
+}
+NTSTATUS IoDeleteSymbolicLink(PUNICODE_STRING l)
+{
+    chk(is(l, L"\\DosDevices\\RdcTPadL"), "its own link");
+    LiveLinks--;
+    return STATUS_SUCCESS;
+}
 
 /* The class driver's own entry, which it puts over the driver's. */
 static PDRIVER_DISPATCH MiniPnp;
@@ -1944,6 +2037,12 @@ static void test_wheel(void)
         w = ask(&f, out, 2);
         SCROLL;
         chk(class ? H.Wheel == plain && waits(w) : H.Wheel == 0 && !waits(w), "who gets the vertical wheel of NT 4.0");
+        if (k == 0) {
+            Reg.WheelMode = 2;
+            wheel_again();
+            SCROLL;
+            chk(!waits(w), "a changed WheelMode works at once");
+        }
         gone();
         wait_free(w);
     }
@@ -1951,8 +2050,267 @@ static void test_wheel(void)
     Reg.WheelMode = 0;
 }
 
-/* Everything at once, in any order, and then a removal. */
+static NTSTATUS live(PDEVICE_OBJECT d, ULONG code, void *out, ULONG room, ULONG *got);
+static struct rdch_reload_head Again;
+static char Waits[64];
+
+/* Record 0048: the settings read again, and the names of those that wait for the pad. */
+static NTSTATUS again(void)
+{
+    static UCHAR block[RDCH_RL_MAX_BLOCK];
+    char name[RDCH_RL_NAME_SIZE];
+    ULONG n;
+    unsigned i;
+    NTSTATUS status = live(LIVE, RDCHCTL_RELOAD, block, sizeof(block), &n);
+
+    Waits[0] = 0;
+    if (status != STATUS_SUCCESS)
+        return status;
+    chk(rdch_reload_head(&Again, block, n), "the answer to a reload");
+    for (i = 0; i < Again.waiting; i++) {
+        chk(rdch_reload_read(name, block, n, i) == RDCH_RL_WAIT_DEVICE, "waits for the device");
+        strcat(Waits, name);
+    }
+    return status;
+}
+static void wheel_again(void) { chk(again() == STATUS_SUCCESS && Again.changed == 1 && !Again.waiting, "WheelMode"); }
+
+/* ---- the live data ---- */
+
 static volatile int Storm;
+
+static UCHAR Block[RDCH_LV_MAX_BLOCK];
+static NTSTATUS live(PDEVICE_OBJECT d, ULONG code, void *out, ULONG room, ULONG *got)
+{
+    PIRP i = make(IRP_MJ_DEVICE_CONTROL, 0);
+    NTSTATUS st;
+    i->Stack[1].DeviceObject = d;
+    i->Stack[1].Parameters.DeviceIoControl.IoControlCode = code;
+    i->Stack[1].Parameters.DeviceIoControl.OutputBufferLength = room;
+    i->AssociatedIrp.SystemBuffer = out;
+    Driver.MajorFunction[IRP_MJ_DEVICE_CONTROL](d, i);
+    KeWaitForSingleObject(&i->Done, 0, 0, FALSE, NULL);
+    st = i->IoStatus.Status;
+    *got = (ULONG)i->IoStatus.Information;
+    free(i);
+    return st;
+}
+/* 1: the pad's row; 0: withheld, 2: no row. */
+static int row(struct rdch_live_row *r)
+{
+    struct rdch_live_head h;
+    ULONG n = 0;
+    chk(live(LIVE, RDCHCTL_LIVE, Block, sizeof(Block), &n) == STATUS_SUCCESS && rdch_live_head(&h, Block, n), "an answer");
+    if (h.flags & RDCH_LV_F_WITHHELD)
+        return 0;
+    if (!h.count)
+        return 2;
+    chk(h.count == 1 && rdch_live_read(r, Block, n, 0) && r->kind == RDCH_LV_KIND_PAD && r->id == 1, "the pad's row");
+    return 1;
+}
+
+static void test_live(const char *what, int allowed)
+{
+    static const UCHAR down[] = { PAD_MOUSE_ID, 2, 3, 4 }, up[] = { PAD_MOUSE_ID, 0, 0, 0 }, other[] = { 0x7E, 1, 2, 3 };
+    static const UCHAR part[23] = { 1, 3, 1, 0xB0, 4, 0x20, 3, 3, 2, 0x60, 9, 0x20, 3, 0, 0, 0, 0, 0, 0, 0, 0, 4 };
+    struct rdch_live_row r;
+    ULONG n = 0, v[2] = { 0, 0 }, generation;
+    PDEVICE_OBJECT old;
+
+    rdch_live.on = 0;
+    add();
+    chk(Lives == 1 && LiveLinks == 1 && !LIVE->Flags, "the device is there with the pad");
+    chk(pnp(IRP_MN_START_DEVICE) == STATUS_SUCCESS, "start");
+    readers(1);
+    chk(live(LIVE, RDCHCTL_GET_VERSION, v, 8, &n) == STATUS_SUCCESS && n == 8 && (v[1] & RDCHCAP_LIVE), "it says so");
+    chk(live(LIVE, RDCHCTL_GET_VERSION, v, 7, &n) == STATUS_BUFFER_TOO_SMALL && !n, "too small");
+    chk(live(LIVE, RDCHCTL_LIVE, Block, RDCH_LV_HEADER_SIZE - 1, &n) == STATUS_BUFFER_TOO_SMALL && !n, "too small");
+    chk(live(LIVE, RDCHCTL_WHEEL_WAIT, Block, 8, &n) == STATUS_INVALID_DEVICE_REQUEST, "nothing else");
+    chk(!rdch_live.on, "no program asked");
+    chk(UNTIL(fingers(1200, 2400, 800, 1), 500) && UNTIL(L.Read, 500), "two fingers");
+    chk(!Dev->Pad->Live.events, "and nothing is collected");
+    if (!allowed) {
+        chk(row(&r) == 0 && !rdch_live.on, what);
+        gone();
+        return;
+    }
+    chk(row(&r) == 1, what);
+    generation = r.generation;
+    chk((r.flags & RDCH_LV_S_ENABLED) && !r.contacts && !r.hw_buttons && !r.touches &&
+        !(r.flags & (RDCH_LV_S_DATA | RDCH_LV_S_CONTACTS | RDCH_LV_S_HW_BUTTONS)), "nothing from before the request");
+    chk(UNTIL(feed(other, sizeof(other)), 500) && row(&r) == 1 && !r.contacts && !(r.flags & RDCH_LV_S_CONTACTS),
+        "a report of neither says nothing");
+    chk(UNTIL(fingers(1200, 2400, 800, 1), 500) && UNTIL(L.Read, 500), "the fingers stay");
+    chk(row(&r) == 1 && (r.flags & RDCH_LV_S_CONTACTS) && r.contacts == 2 && r.fingers == 2 && r.c[0].x == 1200 &&
+        r.c[1].x == 2400 && r.c[0].y == 800, "and show with the next report");
+    chk(UNTIL(fingers(1210, 2410, 800, 0), 500) && UNTIL(L.Read, 500), "they leave");
+    chk(UNTIL(fingers(1200, 2400, 800, 1), 500) && UNTIL(L.Read, 500), "and come");
+    chk(UNTIL(row(&r) == 1 && r.touches == 2 && r.contacts == 2, 500), "a touch");
+    chk(UNTIL(fingers(1210, 2410, 800, 0), 500) && UNTIL(L.Read, 500), "they leave");
+    chk(UNTIL(feed(down, sizeof(down)), 500) && UNTIL(row(&r) == 1 && r.hw_buttons == 2, 500), "a button of the pad");
+    chk(r.sent_buttons == 2 && r.presses[1] == 1 && r.sum_x == 3 && r.sum_y == 4 && r.contacts == 0 && r.lifts >= 1, "as sent");
+    chk(UNTIL(feed(up, sizeof(up)), 500) && UNTIL(row(&r) == 1 && !r.hw_buttons && !r.sent_buttons, 500), "and up");
+    ioctl(IOCTL_HID_DEACTIVATE_DEVICE);
+    chk(row(&r) == 1 && !(r.flags & RDCH_LV_S_ENABLED), "switched off");
+    ioctl(IOCTL_HID_ACTIVATE_DEVICE);
+    /* a program that stops asking ends it */
+    usleep(1100000);
+    chk(UNTIL(feed(down, sizeof(down)), 500) && UNTIL(!rdch_live.on, 500), "nobody asks: nothing is collected");
+    chk(row(&r) == 1 && !(r.flags & RDCH_LV_S_DATA) && !r.hw_buttons, "a new period");
+    /* the pad leaves its touch mode in the middle of a frame */
+    chk(UNTIL(feed(part, sizeof(part)), 500) && row(&r) == 1 && !(r.flags & (RDCH_LV_S_CONTACTS | RDCH_LV_S_HW_BUTTONS)),
+        "a part of a frame says nothing");
+    chk(UNTIL(feed(down, sizeof(down)), 500) && UNTIL(row(&r) == 1 && r.hw_buttons == 2, 500) && (r.flags & RDCH_LV_S_HW_BUTTONS) &&
+        !(r.flags & RDCH_LV_S_CONTACTS) && !r.contacts, "the mouse's button shows all the same");
+    chk(UNTIL(feed(up, sizeof(up)), 500), "and up");
+    pnp(IRP_MN_STOP_DEVICE);
+    chk(row(&r) == 2, "a stopped pad has no row");
+    old = LIVE;
+    gone();
+    chk(Lives == 0 && LiveLinks == 0, "the last pad takes the device along");
+    chk(live(old, RDCHCTL_LIVE, Block, sizeof(Block), &n) == STATUS_NO_SUCH_DEVICE && !n, "an old handle gets nothing");
+    add();
+    pnp(IRP_MN_START_DEVICE);
+    readers(1);
+    chk(row(&r) == 1 && r.generation != generation, "another pad");
+    chk(live(old, RDCHCTL_LIVE, Block, sizeof(Block), &n) == STATUS_NO_SUCH_DEVICE, "the old handle still does not");
+    gone();
+}
+
+/* Who may have it: record 0013's rule. */
+static void test_live_who(WCHAR *path)
+{
+    static const UCHAR down[] = { PAD_MOUSE_ID, 2, 3, 4 };
+    struct rdch_live_row r;
+    UNICODE_STRING name;
+    ULONG n;
+
+    windows(6, 1, 1), Session = 1;
+    test_live("on Windows 7 the console's session has it", 1);
+    Session = 2;
+    test_live("another session has not", 0);
+    Session = 0;
+    test_live("nor has a service", 0);
+    windows(5, 1, 0xFFFFFFFF), Session = 0xFFFFFFFF;
+    test_live("nobody has between two sessions", 0);
+    windows(5, 0, 5), Session = 0;
+    test_live("on Windows 2000 session 0", 1);
+    Session = 5;
+    test_live("and no other", 0);
+    windows(5, 1, 0), Session = 0, NoSession = 1;
+    test_live("a caller that cannot be told", 0);
+    NoSession = 0;
+    add();
+    pnp(IRP_MN_START_DEVICE);
+    readers(1);
+    MoveConsole = 2;
+    chk(row(&r) == 0, "the console went elsewhere meanwhile");
+    windows(5, 1, 0);
+    /* another session comes and goes between two requests */
+    rdch_live.on = 0;
+    chk(row(&r) == 1 && rdch_live.on, "the console's session");
+    *(ULONG *)(SharedPage + 0x2D8) = 3;
+    chk(UNTIL(feed(down, sizeof(down)), 500) && UNTIL(!rdch_live.on, 500), "a report for another session ends it");
+    *(ULONG *)(SharedPage + 0x2D8) = 0;
+    chk(row(&r) == 1 && !(r.flags & RDCH_LV_S_DATA) && !r.sent_buttons && !r.hw_buttons, "and never reaches the first");
+    Dispatch = 1;
+    chk(live(LIVE, RDCHCTL_LIVE, Block, sizeof(Block), &n) == STATUS_INVALID_DEVICE_STATE && !n, "not from a dispatch routine");
+    Dispatch = 0;
+    gone();
+    Reg.Hosted = 1, NoSession = 1;
+    RtlInitUnicodeString(&name, path);
+    DriverEntry(&Driver, &name);
+    test_live("under the host on NT everybody has the console", 1);
+    Reg.Terminal = 1;
+    test_live("but on Terminal Server", 0);
+    Reg.Hosted = Reg.Terminal = NoSession = 0;
+    Controls = 0;                       /* the wheel's device, which stays */
+    DriverEntry(&Driver, &name);
+}
+
+/* What two fingers scroll while a program asks again and again, at every frame. */
+static int scrolled(int asks)
+{
+    int k, a, wheel;
+
+    lock();
+    H.Wheel = H.Other = 0;
+    unlock();
+    for (k = 0; k <= 40; k++) {
+        chk(UNTIL(fingers(1200, 2400, 400 + 16 * k, k < 40), 500) && UNTIL(L.Read, 500), "a frame is read");
+        for (a = 0; a < asks; a++)
+            chk(again() == STATUS_SUCCESS, "asked again");
+        usleep(1000);
+    }
+    usleep(150000);
+    lock();
+    wheel = H.Other ? 0 : H.Wheel;      /* 0: something but the scroll came too */
+    unlock();
+    chk(wheel, "a scroll and nothing else");
+    return wheel;
+}
+
+static void test_reload(void)
+{
+    int alone, pool, keys;
+    UCHAR small[RDCH_RL_HEADER_SIZE];
+    ULONG n;
+
+    add();
+    pnp(IRP_MN_START_DEVICE);
+    readers(1);
+    chk(again() == STATUS_SUCCESS && !Again.changed && !Again.waiting &&
+        Again.groups == (RDCH_RL_G_PAD | RDCH_RL_G_MOUSE), "nothing changed");
+    chk(UNTIL(fingers(1200, 2400, 800, 1), 500) && UNTIL(L.Read, 500), "two fingers");
+    Reg.Speed = 300;
+    chk(again() == STATUS_SUCCESS && Again.changed == 1 && !Again.waiting && (Again.flags & RDCH_RL_F_LATER), "a new speed");
+    chk(UNTIL(fingers(1210, 2410, 810, 1), 500) && UNTIL(L.Read, 500) && Dev->Pad->Ptp.Speed == 100, "not in this touch");
+    chk(UNTIL(fingers(1210, 2410, 810, 0), 500) && UNTIL(L.Read, 500), "they leave");
+    usleep(150000);                     /* their tap's click ends */
+    chk(UNTIL(fingers(1200, 2400, 800, 1), 500) && UNTIL(L.Read, 500) && Dev->Pad->Ptp.Speed == 300, "but in the next");
+    chk(UNTIL(fingers(1210, 2410, 810, 0), 500) && UNTIL(L.Read, 500), "they leave");
+    Reg.NoGestures = Reg.Pinch = 1;
+    chk(again() == STATUS_SUCCESS && !Again.changed && !strcmp(Waits, "TouchpadGesturesTouchpadPinch") &&
+        Again.device == RDCH_RL_G_PAD, "what the pad's start settles");
+    chk(again() == STATUS_SUCCESS && !strcmp(Waits, "TouchpadGesturesTouchpadPinch"), "it is named until then");
+    Reg.NoGestures = Reg.Pinch = 0;
+    chk(again() == STATUS_SUCCESS && !Again.waiting, "or the old values are back");
+    Reg.Gone = 1;
+    Reg.Speed = 50;
+    chk(live(LIVE, RDCHCTL_RELOAD, small, sizeof(small), &n) == STATUS_UNSUCCESSFUL && !n && OsGetConfig("TouchpadSpeed", 100) == 300,
+        "settings that cannot be read change nothing");
+    Reg.Gone = 0;
+    Reg.Broken = 1;
+    chk(live(LIVE, RDCHCTL_RELOAD, small, sizeof(small), &n) == STATUS_UNSUCCESSFUL && !n && OsGetConfig("TouchpadSpeed", 100) == 300,
+        "nor does a single one");
+    Reg.Broken = 0;
+    chk(live(LIVE, RDCHCTL_RELOAD, small, sizeof(small) - 1, &n) == STATUS_BUFFER_TOO_SMALL && !n, "too small");
+    Reg.Pinch = 1;
+    pnp(IRP_MN_STOP_DEVICE);
+    pnp(IRP_MN_START_DEVICE);
+    chk(again() == STATUS_SUCCESS && !Again.waiting && !Again.changed, "the next start takes them");
+    Reg.Pinch = 0;
+    chk(again() == STATUS_SUCCESS && !Again.waiting && Again.changed == 1, "pinch off needs no start");
+    alone = scrolled(0);
+    pool = Pool;
+    keys = KeysOpen;
+    chk(alone && scrolled(25) == alone && scrolled(0) == alone, "a thousand requests in a scroll leave it as it is");
+    chk(Pool == pool && KeysOpen == keys, "and take no memory and no key");
+    Reg.Speed = 0;
+    gone();
+}
+
+static void *poller(void *x)
+{
+    struct rdch_live_row r;
+    while (Storm) {
+        (void)row(&r);
+        usleep(rnd(1000));
+    }
+    return x;
+}
+
+/* Everything at once, in any order, and then a removal. */
 static void *helper(void *x)
 {
     while (Storm) {
@@ -2014,8 +2372,8 @@ static void *switcher(void *x)
 
 static void test_storm(int rounds)
 {
-    void *(*const who[])(void *) = { device, sleeper, switcher, helper };
-    pthread_t t[4];
+    void *(*const who[])(void *) = { device, sleeper, switcher, helper, poller };
+    pthread_t t[5];
     int r, k, moves;
     Jitter = 1;
     for (r = 0; r < rounds; r++) {
@@ -2024,18 +2382,18 @@ static void test_storm(int rounds)
         H.CancelSome = 1;
         readers(1);
         Storm = 1;
-        for (k = 0; k < 4; k++)
+        for (k = 0; k < 5; k++)
             pthread_create(&t[k], NULL, who[k], NULL);
         usleep(5000 + rnd(30000));
         if (r % 3 == 2) {
             /* the end comes in the middle of it */
             pnp(r % 2 ? IRP_MN_STOP_DEVICE : IRP_MN_SURPRISE_REMOVAL);
             Storm = 0;
-            for (k = 0; k < 4; k++)
+            for (k = 0; k < 5; k++)
                 pthread_join(t[k], NULL);
         } else {
             Storm = 0;
-            for (k = 0; k < 4; k++)
+            for (k = 0; k < 5; k++)
                 pthread_join(t[k], NULL);
             L.AtOnce = L.ErrorsAtOnce = 0;
             moves = H.Moves;
@@ -2049,20 +2407,32 @@ static void test_storm(int rounds)
     Jitter = 0;
 }
 
+/* Whether the class driver's start runs on the thread that asks for it. */
+static int start_here(void)
+{
+    int here;
+    add();
+    readers(1);
+    here = pnp(IRP_MN_START_DEVICE) == STATUS_SUCCESS && pthread_equal(ClassThread, pthread_self());
+    gone();
+    return here;
+}
+
 /* Under the host on NT the class driver's whole start has a stack of its own. */
 static void test_start_thread(WCHAR *path, WCHAR *path9x)
 {
     UNICODE_STRING name;
     Reg.Hosted = 0;
     RtlInitUnicodeString(&name, path);
-    chk(DriverEntry(&Driver, &name) == STATUS_SUCCESS && Driver.MajorFunction[IRP_MJ_PNP] == class_pnp &&
-        Driver.DriverUnload, "without the host the entry stays the class driver's");
+    chk(DriverEntry(&Driver, &name) == STATUS_SUCCESS && Driver.DriverUnload && start_here(), "without the host the entry stays the class driver's");
     Reg.Hosted = 1;
     RtlInitUnicodeString(&name, path9x);
-    chk(DriverEntry(&Driver, &name) == STATUS_SUCCESS && Driver.MajorFunction[IRP_MJ_PNP] == class_pnp,
-        "on Windows 95 too");
+    chk(DriverEntry(&Driver, &name) == STATUS_SUCCESS, "it loads on Windows 95");
+    On9x = 1;
+    chk(start_here(), "there too");
+    On9x = 0;
     RtlInitUnicodeString(&name, path);
-    chk(DriverEntry(&Driver, &name) == STATUS_SUCCESS && Driver.MajorFunction[IRP_MJ_PNP] != class_pnp &&
+    chk(DriverEntry(&Driver, &name) == STATUS_SUCCESS &&
         !Driver.DriverUnload, "under the host on NT it is the driver's, and the image stays from the first start on");
     add();
     ClassCalls = 0;
@@ -2098,7 +2468,7 @@ static void test_95(WCHAR *path)
     add();
     pnp(IRP_MN_START_DEVICE);
     readers(1);
-    chk(!Driver.DriverUnload && Keeps == 2, "on Windows 95 the image stays too");
+    chk(!Driver.DriverUnload && Keeps == 3, "on Windows 95 the image stays too");
     file(IRP_MJ_CREATE, &f);
     t = now_us();
     w = ask(&f, out, 2);
@@ -2147,7 +2517,7 @@ static void *watchdog(void *x)
             }
         }
         if (seen == Checks) {
-            printf("FAIL nothing moved for 20 s: a deadlock\n");
+            printf("FAIL nothing moved for 20 s: a deadlock after: %s\n", Last);
             abort();
         }
         seen = Checks;
@@ -2177,6 +2547,7 @@ int main(int argc, char **argv)
     On9x = 1;
     NoKeep = 1;
     add();
+    chk(Lives == 0, "without it there is no live device: a handle could outlive the image");
     chk(pnp(IRP_MN_START_DEVICE) == STATUS_INSUFFICIENT_RESOURCES && Threads == 0, "without its device there is no thread");
     H.Ended = 2;
     gone();
@@ -2191,6 +2562,8 @@ int main(int argc, char **argv)
     if (Driver.DriverUnload)
         Driver.DriverUnload(&Driver);
     chk(!Registered, "and it forgets the driver");
+    test_live("on 9x there is one session", 1);
+    test_reload();
     On9x = 0;
     RtlInitUnicodeString(&name, path);
     chk(DriverEntry(&Driver, &name) == STATUS_SUCCESS && Driver.DriverUnload, "the driver loads");
@@ -2208,8 +2581,10 @@ int main(int argc, char **argv)
     test_power();
     test_activate();
     chk(Controls == 0 && Driver.DriverUnload, "where the packages do not ask for it there is no device");
+    test_live_who(path);
     Reg.Hosted = Reg.Pinch = NoLink = 1;
     test_activate();
+    chk(Lives == 0 && LiveLinks == 0, "nor is the live one");
     chk(Controls == 0 && Driver.DriverUnload, "a device without its link is not kept");
     NoLink = 0;
     Due = now_us() + 60000000;

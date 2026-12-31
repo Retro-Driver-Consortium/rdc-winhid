@@ -679,7 +679,8 @@ ALPS_MUTANTS = [
     ("alps.c", "absolute x", "p[1] | ((p[2] & 0x78) << 4)", "p[1] | ((p[2] & 0x78) << 3)"),
     ("alps.c", "absolute y", "p[4] | ((p[3] & 0x70) << 3)", "p[4] | ((p[3] & 0x70) << 4)"),
     ("alps.c", "ALPS y inverted", "t.Id = 0; t.X = x; t.Y = y;", "t.Id = 0; t.X = x; t.Y = P->MaxY - y;"),
-    ("ps2tp.c", "edge scroll sign", "wheel -= ptp_cfg.scroll != 2", "wheel += ptp_cfg.scroll != 2"),
+    ("ps2tp.c", "edge scroll sign", "wheel -= edge_cfg.scroll != 2 ?",
+     "wheel += edge_cfg.scroll != 2 ?"),
     ("alps.c", "pressure byte", "int z = p[5];", "int z = p[4];"),
     ("alps.c", "button bits", "(p[3] & 7), extra = 0", "(p[3] & 3), extra = 0"),
     ("alps.c", "FW_BK_1 back", "if (p[0] & 0x10) extra |= 8;", "if (p[0] & 0x20) extra |= 8;"),
@@ -817,7 +818,7 @@ def check_mutants(src, env, suite, mutants):
     core.mkdir(parents=True, exist_ok=True)
     tests.mkdir(parents=True, exist_ok=True)
     for name in (
-        "ptp.c", "ps2tp.c", "usb.h", "hidtrace.h", "ptpcfg.h", "plat_smb_bus.h", "plat_types.h",
+        "ptp.c", "ps2tp.c", "usb.h", "hidtrace.h", "ptpcfg.h", "ptpgain.h", "plat_smb_bus.h", "plat_types.h",
         *stage.PS2_HEADERS, *stage.PS2_SOURCES,
     ):
         (core / name).parent.mkdir(parents=True, exist_ok=True)

@@ -5,7 +5,7 @@
    bus row, the USB rows, the Add/Remove entry and the post-install check.
    A failed step undoes this run's steps from the journal and keeps the
    backups (section 6.1, last paragraph). */
-#include "s9xeng.h"
+#include "s9xview.h"
 
 #define BACKUP_SECTION "RDCHID"
 #define STATIC_INSTALL "RDC.StaticInstall"
@@ -73,7 +73,10 @@ int s9x_helper_job(struct s9x_eng *e, const char *job, const char *device, const
     /* Owed from the moment the job is given, whatever it answers. */
     if (flags & S9X_JOB_RESTART) e->owed = 1;
     owe_job(e, job, device, section, flags, &reg);
+    /* The device installer of Windows has windows of its own. */
+    s9x_asks(e, 1);
     rc = s9x_job_run(e->sys, e->helper_dir, job, device, inf, section, flags, r);
+    s9x_asks(e, 0);
     owe_registry(e, &reg);
     if (rc == S9X_PENDING) {
         /* It may still be changing the system: the run stops here, with
@@ -93,6 +96,11 @@ int s9x_write_record(struct s9x_eng *e, const char *phase)
     unsigned i;
     int first = 1;
 
+    /* Only a first installation can be taken back when it was cut. */
+    if (s9x_ieq(phase, "applying") ? !e->rec.phase && !s9x_set(e->sys, &e->rec.first, "1")
+                                   : !s9x_ieq(phase, "failed") && !s9x_ieq(phase, "removing") &&
+                                         !s9x_set(e->sys, &e->rec.first, 0))
+        return 0;
     if (!s9x_set(e->sys, &e->rec.version, RDCH_PRODUCT_VERSION) ||
         !s9x_set(e->sys, &e->rec.folder, S9X_FOLDER) || !s9x_set(e->sys, &e->rec.phase, phase) ||
         !s9x_debt_line(e, phase))
@@ -1925,6 +1933,7 @@ static int fail(struct s9x_eng *e, const char *step)
        the undoing itself queues for the next start. */
     restart = e->out.restart;
     e->out.restart = 0;
+    s9x_step(e, WZ_UNDO, -1);
     left = s9x_undo_run(e);
     if (left) e->out.restart |= restart;
     else if (!e->undo_stuck) {
@@ -1982,17 +1991,23 @@ int s9x_install(struct s9x_eng *e)
     if (!vxd_only(e) && !s9x_exclusions(e, (e->parts & S9X_P_VXD) != 0, 0)) return fail(e, "settings");
     if (!step_deselected(e)) return fail(e, "component removal");
     if (!s9x_settle_jobs(e)) return fail(e, "record");
+    s9x_step(e, WZ_COPY, -1);
     if (!step_copy(e)) return fail(e, "pointing files");
+    s9x_step(e, WZ_DRIVERS, -1);
     if (!step_static(e)) return fail(e, "static install");
     if (!vxd_only(e) && (!s9x_apply_ini_edits(e, 0, 1) || !s9x_apply_win_ini(e)))
         return fail(e, "INI edits");
     if (!step_bind(e)) return fail(e, "device installs");
+    if (e->comp[S9X_C_I2C].install) s9x_step(e, WZ_DRIVERS, WK_I2C);
     if (!step_i2c(e)) return fail(e, "I2C bus driver");
+    if (e->comp[S9X_C_USB].install) s9x_step(e, WZ_DRIVERS, WK_SCREEN);
     if (!step_usb(e, S9X_C_USB, "RDCTOUCH.SYS", e->comp[S9X_C_USB].inf)) return fail(e, "USB touch");
+    if (e->comp[S9X_C_PADS].install) s9x_step(e, WZ_DRIVERS, WK_GAMEPAD);
     if (!step_usb(e, S9X_C_PADS, "RDCUPAD.SYS", e->comp[S9X_C_PADS].inf)) return fail(e, "USB game pads");
 #ifdef S9X_FAMILY_95
     if (!step_joystick(e)) return fail(e, "joystick settings");
 #endif
+    if (e->comp[S9X_C_TPADS].install) s9x_step(e, WZ_DRIVERS, WK_TOUCHPAD);
     if (!step_usb(e, S9X_C_TPADS, S9X_TPAD_SYS, e->comp[S9X_C_TPADS].inf)) return fail(e, "USB touch pads");
     if (!vxd_only(e) && !s9x_exclusions(e, (e->parts & S9X_P_VXD) != 0, 1)) return fail(e, "settings");
     /* A port is removed beside another mouse driver too. */
@@ -2001,6 +2016,7 @@ int s9x_install(struct s9x_eng *e)
         return fail(e, "settings");
     /* Neither VxD-only plan places the application files (record 0011
        section 6.1 step 11). */
+    s9x_step(e, WZ_PROGRAMS, -1);
     if (!s9x_vxd_plan(e) && e->app_keep && !s9x_app_install(e)) return fail(e, "application files");
     if (!s9x_vxd_plan(e) && e->mon_keep && !s9x_mon_install(e)) return fail(e, "status program");
     name_missing(e);

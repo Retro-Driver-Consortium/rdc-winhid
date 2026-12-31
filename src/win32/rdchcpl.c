@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <cpl.h>
+#include "instdir.h"
 
 static void clear(void *data, unsigned size)
 {
@@ -75,8 +76,11 @@ static LONG open_settings(void)
 
     if (nine_x && show_open_window())
         return 0;
-    /* Windows NT: the program is in the Windows folder, where its Setup put it. */
-    if (!nine_x || !recorded_program(path, sizeof(path))) {
+    /* Windows NT: the program is in the folder the user chose, or in the
+     * Windows folder. */
+    if (!nine_x && instdir_named(path)) {
+        lstrcatA(path, suffix + sizeof("\\RDCHID") - 1);
+    } else if (!nine_x || !recorded_program(path, sizeof(path))) {
         length = GetWindowsDirectoryA(path, sizeof(path));
         if (!length || length > sizeof(path) - sizeof(suffix))
             return 1;

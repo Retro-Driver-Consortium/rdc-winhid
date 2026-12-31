@@ -520,10 +520,12 @@ static NTSTATUS InComplete(PDEVICE_OBJECT unused, PIRP irp, PVOID context)
             KeSetEvent(&dev->Work, IO_NO_INCREMENT, FALSE);
         }
         if (Reading(dev)) {             /* after the pad is gone no report could release it */
+            UtLiveReport();
             if (dev->Family)
                 dev->Family->input(dev->Pad, dev->FamState, x->Buf, len);
             else
                 upad_input(dev->Pad, x->Buf, len);
+            upad_live_input(dev->Pad);
             UtArmTimerLocked(dev);
             send = TRUE;
         }
@@ -710,6 +712,7 @@ static NTSTATUS OpenPad(UT_DEV *dev, ULONG rdesc)
     if (!dev->Pad)
         return STATUS_INSUFFICIENT_RESOURCES;
     UtLoadSettings(dev->Pdo);
+    dev->Gestures = (BOOLEAN)(OsGetConfig("TouchpadGestures", 1) != 0);
     if (family)
         return OpenFamily(dev, family, rdesc);
     if (rdesc == 0 || rdesc > UT_RDESC_MAX)

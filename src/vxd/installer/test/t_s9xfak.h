@@ -56,6 +56,8 @@ struct fake {
     struct ffile files[FMAX_FILES];
     char dirs[64][260];
     unsigned ndirs;
+    int look_says;              /* look_folder's answer for every folder */
+    unsigned long longest;      /* the longest name of the volume; 0: 255 */
     enum helper_mode helper;
     char fail_device[260];      /* H_FAIL_DEVICE: this Enum path fails */
     char no_start[32];          /* a device bound to this NTMPDriver gets problem code start_problem */
@@ -108,6 +110,7 @@ struct fake {
     /* Short paths: a long path component gets an 8.3 alias here;
        no_short makes short_path fail, bad_short gives a long name. */
     int no_short, bad_short;
+    char refuse_dir[260];       /* the helper in this folder is another version's */
     char short_long[8][260], short_brief[8][260];
     unsigned nshort;
     /* fail_after_write: an H_FAIL_DEVICE install writes its keys and its

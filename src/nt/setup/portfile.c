@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <stddef.h>
 #include "setupreal.h"
+#include "progdir.h"
 #include "facthash.h"
 #include "../../core/store/receipt.h"
 
@@ -453,7 +454,7 @@ static int target_path(struct real_system *r, const struct setup_object *o, char
 {
     return (o->kind == OBJ_FILE || o->kind == OBJ_DEFERRED) && !o->value[0] &&
            relative_name(o->name, sizeof(o->name)) &&
-           join(path, r->system_root, o->name) &&
+           real_target(r, o->name, path) &&
            parents(path, 0);
 }
 
@@ -1384,7 +1385,12 @@ static enum setup_status capture(const struct real_system *r, const char *path,
     enum setup_status status;
     HANDLE h;
     int ntfs;
+    char root[] = "X:\\";
     clear_bytes(im, sizeof(*im));
+    /* The drive of a chosen folder is gone, and what was in it (record 0050). */
+    root[0] = path[0];
+    if (GetDriveTypeA(root) == DRIVE_NO_ROOT)
+        return PORT_NO_CHANGE;
     status = route_ready(path, &ntfs);
     if (status == PORT_OK)
         status = hold_path(r, path, &held);
@@ -2289,7 +2295,8 @@ void real_delete_same(const char *path, const char *same_as)
 /* A program that runs cannot be deleted, and NT 4.0 starts the installed
  * SETUP.EXE to finish its own removal. Such a file can still be renamed: the
  * file that was checked goes, through its handle, to a free name in the
- * Windows folder, which is deleted at the next restart. NT 3.1 has this too:
+ * folder over the application's (Windows' own, or one the user chose), which
+ * is deleted at the next restart. NT 3.1 has this too:
  * its Session Manager keeps the list as "FileRenameOperations". */
 static enum setup_status move_running(struct real_system *r, set_file_info set,
                                       const struct held_path *held,
@@ -2299,30 +2306,42 @@ static enum setup_status move_running(struct real_system *r, set_file_info set,
     move_fn move = (move_fn)real_resolve("kernel32.dll", "MoveFileExA", OS_NT31);
     struct file_io_status io;
     struct file_rename rename;
-    char name[13], aside[SETUP_ROOT];
+    char name[13], aside[SETUP_ROOT], over[SETUP_ROOT];
     enum setup_status status;
     DWORD id = GetTickCount();
-    HANDLE h;
+    HANDLE h, root = INVALID_HANDLE_VALUE;
     unsigned i, n;
     int k;
-    if (!move || held->count < 2 || lstrcmpiA(o->name, "RDCHID\\SETUP.EXE"))
+    if (!move || !held->count || lstrcmpiA(o->name, "RDCHID\\SETUP.EXE"))
         return PORT_PENDING;
+    parent(aside, path);
+    parent(over, aside);
+    if (held->count == 1) {
+        /* The drive's root is not among the held folders. */
+        root = CreateFileA(over, FILE_TRAVERSE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (root == INVALID_HANDLE_VALUE)
+            return PORT_PENDING;
+    }
     status = open_checked(r, o, path, wanted, &h);
-    if (status != PORT_OK)
+    if (status != PORT_OK) {
+        if (root != INVALID_HANDLE_VALUE)
+            CloseHandle(root);
         return status;
+    }
     status = PORT_PENDING;
     for (n = 0; n < 16; ++n, ++id) {
         lstrcpyA(name, "RDC00000.TMP");
         for (i = 0; i < 5; ++i)
             name[3 + i] = "0123456789ABCDEF"[(id >> (16 - i * 4)) & 15];
-        if (!join(aside, r->system_root, name) || entry_name(aside, 0) != PORT_NO_CHANGE)
+        if (!join(aside, over, name) || entry_name(aside, 0) != PORT_NO_CHANGE)
             continue;
         clear_bytes(&rename, sizeof(rename));
         k = MultiByteToWideChar(CP_ACP, 0, name, -1, rename.name, SETUP_ROOT);
         if (k <= 1)
             break;
         rename.length = (k - 1) * sizeof(WCHAR);
-        rename.root = held->dir[held->count - 2];
+        rename.root = root != INVALID_HANDLE_VALUE ? root : held->dir[held->count - 2];
         if (set(h, &io, &rename, offsetof(struct file_rename, name) + rename.length, 10))
             continue;
         if (move(aside, NULL, MOVEFILE_DELAY_UNTIL_REBOOT)) {
@@ -2337,6 +2356,8 @@ static enum setup_status move_running(struct real_system *r, set_file_info set,
         break;
     }
     CloseHandle(h);
+    if (root != INVALID_HANDLE_VALUE)
+        CloseHandle(root);
     return status == PORT_OK && entry_name(path, 0) != PORT_NO_CHANGE ? PORT_PENDING : status;
 }
 
@@ -2858,6 +2879,18 @@ static int retire_visit(struct real_system *r, void *ctx, const struct route_bin
     return 1;
 }
 
+/* The volume of a chosen application folder, where it is neither Windows' nor
+ * the record's. One that is gone has nothing left to write. */
+static enum setup_status flush_programs(const struct real_system *r)
+{
+    char root[] = "X:\\";
+    if (!r->install_dir[0] || upper(r->install_dir[0]) == upper(r->system_root[0]) ||
+        upper(r->install_dir[0]) == upper(r->record_dir[0]))
+        return PORT_OK;
+    root[0] = r->install_dir[0];
+    return GetDriveTypeA(root) == DRIVE_NO_ROOT ? PORT_OK : flush_volume(root);
+}
+
 /* A plan that does not validate names nothing attributable, and an
  * unreadable one fails the erase that follows. */
 static enum setup_status retire_route(struct real_system *r)
@@ -2870,7 +2903,8 @@ static enum setup_status retire_route(struct real_system *r)
     if (status == PORT_OK && failures)
         status = PORT_PENDING;
     if (status == PORT_OK &&
-        (flush_volume(r->system_root) != PORT_OK || flush_volume(r->record_dir) != PORT_OK))
+        (flush_volume(r->system_root) != PORT_OK || flush_volume(r->record_dir) != PORT_OK ||
+         flush_programs(r) != PORT_OK))
         status = PORT_FAILURE;
     return status;
 }
@@ -2891,6 +2925,10 @@ static int queue_path(const WCHAR *name, const char *path, const char *system_ro
     else if (wide_prefix(name, "\\DosDevices\\"))
         name += 12;
     else if (wide_prefix(name, "\\SystemRoot\\") && *system_root) {
+        unsigned i;
+        for (i = 0; system_root[i]; ++i)
+            if (upper(path[i]) != upper(system_root[i]))
+                return 0;
         path += lstrlenA(system_root);
         name += 11;
     }
@@ -3118,6 +3156,8 @@ static enum setup_status barrier(void *ctx)
         return PORT_FAILURE;
     if (upper(r->system_root[0]) != upper(r->record_dir[0]) &&
         flush_volume(r->record_dir) != PORT_OK)
+        return PORT_FAILURE;
+    if (flush_programs(r) != PORT_OK)
         return PORT_FAILURE;
     return flush_deferred(r, NULL);
 }

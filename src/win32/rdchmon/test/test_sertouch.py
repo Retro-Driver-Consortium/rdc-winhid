@@ -4,7 +4,11 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
+import guard    # noqa: E402  keeps the program away from this PC
 
 
 HERE = Path(__file__).resolve().parent
@@ -37,7 +41,7 @@ def run(watcom, temp_root):
     sources = (
         HERE / "tmonwin.c", MON / "monpipe.c", MON / "serialwire.c", MON / "monstream.c",
         *(CORE / name for name in (
-            "diag/rdchdiag.c", "status/rdchstat.c", "calib/calib.c", "calib/calibcap.c",
+            "diag/rdchdiag.c", "status/rdchstat.c", "status/rdchlive.c", "calib/calib.c", "calib/calibcap.c",
             "store/inifmt.c", "store/rdchcrc.c", "store/rdchbind.c",
             "touch/core/twser.c", "touch/core/twcfg.c", "touch/core/twgest.c")),
     )
@@ -78,12 +82,20 @@ def run(watcom, temp_root):
         ("auto check counts earlier bytes",
          "    if (automatic && !temporary && mon_stream_running(&check)) return 1;\n", ""),
         ("auto check replaces a fit", "        if (verified()) return RDCH_CAP_REFUSED;\n", ""),
+        ("live data for anybody", "    if (!allowed_now) return", "    if (allowed_now > 1) return"),
+        ("live data asked for by anybody", "    if (capacity < RDCH_LV_HEADER_SIZE) return 0;\n    if (!allowed_now)",
+         "    rdch_live_ask(&rdch_live, now, request_epoch);\n    if (!allowed_now)"),
+        ("live data under a calibration", "    if (st->state & RDCH_ST_S_CALIBRATING) {\n        row.flags", "    if (st->state & 0x8000UL) {\n        row.flags"),
+        ("live touches not counted", "        tw_live_frame(&live_touch, f, GetTickCount());",
+         "        if (rdch_live.on > 1) tw_live_frame(&live_touch, f, GetTickCount());"),
+        ("live buttons not counted", "    if (RDCH_LIVE_ON(&rdch_live))\n        rdch_live_pointer", "    if (rdch_live.on > 1)\n        rdch_live_pointer"),
         ("provisional reopen", "                connection = candidate_port;",
          "                if (!test) mon_zero(&retry_port, sizeof retry_port);\n"
          "                connection = candidate_port;"),
     )
     with TemporaryDirectory(dir=temp_root, prefix="serial-") as temp:
         directory = Path(temp)
+        stand_ins = guard.build(watcom, directory)
         env["TMP"] = env["TEMP"] = temp
         exe = directory / "tmonwin.exe"
         cases = (("current", "", "", False),
@@ -101,13 +113,14 @@ def run(watcom, temp_root):
             subprocess.run(
                 [bin_dir / "wcl386.exe", "-q", "-bt=nt", "-ze", "-wx", "-we", "-fe=" + str(exe),
                  *("-i=" + str(path) for path in (directory, MON, *includes)), *sources,
-                 "advapi32.lib", "user32.lib"],
+                 stand_ins, "advapi32.lib", "user32.lib"],
                 cwd=directory, env=env, check=True)
+            guard.check(exe)
             result = subprocess.run([exe], cwd=directory, env=env, capture_output=True, text=True)
             if not before:
                 print(result.stdout, end="")
                 if result.returncode:
-                    raise RuntimeError(result.stderr or f"fixture exited {result.returncode}")
+                    raise RuntimeError(result.stdout + result.stderr or f"fixture exited {result.returncode}")
             elif result.returncode == 0 or "tsertouch.inc" not in (result.stdout + result.stderr):
                 raise RuntimeError(f"{label}: expected a serial fixture assertion\n"
                                    f"{result.stdout}{result.stderr}")

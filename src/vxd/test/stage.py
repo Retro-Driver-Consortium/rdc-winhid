@@ -112,7 +112,8 @@ def stage():
     (SRC / "core" / "usb.h").parent.mkdir(parents=True, exist_ok=True)
     (SRC / "core" / "usb.h").write_bytes(USB_H_STUB.encode("ascii"))
     (SRC / "core" / "hidtrace.h").write_bytes((ROOT / "src/include/hidtrace.h").read_bytes())
-    (SRC / "core" / "ptpcfg.h").write_bytes((ROOT / "src/include/ptpcfg.h").read_bytes())
+    for name in ("ptpcfg.h", "ptpgain.h"):
+        (SRC / "core" / name).write_bytes((ROOT / "src/include" / name).read_bytes())
     return SRC
 
 

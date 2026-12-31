@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Host test of rdcutpad.sys as a driver: sh build.sh [rounds] (WSL or Linux, gcc).
+# RDCH_JOBS: how many altered copies are built and run at once.
 set -e
 cd "$(dirname "$0")"
 OUT=${OUT:-../../../../../out/host/usbpad-drv}
@@ -11,38 +12,52 @@ S=../../../..
 build()
 {
     files=
-    for u in ../../rdcutpub.c ../../rdcutpmd.c ../../rdcutpos.c ../../rdcutpch.c $S/core/wheel/rdchwheel.c; do
+    for u in ../../rdcutpub.c ../../rdcutpmd.c ../../rdcutpos.c ../../rdcutpch.c ../../rdcutplv.c $S/core/wheel/rdchwheel.c; do
         if [ "${u##*/}" = "${2##*/}" ]; then files="$files $2"; else files="$files $u"; fi
     done
     gcc -std=gnu99 -O1 -g -Wall -Wno-unknown-pragmas -Wno-multichar -fshort-wchar -pthread $SAN \
-        -DUSB_HARNESS -DRDC_WDM_PINCH -I. -I../.. -I../../../pad -I$S/core/usbpad -I$S/core/usbpad/test \
+        -DUSB_HARNESS -DRDC_WDM_PINCH -DPTP_LIVE -I$S/core/status -I. -I../.. -I../../../pad -I$S/core/usbpad -I$S/core/usbpad/test \
         -I$S/core/wheel -I$S/core/hid -I$S/core/hid/nt -I$S/core/engine/nt -I$S/nt -I$S/include -o "$1" tdrv.c \
-        $files $S/core/usbpad/upad.c $S/core/usbpad/uapple.c \
+        $files $S/core/usbpad/upad.c $S/core/usbpad/uapple.c $S/core/status/rdchlive.c $S/core/status/rdchreload.c \
         $S/core/touch/apple/tapple.c $S/core/engine/nt/ptp.c $S/core/hid/nt/hidparse.c $S/core/hid/hidwalk.c
 }
 
 SAN="-fsanitize=address,undefined"
 build "$OUT/tdrv"
 "$OUT/tdrv" "${1:-100}"
+kexp()
+{
+    gcc -std=gnu99 -O1 -g -Wall -fshort-wchar $SAN -I. -I"$2" -I../.. -o "$1" tkexp.c
+}
+kexp "$OUT/tkexp" ../..
+"$OUT/tkexp"
 
 # Altered copies of the files: each must build and fail.
-n=0
+. "$S/../scripts/side-by-side.sh"
 alter()
 {
-    n=$((n + 1))
+    side alter_one "$@"
+}
+alter_one()
+{
+    n=$SIDE
     f=$1
     d=../..
     [ "$f" = rdchwheel.c ] && d=$S/core/wheel
-    sed "$2" "$d/$f" > "$OUT/$f"
-    if cmp -s "$d/$f" "$OUT/$f"; then echo "FAIL alteration $n did not apply: $2"; exit 1; fi
-    build "$OUT/tdrv_alt" "$OUT/$f"
-    timeout 300 "$OUT/tdrv_alt" "${3:-40}" first > "$OUT/alt$n.log" 2>&1 || true
+    own=$OUT/alt$n
+    mkdir -p "$own"
+    sed "$2" "$d/$f" > "$own/$f"
+    if cmp -s "$d/$f" "$own/$f"; then echo "FAIL alteration $n did not apply: $2"; exit 1; fi
+    build "$own/tdrv_alt" "$own/$f"
+    timeout 300 "$own/tdrv_alt" "${3:-40}" first > "$OUT/alt$n.log" 2>&1 || true
     # a copy that is only too slow is not one that was caught
     if ! grep -q '^FAIL \|ERROR: AddressSanitizer\|runtime error:' "$OUT/alt$n.log"; then
         echo "FAIL alteration $n passed: $2"
         exit 1
     fi
+    rm -r "$own"
 }
+side_start "$OUT" "${RDCH_JOBS:-4}"
 alter rdcutpub.c 's/} else if (x->Submitting) {/} else if (0) {/'
 alter rdcutpub.c 's/if (!x->Busy \&\& Reading(dev) \&\& !dev->Retry)/if (0)/'
 alter rdcutpub.c 's/if (++dev->Errors < UT_ERROR_LIMIT)/if (0)/'
@@ -138,4 +153,49 @@ alter rdcutpub.c 's/        return OpenFamily(dev, family, rdesc);/        (void
 alter rdcutpub.c 's/        replyLen = ok \&\& !stalled .*/        replyLen = 0;/'
 alter rdcutpub.c 's/tries++ < UT_BACK_TRIES)/tries++ < 1)/'
 alter rdcutpub.c 's/                upad_family_mouse(dev->Pad, desc, got);/                ;/'
-echo "PASS $n altered copies each failed"
+alter rdcutplv.c 's/    if (device->DeviceType != LV_TYPE)/    if (0)/'
+alter rdcutplv.c 's/    if (gestures)\r*$/    if (0)/'
+alter rdcutplv.c 's/    if (pinch)\r*$/    if (0)/'
+alter rdcutplv.c 's/    UtWheelMode();/    ;/'
+alter rdcutpos.c 's/    ++RdcSetSerial;.*/    ;/'
+alter rdcutpos.c 's/                whole = FALSE;/                ;/'
+alter rdcutpos.c '/^    st = IoOpenDeviceRegistryKey/,+6s/        ZwClose(key);/        ;/'
+alter rdcutpos.c 's/    if (found) {/    if (1) {/'
+alter rdcutplv.c 's/ \&\& AtConsole() + 1 != rdch_live.epoch/ \&\& 0/'
+alter rdcutplv.c 's/KeGetCurrentIrql() != PASSIVE_LEVEL/0/'
+alter rdcutplv.c 's/    if (device != Device) {/    if (0) {/'
+alter rdcutplv.c 's/    if (Console(irp, \&epoch)) {/    rdch_live_ask(\&rdch_live, OsTimeMs(), 1); &/'
+alter rdcutplv.c 's/Console(irp, \&after) \&\& after == epoch/1/'
+alter rdcutplv.c 's/(BOOLEAN)(session == console)/TRUE/'
+alter rdcutplv.c 's/    if (console == 0xFFFFFFFFUL)/    if (0)/'
+alter rdcutplv.c 's/        return (BOOLEAN)!Withhold;/        return TRUE;/'
+alter rdcutplv.c 's/ \&\& !NT_SUCCESS(UtKeepImage())/ \&\& 0/'
+alter rdcutplv.c 's/n = Names++;/n = Names;/'
+alter rdcutplv.c 's/dev->Started \&\& !dev->Stopping \&\& dev->Pad/dev->Pad/'
+alter rdcutplv.c 's/            List\[i\] = NULL;\r*$/            ;/'
+alter rdcutplv.c 's/!dev->PoweredDown \&\& !dev->Inactive/!dev->PoweredDown/'
+alter rdcutpmd.c 's/        UtLiveRemoved(dev);/        ;/'
+alter rdcutpub.c 's/            upad_live_input(dev->Pad);/            ;/'
+alter_kexp()
+{
+    n=$SIDE
+    own=$OUT/alt$n
+    mkdir -p "$own"
+    sed "$1" ../../rdckexp.h > "$own/rdckexp.h"
+    if cmp -s ../../rdckexp.h "$own/rdckexp.h"; then echo "FAIL alteration $n did not apply: $1"; exit 1; fi
+    kexp "$own/tkexp_alt" "$own"
+    "$own/tkexp_alt" > "$OUT/alt$n.log" 2>&1 || true
+    # a copy that could not run is not one that was caught
+    if ! grep -q '^FAIL \|ERROR: AddressSanitizer\|runtime error:' "$OUT/alt$n.log"; then
+        echo "FAIL alteration $n passed: $1"
+        exit 1
+    fi
+    rm -r "$own"
+}
+for k in 's/(entry >= at/(0/' 's/if (which >= count) return NULL;/;/' 's/down >= size ||/0 ||/' 's/ || n \* 4 > size - names//' \
+    's/count \* 4 > size - functions || //' 's/ || n \* 2 > size - ordinals//' \
+    's/KexpLong(header) == 0x00004550/1/' 's/at < 0x40 || at > 0x800/0/'; do
+    side alter_kexp "$k"
+done
+side_end
+echo "PASS $side_n altered copies each failed"

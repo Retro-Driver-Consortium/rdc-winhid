@@ -223,16 +223,20 @@ static ULONG InvertWheel;
 
 static ULONG DisableKeyboard;
 
+static ULONG SwapButtons;
 ULONG OsGetConfig(const char *name, ULONG fallback)
 {
     if (strcmp(name, "DisableKeyboard") == 0)
         return DisableKeyboard;
+    if (strcmp(name, "MouseSwapButtons") == 0)
+        return SwapButtons;
     return strcmp(name, "MouseInvertWheel") == 0 ? InvertWheel : fallback;
 }
 static ULONG NowMs, WheelMode;
 static BOOLEAN ClockBeforeFetch;
+volatile ULONG RdcSetSerial;
 ULONG RdcGetConfig(const char *name, ULONG fallback)
-{ return strcmp(name, "WheelMode") == 0 ? WheelMode : fallback; }
+{ return strcmp(name, "WheelMode") == 0 ? WheelMode : OsGetConfig(name, fallback); }
 ULONG OsTimeMs(void)
 { return ClockBeforeFetch && !CancelHeld ? NowMs - 1 : NowMs; }
 static unsigned Wakes;
@@ -526,6 +530,7 @@ static DEVICE_OBJECT Classes[2];
 static ULONG Reports[2];
 static MOUSE_INPUT_DATA Packets[2];
 static ULONG PacketCount;
+static MOUSE_INPUT_DATA FirstPort;       /* the last packet of Classes[0] */
 
 static VOID ClassService(PVOID Class, PVOID Start, PVOID End, PVOID Consumed)
 {
@@ -533,8 +538,10 @@ static VOID ClassService(PVOID Class, PVOID Start, PVOID End, PVOID Consumed)
     ULONG count = (ULONG)((MOUSE_INPUT_DATA *)End - packet);
 
     *(PULONG)Consumed = count;
-    if (Class == &Classes[0])
+    if (Class == &Classes[0]) {
         Reports[0] += count;
+        FirstPort = *packet;
+    }
     if (Class == &Classes[1]) {
         Reports[1] += count;
         while (packet != End) {
@@ -617,7 +624,37 @@ static void SeparatePorts(BOOLEAN Supported)
               "delivery pins the class device under the port lock and releases the lock");
     }
     Check(Reports[0] == 1 && Reports[1] == 1, "each port delivers only to its class callback");
+    /* Record 0048: both hold the left button, and a changed swap waits for each one's own. */
+    event.X = 0;
+    event.ButtonFlags = UMOU_LEFT_DOWN;
+    NtInputPortMouse(&dev[0], &event);
+    NtInputPortMouse(&dev[1], &event);
+    Check(MouHeld == 2, "two mice hold a button");
+    SwapButtons = 1;
+    RdcSetSerial += 2;
+    event.ButtonFlags = UMOU_LEFT_UP;
+    PacketCount = 0;
+    NtInputPortMouse(&dev[1], &event);
+    Check(PacketCount == 1 && Packets[0].ButtonFlags == MOUSE_LEFT_BUTTON_UP, "a press ends with the buttons it began with");
+    event.ButtonFlags = UMOU_LEFT_DOWN;
+    PacketCount = 0;
+    NtInputPortMouse(&dev[1], &event);
+    Check(PacketCount == 1 && Packets[0].ButtonFlags == MOUSE_RIGHT_BUTTON_DOWN, "the next one is swapped");
+    event.ButtonFlags = UMOU_LEFT_UP;
+    NtInputPortMouse(&dev[0], &event);
+    Check(FirstPort.ButtonFlags == MOUSE_LEFT_BUTTON_UP, "and another mouse's old press is not");
+    Check(MouHeld == 1, "the other mouse's press still holds a change back");
+    NtInputPortMouse(&dev[1], &event);
+    Check(!MouHeld, "none does");
+    event.ButtonFlags = UMOU_LEFT_DOWN;
+    NtInputPortMouse(&dev[0], &event);
+    SwapButtons = 0;
+    RdcSetSerial += 2;
+    Reports[0] = Reports[1] = 1;
+    event.ButtonFlags = 0;
+    event.X = 1;
     NtInputDisconnect(EXT_MOUSE, &dev[0]);
+    Check(!MouHeld, "a mouse that leaves holds nothing");
     stack.DeviceObject = &dev[0];
     stack.Parameters.DeviceIoControl.IoControlCode = IOCTL_INTERNAL_MOUSE_DISABLE;
     Check(MouIoctl(&state[0].Port, &irp, &stack) == STATUS_SUCCESS && state[0].Port.Enabled == 0,

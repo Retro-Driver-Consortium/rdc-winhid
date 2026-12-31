@@ -34,7 +34,7 @@ def fixture_command(wdk, exe, native):
               "vendor/tvendor.c", "vendor/tvstart.c", "wacom/twacom.c", "wacom/twcdesc.c")],
            *[touch.parent / "core/diag" / name for name in
              ("rdchdiag.c", "snapblk.c", "snapexport.c", "hiddump.c", "rptout.c")],
-           touch.parent / "core/status/rdchstat.c",
+           touch.parent / "core/status/rdchstat.c", touch.parent / "core/status/rdchlive.c", touch.parent / "core/status/rdchreload.c",
            touch.parent / "core/calib/calib.c",
            touch.parent / "core/calib/calibload.c",
            CALIBCAP,
@@ -225,8 +225,9 @@ CAPTURE_MUTATIONS = [
          "    if (!g_DeviceParameters) return;"),
     ]),
     ("hosted-95-driver-entry-set-level", 38, ("legacy",), "SetLevel(RDCH_LEVEL_OFF) == STATUS_SUCCESS", [
-        ("    if (g_DeviceParameters || g_Hosted95) level = ReadFirstDeviceLevel(D);",
-         "    if (g_DeviceParameters) level = ReadFirstDeviceLevel(D);"),
+        # SetDebugLevel's line; ReloadLevel has the same line before #else.
+        ("    if (g_DeviceParameters || g_Hosted95) level = ReadFirstDeviceLevel(D);\n    else\n#endif",
+         "    if (g_DeviceParameters) level = ReadFirstDeviceLevel(D);\n    else\n#endif"),
     ]),
     ("hosted-95-remove-skips-level-wait", 38, ("legacy",), "level_remove_waits == 1", [
         ("        if (g_DeviceParameters || g_Hosted95)\n            KeWaitForSingleObject(&X->LevelReadIdle",

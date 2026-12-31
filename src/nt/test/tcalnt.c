@@ -557,7 +557,12 @@ static void SerialScreen(void)
     CHECK(FitSet && Row(&Serial).cal_valid && !Feed(&Serial, 1) && !Feed(&Serial, 0));
     CHECK(!(Row(&Serial).caps & RDCH_ST_CAP_CAPTURE_READY));
     /* A fit of another speed is not saved for this port. */
+    CHECK(NtCalReload(TRUE));
+    CHECK(Call(&FileA, RDCHCTL_CAL_BEGIN, 1, 2, 1, 0, NULL) == STATUS_DEVICE_BUSY);
+    CHECK(NtCalReload(FALSE));
     CHECK(NT_SUCCESS(Call(&FileA, RDCHCTL_CAL_BEGIN, 1, 2, 1, 0, NULL)) && !Result());
+    /* Its lease keeps a Reload out, and a refused one holds nothing back. */
+    CHECK(!NtCalReload(TRUE));
     i = Token();
     Record(record, 2, 1, 19200, 5);
     CHECK(NT_SUCCESS(Call(&FileA, RDCHCTL_CAL_SAVE, 1, 2, 0, i, record)) && Result() == 8);

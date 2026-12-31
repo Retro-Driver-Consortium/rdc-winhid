@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "t_s9xfak.h"
-#include "../s9xeng.h"
+#include "../s9xview.h"
 
 static unsigned passed, failed;
 static const char *repo, *platdir;
@@ -18,7 +18,15 @@ static const char *repo, *platdir;
 
 #define WIN "C:\\WINDOWS"
 #define SYS WIN "\\SYSTEM"
+/* CHOSEN: every installation goes into a folder the user chose, by its 8.3
+   name (record 0050). */
+#ifdef CHOSEN
+#define INST_NAME "E:\\My Tools\\RDC WinHID"
+#define INST "E:\\MYTOOL~1\\RDCWIN~1"
+#else
+#define INST_NAME "C:\\RDCHID"
 #define INST "C:\\RDCHID"
+#endif
 #define KITROOT "D:\\KIT"
 #ifdef S9X_FAMILY_95
 #define KIT KITROOT "\\95"
@@ -342,6 +350,15 @@ static void kit_sums(void)
         s9x_hash_mem(x->data, x->len, hex);
         sprintf(t + strlen(t), "%s  tools/%s\r\n", hex, x->path + strlen(KITROOT) + 7);
     }
+    for (i = 0; i < 2; i++) {
+        static const char *const texts[2] = { "README.TXT", "SETTINGS.TXT" };
+        struct ffile *x;
+        char hex[65], path[MAX_PATH];
+        sprintf(path, KITROOT "\\%s", texts[i]);
+        if ((x = fake_find(&fk, path)) == 0) continue;
+        s9x_hash_mem(x->data, x->len, hex);
+        sprintf(t + strlen(t), "%s  %s\r\n", hex, texts[i]);
+    }
     fake_text(&fk, KITROOT "\\SHA256.TXT", t);
     free(t);
 }
@@ -383,6 +400,7 @@ static void base(int client_free_i2c)
     env.usb_screens_95 = env.usb_screens_me = 1;
     memset(&opt, 0xff, sizeof(opt));
     memset(&opt.sw, 0, sizeof(opt.sw));
+    opt.folder[0] = 0;
     opt.log_path = 0;
     opt.yes = 1;
     outlen = 0;
@@ -465,6 +483,12 @@ static int run(void)
     fake_reg_written(&fk);
     found_ticked = 0;
     confirms = told = 0;
+#ifdef CHOSEN
+    /* Not with the switches it does not go with. */
+    if (opt.uninstall != 1 && opt.verify != 1) {
+        if (!opt.folder[0]) strcpy(opt.folder, INST_NAME);
+    } else if (!strcmp(opt.folder, INST_NAME)) opt.folder[0] = 0;
+#endif
     rc = s9x_run(&sys, &env, &opt, &ui);
     CHECK(fk.live_allocs == 0, "every allocation released");
     if (fk.live_allocs) fprintf(stderr, "  leaked %ld blocks\n", fk.live_allocs);
@@ -484,6 +508,7 @@ static void reset_opt(void)
 {
     memset(&opt, 0xff, sizeof(opt));
     memset(&opt.sw, 0, sizeof(opt.sw));
+    opt.folder[0] = 0;
     opt.log_path = 0;
     opt.yes = 1;
 }
@@ -491,6 +516,8 @@ static void reset_opt(void)
 static void remove_all(void);
 static const char *removal_left(void);
 static int there(const char *path);
+static int ended(int rc);
+static void restart_windows(void);
 
 static int file_is(const char *path, const char *text)
 {
@@ -1117,9 +1144,9 @@ static void t_kit_checks(void)
     CHECK(rc == 1 && strstr(out, "RDCHID.VXD"), "damaged kit file refused and named");
     CHECK(strstr(fake_log(&fk), "Missing or changed file: " KITREL "RDCHID.VXD"), "the log names the damaged file");
     CHECK(!strcmp(before, after), "damaged kit: nothing written");
-    env.installed_copy = 1;
+    strcpy(env.kitdir, INST_NAME);
     rc = run();
-    env.installed_copy = 0;
+    strcpy(env.kitdir, KIT);
     CHECK(rc == 1 && strstr(out, "This copy of Setup only removes RDC WinHID (/uninstall) and checks it (/verify).") &&
           !strstr(out, "extract the whole package"), "the installed copy says what it is for");
     free(before);
@@ -1345,7 +1372,7 @@ static void t_console_wired(void)
     }
     /* Whole lines: a call commented out does not count. */
     opened = strstr(src, "\n    ui.open = m_open;");
-    flushed = strstr(src, "\n    result = s9x_run(&sys, &env, &opt, &ui);");
+    flushed = strstr(src, "\n        result = s9x_run(&sys, &env, &opt, &ui);");
     CHECK(opened && flushed && opened < flushed, "the entry gives the engine its console opener before the run");
     body = strstr(src, "static HANDLE m_stdout(void)");
     end = body ? strstr(body, "\n}") : 0;
@@ -2904,8 +2931,10 @@ static void t_rdchps_screening(void)
                  ";PLAT: stand-in values, the previous driver was not seen\r\n", 1);
     CHECK(run() == 1, "legacy stand-in line: refused");
 
+#ifndef CHOSEN
     /* A PRE with no device on RDCHID.VXD is stale: the live original is
-       saved instead and comes back at removal. */
+       saved instead and comes back at removal. A chosen folder that has it
+       and no record is somebody's. */
     base(0);
     ps2_snapshot(INST "\\RDCHPS.PRE", "Stale PS/2 Mouse", "", 1);
     rc = run();
@@ -2917,6 +2946,7 @@ static void t_rdchps_screening(void)
     rc = run();
     CHECK(rc == 3 && reg_is(CLASS "Mouse\\0000", "DriverDesc", "Standard PS/2 Port Mouse"),
           "stale PRE: the live original restored, not the stale one");
+#endif
 
     /* An incomplete REG gives way to the BAK beside it. */
     base(0);
@@ -3051,6 +3081,8 @@ static void t_smbus_inf_only_original(void)
 static void kit_app(void)
 {
     fake_text(&fk, KITROOT "\\TOOLS\\RDCHCF32.EXE", "settings program");
+    fake_text(&fk, KITROOT "\\README.TXT", "how to use it");
+    fake_text(&fk, KITROOT "\\SETTINGS.TXT", "every setting");
     /* With the status program and the applet, so that the app tests stop
        through them too. */
     kit_file("RDCHMON.EXE", "status program");
@@ -3268,8 +3300,6 @@ static void put_bytes(const char *path, const unsigned char *b, unsigned long n)
     memcpy(fake_find(&fk, path)->data, b, n);
 }
 
-static int ended(int rc);
-
 static void kit_mon(const char *content)
 {
     kit_file("RDCHMON.EXE", content);
@@ -3431,6 +3461,8 @@ static void t_app_start_menu(void)
     before = fake_snapshot(&fk);
     rc = run();
     CHECK(rc == 3 && file_is(INST "\\RDCHCF32.EXE", "settings program"), "settings program installed");
+    CHECK(file_is(INST "\\README.TXT", "how to use it") && file_is(INST "\\SETTINGS.TXT", "every setting"),
+          "the texts it opens are beside it");
     CHECK(strstr(out, "Add to the Start menu (RDC WinHID): Touchpad settings") != 0, "plan names the item");
     CHECK(strstr(out, "Add to the Start menu (RDC WinHID): RDC WinHID Settings") != 0,
           "plan names the settings item");
@@ -3452,11 +3484,67 @@ static void t_app_start_menu(void)
     after = fake_snapshot(&fk);
     CHECK(rc == 3 && !fake_find(&fk, LINK_PAD) && !fake_find(&fk, LINK_SETTINGS) &&
           !fake_find(&fk, INST "\\RDCHCF32.EXE"), "removal takes the items and the program");
+    CHECK(!fake_find(&fk, INST "\\README.TXT") && !fake_find(&fk, INST "\\SETTINGS.TXT"), "removal takes the texts");
     CHECK(!fake_dir_listed(&fk, GROUP), "the emptied group folder removed");
     CHECK(!strcmp(before, after), "removal with the program restores the original");
     if (strcmp(before, after)) show_diff(before, after);
     free(before);
     free(after);
+
+    /* A text alone, put back: Windows reads none at its start. */
+    base(0);
+    kit_app();
+    synaptics_id();
+    (void)run();
+    restart_windows();
+    reset_opt();
+    (void)run();
+    restart_windows();
+    fake_delete(&fk, INST "\\README.TXT");
+    reset_opt();
+    CHECK(run() == 0 && file_is(INST "\\README.TXT", "how to use it"), "a missing text comes back without a restart");
+
+    /* A package unpacked into the folder keeps its texts. */
+    base(0);
+    kit_app();
+#ifdef CHOSEN
+    /* A chosen folder with files in it is refused, so the package comes to an
+       installation that is there. */
+    (void)run();
+    restart_windows();
+    reset_opt();
+#endif
+    fake_text(&fk, KITROOT "\\README.TXT", "how to use the next one");
+    fake_text(&fk, KITROOT "\\SETTINGS.TXT", "every setting of the next one");
+    kit_sums();
+    {
+        /* The fake disk keeps the two names of a folder apart. */
+        static const char *const name[4] = { "README.TXT", "SETTINGS.TXT", "SHA256.TXT", "TOOLS\\RDCHCF32.EXE" };
+        static const char *const folder[2] = { INST, INST_NAME };
+        unsigned i, k;
+        for (i = 0; i < 4; i++)
+            for (k = 0; k < 2; k++) {
+                char from[MAX_PATH], to[MAX_PATH];
+                const struct ffile *x;
+                sprintf(from, KITROOT "\\%s", name[i]);
+                sprintf(to, "%s\\%s", folder[k], name[i]);
+                x = fake_find(&fk, from);
+                fake_file(&fk, to, x->data, x->len);
+            }
+    }
+    strcpy(env.kitroot, INST_NAME);
+    rc = run();
+    CHECK(ended(rc) && there(INST "\\RDCHCF32.EXE") && file_is(INST "\\README.TXT", "how to use the next one"),
+          "the package's own text stays");
+#ifndef CHOSEN
+    CHECK(!file_has(INST "\\RDCH9X.REC", "\\README.TXT"), "the package's own text is not recorded");
+#endif
+    reset_opt();
+    opt.uninstall = 1;
+    rc = run();
+    CHECK(rc == 3 && file_is(INST "\\README.TXT", "how to use the next one") &&
+          file_is(INST "\\SETTINGS.TXT", "every setting of the next one"), "a removal leaves the package's own texts");
+    strcpy(env.kitroot, KITROOT);
 
     /* No device type: the program and its settings item alone. */
     base(0);
@@ -4482,10 +4570,11 @@ static void other_setup_removes(void)
     memset(&o, 0xff, sizeof(o));
     memset(&o.sw, 0, sizeof(o.sw));
     o.log_path = 0;
+    o.serial_choice[0] = o.folder[0] = 0;
     o.yes = 1;
     o.uninstall = 1;
     o.purge = 1;
-    s9x_run(&sys, &env, &o, &ui);
+    CHECK(s9x_run(&sys, &env, &o, &ui) == 3, "consent: the other Setup removes it");
     /* The other Setup is its own process in life; here it took the log's
        table, which the run under test still writes through. */
     {
@@ -5569,6 +5658,801 @@ static void t_smbus_removal_stopped(void)
           "a controller the user unbound is left unbound by the removal");
 }
 
+/* An update over an older version names its entry in Add/Remove Programs anew
+   under the same key; the removal leaves none. */
+static unsigned arp_entries(void)
+{
+    static const char *const path[] = { "Software", "Microsoft", "Windows", "CurrentVersion", "Uninstall" };
+    struct fkey *k = &fk.hklm;
+    unsigned i, n = 0;
+    for (i = 0; k && i < sizeof(path) / sizeof(path[0]); i++)
+        for (k = k->child; k && _stricmp(k->name, path[i]); k = k->next) {}
+    for (k = k ? k->child : 0; k; k = k->next) n += !_strnicmp(k->name, "RDC", 3);
+    return n;
+}
+
+/* ---- the folder the user chooses (record 0050) ---- */
+#define OWN "E:\\Own programs\\RDC"
+#define OWN_BRIEF "E:\\OWNPRO~1\\RDC"
+#define OWN_KEY "Software\\RDC\\WinHid Setup"
+
+static const struct s9x_ui *paged;      /* the run has the window */
+
+/* Straight to the run, whatever folder the other tests use. */
+static int run_dir(const char *dir)
+{
+    int rc;
+    outlen = 0;
+    out[0] = 0;
+    fake_reg_written(&fk);
+    strcpy(opt.folder, dir);
+    rc = s9x_run(&sys, &env, &opt, paged ? paged : &ui);
+    CHECK(fk.live_allocs == 0, "folder: every allocation released");
+    fk.live_allocs = 0;
+    return rc;
+}
+
+static int says_folder(enum setup_folder_code code, const char *dir)
+{
+    return strstr(out, setup_folder_sentence(code)) && strstr(out, dir);
+}
+
+static void to_remove(void)
+{
+    reset_opt();
+    opt.uninstall = 1;
+}
+
+/* A file of Setup's in the default folder. */
+static int in_default(void)
+{
+    unsigned i;
+    for (i = 0; i < FMAX_FILES; i++)
+        if (fk.files[i].used && !_strnicmp(fk.files[i].path, "C:\\RDCHID\\", 10)) return 1;
+    return 0;
+}
+
+static int in_own(void)
+{
+    unsigned i;
+    for (i = 0; i < FMAX_FILES; i++)
+        if (fk.files[i].used && (!_strnicmp(fk.files[i].path, OWN_BRIEF "\\", sizeof(OWN_BRIEF)) ||
+                                 !_strnicmp(fk.files[i].path, OWN "\\", sizeof(OWN)))) return 1;
+    return 0;
+}
+
+static void t_folder_chosen(void)
+{
+    char *first, *before, *after;
+    int rc;
+
+    base(0);
+    restart_windows();
+    first = fake_snapshot(&fk);
+    opt.list = 1;
+    rc = run_dir(OWN);
+    CHECK(strstr(out, "Install in: " OWN) != 0, "folder: the plan names it");
+    after = fake_snapshot(&fk);
+    CHECK(!strcmp(first, after), "folder: /list writes nothing");
+    free(after);
+    reset_opt();
+    rc = run_dir(OWN);
+    CHECK(rc == 3 && reg_is(OWN_KEY, "Folder", OWN) && reg_is(OWN_KEY, "Short", OWN_BRIEF),
+          "folder: installed, both names written");
+    CHECK(there(OWN_BRIEF "\\SETUP.EXE") && there(OWN_BRIEF "\\RDCH9X.REC") && !in_default(),
+          "folder: all of it is there, nothing in the default one");
+    CHECK(reg_is(S9X_UNINSTALL_KEY, "UninstallString", OWN_BRIEF "\\SETUP.EXE /uninstall"),
+          "folder: the remover's command has no blank");
+    restart_windows();
+
+    before = fake_snapshot(&fk);
+    reset_opt();
+    rc = run_dir("E:\\Other");
+    CHECK(rc == 1 && says_folder(FOLDER_MOVE, OWN), "folder: another one is refused once installed");
+    reset_opt();
+    rc = run_dir("C:\\RDCHID");
+    CHECK(rc == 1 && says_folder(FOLDER_MOVE, OWN), "folder: and so is the default");
+    after = fake_snapshot(&fk);
+    CHECK(!strcmp(before, after), "folder: a refusal writes nothing");
+    free(before);
+    free(after);
+
+    reset_opt();
+    rc = run_dir(OWN_BRIEF);
+    CHECK(ended(rc) && reg_is(OWN_KEY, "Folder", OWN), "folder: its 8.3 name is the same folder");
+    restart_windows();
+    reset_opt();
+    rc = run_dir("");
+    CHECK(ended(rc) && !in_default(), "folder: an update finds it by itself");
+    restart_windows();
+
+    /* An old registry was put back: the folder with the record is known again
+       when the user names it, and only then. */
+    fake_reg_delete_tree(&fk, 0, OWN_KEY);
+    reset_opt();
+    opt.list = 1;
+    rc = run_dir("E:\\Other");
+    CHECK(rc == 0 && strstr(out, "Install in: E:\\Other"), "folder: with an old registry another one can be named");
+    fk.look_says = S9X_LOOK_NO_DISK;
+    reset_opt();
+    rc = run_dir(OWN);
+    CHECK(rc == 1 && says_folder(FOLDER_NO_DISK, OWN), "folder: a record does not make a disk one to install on");
+    fk.look_says = 0;
+    reset_opt();
+    rc = run_dir(OWN);
+    CHECK(ended(rc) && reg_is(OWN_KEY, "Folder", OWN) && reg_is(OWN_KEY, "Short", OWN_BRIEF) && !in_default(),
+          "folder: with an old registry the one with the record is taken up again");
+    restart_windows();
+
+    /* A copy of the disk gave it another 8.3 name: the record's paths are wrong. */
+    fake_reg_str(&fk, OWN_KEY, "Short", "E:\\OWNPRO~2\\RDC");
+    to_remove();
+    rc = run_dir("");
+    CHECK(rc == 1 && says_folder(FOLDER_RENAMED, "E:\\OWNPRO~2\\RDC"), "folder: another 8.3 name is refused");
+    fake_reg_str(&fk, OWN_KEY, "Short", OWN_BRIEF);
+    /* Its disk is not there. */
+    fk.look_says = S9X_LOOK_NO_DISK;
+    rc = run_dir("");
+    CHECK(rc == 1 && says_folder(FOLDER_GONE, OWN), "folder: a disk that is gone is named");
+    /* Unless Setup runs from the folder with the record: the registry is an
+       old one then. */
+    strcpy(env.kitdir, OWN_BRIEF);
+    fake_reg_str(&fk, OWN_KEY, "Folder", "F:\\Before");
+    opt.verify = 1;
+    opt.uninstall = -1;
+    opt.nopause = -1;
+    rc = run_dir("");
+    CHECK(ended(rc), "folder: the copy in it finds its own record");
+    to_remove();
+    fake_reg_str(&fk, OWN_KEY, "Folder", OWN);
+    strcpy(env.kitdir, KIT);
+    fk.look_says = 0;
+    rc = run_dir(OWN);
+    CHECK(rc == 1, "folder: /dir= does not go with /uninstall");
+
+    to_remove();
+    opt.purge = 1;
+    strcpy(env.kitdir, OWN_BRIEF);
+    rc = run_dir("");
+    strcpy(env.kitdir, KIT);
+    CHECK(rc == 3 && !fake_key_exists(&fk, 0, "Software\\RDC"), "folder: removed, its name last");
+    after = fake_snapshot(&fk);
+    CHECK(!strcmp(first, after), "folder: the removal leaves all as it was");
+    if (strcmp(first, after)) show_diff(first, after);
+    free(first);
+    free(after);
+}
+
+static void t_folder_refused(void)
+{
+    static const struct { const char *dir; enum setup_folder_code code; } bad[] = {
+        { WIN, FOLDER_WINDOWS }, { WIN "\\RDC", FOLDER_WINDOWS }, { SYS "\\RDC", FOLDER_WINDOWS }
+    };
+    static const struct { int says; enum setup_folder_code code; } disk[] = {
+        { S9X_LOOK_HELD, FOLDER_HELD }, { S9X_LOOK_NO_DISK, FOLDER_NO_DISK }, { S9X_LOOK_FAIL, FOLDER_UNREAD }
+    };
+    char *before, *after, shown[S9X_PATH];
+    static struct s9x_eng e;
+    unsigned i;
+    int fixed;
+
+    base(0);
+    before = fake_snapshot(&fk);
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        reset_opt();
+        CHECK(run_dir(bad[i].dir) == 1 && says_folder(bad[i].code, bad[i].dir), "folder: not in Windows' own");
+    }
+    for (i = 0; i < sizeof(disk) / sizeof(disk[0]); i++) {
+        fk.look_says = disk[i].says;
+        reset_opt();
+        CHECK(run_dir(OWN) == 1 && says_folder(disk[i].code, OWN), "folder: what the disk says");
+        reset_opt();
+        opt.list = 1;
+        CHECK(run_dir("") == 0, "folder: the default needs no look");
+    }
+    fk.look_says = 0;
+    /* Files a power cut brought back empty are nobody's. */
+    fake_text(&fk, OWN_BRIEF "\\RDCHPS.SET", "");
+    fake_text(&fk, OWN_BRIEF "\\PKG\\RDCHID.VXD", "");
+    reset_opt();
+    opt.list = 1;
+    CHECK(run_dir(OWN) == 0, "folder: emptied files do not hold it");
+    fake_text(&fk, OWN_BRIEF "\\NOTES.TXT", "mine");
+    fake_text(&fk, OWN_BRIEF "\\RDCH9X.REC", "");
+    reset_opt();
+    CHECK(run_dir(OWN) == 1 && says_folder(FOLDER_HELD, OWN), "folder: one with something in it does");
+    fake_delete(&fk, OWN_BRIEF "\\RDCHPS.SET");
+    fake_delete(&fk, OWN_BRIEF "\\PKG\\RDCHID.VXD");
+    fake_delete(&fk, OWN_BRIEF "\\NOTES.TXT");
+    fake_delete(&fk, OWN_BRIEF "\\RDCH9X.REC");
+    fk.longest = 12;
+    reset_opt();
+    CHECK(run_dir(OWN) == 1 && says_folder(FOLDER_SHORT, OWN), "folder: a disk with 8.3 names alone");
+    fk.longest = 0;
+    after = fake_snapshot(&fk);
+    CHECK(!strcmp(before, after), "folder: no refusal writes");
+
+    /* The page's calls. */
+    reset_opt();
+    opt.folder[0] = 0;
+    memset(&e, 0, sizeof(e));
+    e.sys = &sys;
+    e.env = &env;
+    e.opt = &opt;
+    CHECK(s9x_find_folder(&e) && !strcmp(s9x_folder_shown(&e, &fixed), "C:\\RDCHID") && !fixed,
+          "folder page: the default is offered");
+    CHECK(s9x_folder_default(&e, shown, sizeof(shown)) && !strcmp(shown, "C:\\RDCHID"), "folder page: the suggested one");
+    CHECK(s9x_folder_choose(&e, OWN "\\") == FOLDER_TAKEN && !strcmp(s9x_folder_shown(&e, &fixed), OWN),
+          "folder page: another is taken");
+    CHECK(s9x_folder_choose(&e, WIN) == FOLDER_WINDOWS && s9x_folder_choose(&e, "x") == FOLDER_NAME &&
+          !strcmp(s9x_folder_shown(&e, &fixed), OWN) && !strcmp(e.recpath, OWN "\\RDCH9X.REC"),
+          "folder page: a refused one leaves the choice before");
+    CHECK(s9x_find_folder(&e) && !strcmp(e.folder, OWN), "folder page: read again, the choice stays");
+    free(after);
+    after = fake_snapshot(&fk);
+    CHECK(!strcmp(before, after), "folder page: nothing is written");
+    free(before);
+    free(after);
+}
+
+/* Stopped at every change of a first installation in it, and of its removal. */
+static void t_folder_stopped(void)
+{
+    unsigned long k;
+    int removing, way, tried = 0, bad = 0;
+    for (removing = 0; removing < 2; removing++)
+        for (k = 1; k < 4000; k++) {
+            char *first, *after;
+            const char *why = 0;
+            int rc, crashed;
+            way = (int)(k % 3);
+            base(0);
+            restart_windows();
+            first = fake_snapshot(&fk);
+            if (removing) {
+                run_dir(OWN);
+                restart_windows();
+                to_remove();
+            }
+            fk.crash_after = k;
+            fk.changes = 0;
+            run_dir(removing ? "" : OWN);
+            crashed = fk.crashed;
+            fake_power_on(&fk);
+            restart_windows();
+            if (crashed) {
+                tried++;
+                reset_opt();
+                /* Again; without the switch; with another folder. */
+                rc = run_dir(way == 0 ? OWN : way == 1 ? "" : "E:\\Other");
+                if (way == 2 && rc == 1) {
+                    if (!says_folder(FOLDER_MOVE, OWN)) why = "refused for another reason";
+                    reset_opt();
+                    rc = run_dir("");
+                    if (in_default()) why = "a part of it is in the default folder";
+                } else if (way == 2 && in_own()) why = "a part of it is left in the first folder";
+                if (!ended(rc)) why = "not finished";
+                restart_windows();
+                to_remove();
+                opt.purge = 1;
+                rc = run_dir("");
+                /* What the stop left of a save of an INI file, and Windows' own
+                   copy of the INF of a stopped job, is so in any folder. */
+                fake_delete(&fk, WIN "\\INF\\OTHER\\RDCMOU.INF");
+                fake_delete(&fk, WIN "\\INF\\OTHER\\RDCMOU.PNF");
+                fake_delete(&fk, WIN "\\SYSTEM.~IN");
+                fake_delete(&fk, WIN "\\WIN.~IN");
+                after = fake_snapshot(&fk);
+                if (!why && (rc != 3 || strcmp(first, after))) {
+                    why = "not removed whole";
+                    if (bad < 2 && rc == 3) show_diff(first, after);
+                }
+                free(after);
+                if (why && bad++ < 4)
+                    fprintf(stderr, "  removing %d way %d stopped at change %lu: %s\n%s\n", removing, way, k, why, out);
+            }
+            free(first);
+            if (!crashed) break;
+        }
+    printf("  a chosen folder: %d stops\n", tried);
+    CHECK(tried > 200 && !bad, "folder: stopped anywhere, it is finished and removed whole");
+}
+
+/* ---- the pages of the window (s9xtalk.c, s9xview.c) ---- */
+static struct {
+    /* What the user does: the task, the kinds to tick and to clear, the folder,
+       where he goes back once, and where he leaves. */
+    int task, purge;
+    unsigned tick, untick;              /* 1 << enum wiz_kind */
+    const char *folder;
+    int back_at, leave_at, look, change;
+    /* What the pages showed. */
+    char shown[64];
+    struct wiz_state state;
+    struct wiz_devices devices;
+    struct wiz_plan plan;
+    struct wiz_result result;
+    struct wiz_stop stop;
+    int folder_code, restarts, asks, asks_open, steps[40];
+    unsigned step_count, promised;
+} pg;
+
+static int pg_page(char name)
+{
+    size_t n = strlen(pg.shown);
+    if (n + 1 < sizeof(pg.shown)) pg.shown[n] = name;
+    if (pg.back_at == name) {
+        pg.back_at = 0;
+        return WA_BACK;
+    }
+    return pg.leave_at == name ? WA_CANCEL : WA_NEXT;
+}
+
+static int pg_start(struct wiz_state *s)
+{
+    int a = pg_page('S');
+    pg.state = *s;
+    if (pg.task >= 0) s->task = (BYTE)pg.task;
+    return a;
+}
+
+static void pg_look(void) {}
+
+static int pg_choose(struct wiz_devices *d)
+{
+    unsigned i, bit;
+    int a;
+    if (pg.look) {
+        pg.look = 0;
+        return WA_LOOK;
+    }
+    a = pg_page('D');
+    pg.devices = *d;
+    for (i = 0; i < d->rows; i++) {
+        bit = 1U << d->row[i].kind;
+        if ((pg.tick & bit) && !d->row[i].on && !d->row[i].locked) d->row[i].on = 1;
+        else if ((pg.untick & bit) && d->row[i].on && !d->row[i].locked) d->row[i].on = 0;
+        else continue;
+        d->ticked(d, i);
+    }
+    return a;
+}
+
+static int pg_folder(struct wiz_folder *f)
+{
+    int a = pg_page('F');
+    CHECK(f->judge(f, "C:\\WINDOWS\\X") == WD_WINDOWS && f->judge(f, "C:") == WD_NAME, "pages: the folder is judged by codes");
+    pg.folder_code = f->judge(f, pg.folder ? pg.folder : f->path);
+    return a;
+}
+
+static int pg_check(struct wiz_plan *p)
+{
+    int a = pg_page('C');
+    pg.plan = *p;
+    if (pg.purge) p->purge = 1;
+    if (a == WA_NEXT && pg.change) {
+        /* While the page is open. */
+        pg.change = 0;
+        fake_reg_str(&fk, CLASS "Mouse\\0000", "InfSection", "PS2_Other_Inst");
+    }
+    return a;
+}
+
+static void pg_changed(void) { pg_page('!'); }
+static void pg_work(int task, unsigned steps) { (void)task; pg.promised = steps; }
+static void pg_step(int step, int kind, int twin)
+{
+    (void)kind; (void)twin;
+    if (pg.step_count < 40) pg.steps[pg.step_count++] = step;
+}
+static void pg_asks(int on) { pg.asks_open += on ? 1 : -1; pg.asks++; }
+static int pg_finish(struct wiz_result *r) { pg_page('E'); pg.result = *r; return WA_RESTART; }
+static int pg_stop(struct wiz_stop *s) { pg_page('X'); pg.stop = *s; return WA_CANCEL; }
+static void pg_restart(void *ctx) { (void)ctx; pg.restarts++; }
+static void pg_settings(void *ctx, const char *folder) { (void)ctx; (void)folder; }
+
+static int run_pages(void)
+{
+    static const struct s9x_pages pages = { pg_start, pg_look, pg_choose, pg_folder, pg_check, pg_changed, pg_work,
+                                            pg_step, pg_asks, pg_finish, pg_stop, pg_restart, pg_settings };
+    static struct s9x_ui window;
+    int rc;
+    opt.yes = -1;
+    window = ui;
+    window.pages = &pages;
+    window.choose = 0;
+    window.confirm = 0;
+    paged = &window;
+    rc = run_dir("");
+    paged = 0;
+    CHECK(!pg.asks_open, "pages: each asks(1) has its end");
+    return rc;
+}
+
+static void pg_zero(int task)
+{
+    memset(&pg, 0, sizeof(pg));
+    pg.task = task;
+}
+
+static const struct wiz_item *has(const struct wiz_item *v, unsigned n, int what, int thing, int kind)
+{
+    for (; n--; v++) if (v->what == what && v->thing == thing && (thing != WH_DEVICE || v->kind == kind)) return v;
+    return 0;
+}
+
+static const struct wiz_row *row_is(int kind)
+{
+    unsigned i;
+    for (i = 0; i < pg.devices.rows; i++) if (pg.devices.row[i].kind == kind) return &pg.devices.row[i];
+    return 0;
+}
+
+static void t_pages_first(void)
+{
+    char *before, *after;
+    const struct wiz_row *r;
+    int rc;
+    unsigned i;
+
+    base(0);
+    before = fake_snapshot(&fk);
+    pg_zero(-1);
+    pg.leave_at = 'D';
+    rc = run_pages();
+    after = fake_snapshot(&fk);
+    CHECK(rc == 1 && !strcmp(pg.shown, "SD") && !strcmp(before, after), "pages: left on the devices, nothing written");
+    CHECK(pg.state.was == WW_NOTHING && pg.state.task == WT_INSTALL && !strcmp(pg.state.package, RDCH_PRODUCT_VERSION),
+          "pages: nothing is installed");
+    r = row_is(WK_PS2);
+    CHECK(r && r->found == WF_FOUND && !r->on && !r->locked && r->count == 1 && r->id[0] && r->place[0] && r->files[0],
+          "pages: the PS/2 row, found and not ticked");
+    r = row_is(WK_I2C);
+    CHECK(r && r->found == WF_MISSING && r->locked && r->reason == WR_NO_I2C, "pages: no I2C controller");
+    r = row_is(WK_SCREEN);
+#ifdef S9X_FAMILY_95
+    CHECK(r && r->locked && r->reason, "pages: a USB row says what it needs");
+#else
+    CHECK(r && r->locked, "pages: a USB row with no device");
+#endif
+    CHECK(row_is(WK_SERIAL) && row_is(WK_SERIAL)->found == WF_BLIND, "pages: the serial row");
+    free(after);
+
+    reset_opt();
+    pg_zero(-1);
+    pg.tick = 1U << WK_PS2;
+    pg.look = 1;
+    pg.back_at = 'C';
+    pg.folder = OWN;
+    rc = run_pages();
+    CHECK(rc == 3 && !strcmp(pg.shown, "SDFCFCE") && pg.folder_code == WD_GOOD && pg.restarts == 1,
+          "pages: installed, with one step back");
+    CHECK(!pg.result.can_open, "pages: Settings are not offered before the restart");
+    CHECK(there(OWN_BRIEF "\\RDCH9X.REC") && !in_default(), "pages: in the folder of the page");
+    CHECK(has(pg.plan.item, pg.plan.items, WP_INSTALL, WH_DEVICE, WK_PS2) &&
+          has(pg.plan.item, pg.plan.items, WP_INSTALL, WH_PROGRAMS, 0) &&
+          has(pg.plan.item, pg.plan.items, WP_INSTALL, WH_FOLDER, 0) && pg.plan.can_back &&
+          (pg.plan.notes & WN_RESTART) && (pg.plan.notes & WN_SILENT) && !(pg.plan.notes & WN_ASK_SPARE),
+          "pages: the plan as items and notes");
+    CHECK(!has(pg.plan.item, pg.plan.items, WP_REMOVE, WH_DEVICE, WK_SERIAL) &&
+          !has(pg.result.item, pg.result.items, WI_GIVEN_BACK, WH_DEVICE, WK_SERIAL),
+          "pages: no serial screen is removed where there was none");
+    CHECK(pg.result.outcome == WO_DONE && pg.result.restart && !pg.result.nothing_changed &&
+          has(pg.result.item, pg.result.items, WI_DONE, WH_DEVICE, WK_PS2) && pg.asks > 0, "pages: the result");
+    for (i = 1; i < pg.step_count; i++)
+        CHECK(pg.steps[i] >= pg.steps[i - 1] && (pg.promised & (1U << pg.steps[i])), "pages: the steps go forward");
+    free(before);
+
+    reset_opt();
+    /* The plan of /vxdonly has no devices to choose. */
+    base(0);
+    pg_zero(-1);
+    pg.leave_at = 'C';
+    opt.vxdonly = 1;
+    rc = run_pages();
+    CHECK(rc == 1 && !strcmp(pg.shown, "C") && !pg.plan.can_back, "pages: /vxdonly begins with its plan");
+}
+
+/* An old registry was put back: the folder page finds the installation, and
+   the first page comes again with it. */
+static void t_pages_old_registry(void)
+{
+    int rc;
+    base(0);
+    rc = run_dir(OWN);
+    CHECK(rc == 3, "old registry: installed");
+    restart_windows();
+    fake_reg_delete_tree(&fk, 0, OWN_KEY);
+    reset_opt();
+    pg_zero(-1);
+    pg.tick = 1U << WK_PS2;
+    pg.folder = OWN;
+    pg.leave_at = 'C';
+    rc = run_pages();
+    CHECK(rc == 1 && !strcmp(pg.shown, "SDFSDC") && pg.folder_code == WD_GOOD && pg.state.was == WW_SAME &&
+          pg.state.task == WT_CHANGE && !strcmp(pg.state.folder, OWN), "old registry: found on the folder page");
+    /* The same with a removal that was cut. */
+    fake_reg_str(&fk, OWN_KEY, "Folder", OWN);
+    fake_reg_str(&fk, OWN_KEY, "Short", OWN_BRIEF);
+    to_remove();
+    fk.crash_after = 12;
+    fk.changes = 0;
+    run_dir("");
+    CHECK(fk.crashed, "old registry: the removal is cut");
+    fake_power_on(&fk);
+    restart_windows();
+    fake_reg_delete_tree(&fk, 0, OWN_KEY);
+    reset_opt();
+    pg_zero(-1);
+    pg.tick = 1U << WK_PS2;
+    pg.folder = OWN;
+    rc = run_pages();
+    CHECK(ended(rc) && !strncmp(pg.shown, "SDFSC", 5) && pg.state.was == WW_CUT_REMOVE && pg.plan.task == WT_REMOVE &&
+          !there(OWN_BRIEF "\\RDCH9X.REC"), "old registry: a removal that was cut is finished");
+}
+
+/* A device that came after the installation: Change offers it, a repair and an
+   update leave it alone. */
+static void t_pages_new_device(void)
+{
+    static const int tasks[] = { WT_REPAIR, WT_CHANGE };
+    int k, rc;
+    for (k = 0; k < 2; k++) {
+        base(0);
+        opt.yes = 1;
+        rc = run();
+        CHECK(rc == 3, "new device: installed without it");
+        restart_windows();
+#ifdef S9X_FAMILY_95
+        wdmkit();
+#endif
+        fake_device(&fk, UDEV, UIDS, 1);
+        usb_plugged = 1;
+        reset_opt();
+        pg_zero(tasks[k]);
+        pg.leave_at = 'C';
+        run_pages();
+        CHECK((has(pg.plan.item, pg.plan.items, WP_INSTALL, WH_DEVICE, WK_GAMEPAD) ||
+               has(pg.plan.item, pg.plan.items, WP_INSTALL, WH_DEVICE, WK_SCREEN)) == 0,
+              "new device: nothing is taken that was not asked for");
+        CHECK(pg.plan.task == tasks[k], "new device: the task");
+    }
+    usb_plugged = 0;
+#ifndef S9X_FAMILY_95
+    /* Also one of a kind that is installed. */
+    base(0);
+    opt.yes = 1;
+    rc = run();
+    restart_windows();
+    touch_pad(1);
+    reset_opt();
+    pg_zero(WT_REPAIR);
+    rc = run_pages();
+    CHECK(ended(rc) && !fake_find(&fk, WIN "\\SYSTEM32\\DRIVERS\\RDCUTPAD.SYS"), "new device: no driver for another pad");
+#endif
+}
+
+/* /yes with an /add: says that it left a kind out only where nothing is
+   installed for it: not on an I2C bus that cannot be listed, and not where the
+   part for USB screens goes in without one. */
+static void blind_base(void);
+static void t_asked_missing(void)
+{
+    static const struct { int kind; const char *route; } bus[] = {
+        { RK_K_TOUCHPAD, "TOUCHPAD:I2C_POINTER" }, { RK_K_MOUSE, "MOUSE:I2C_POINTER" },
+        { RK_K_TOUCH, "TOUCH:I2C_DIGITIZER" }, { RK_K_KEYBOARD, "KEYBOARD:I2C_KEYBOARD" }
+    };
+    unsigned i;
+    int rc;
+    base(0);
+#ifdef S9X_FAMILY_95
+    wdmkit();
+#endif
+    opt.yes = 1;
+    add_kinds(RK_BIT(RK_K_MOUSE) | RK_BIT(RK_K_TOUCH) | RK_BIT(RK_K_KEYBOARD));
+    rc = run();
+    CHECK(rc == 3 && strstr(out, "Not found, so not installed: KEYBOARD") &&
+          !strstr(out, "Not found, so not installed: MOUSE"), "/add: names what is not here");
+    CHECK(there(SYS "32\\DRIVERS\\RDCTOUCH.SYS") && !strstr(out, "Not found, so not installed: TOUCH"),
+          "/add: the part for USB screens is installed, and not called missing");
+    for (i = 0; i < sizeof(bus) / sizeof(bus[0]); i++) {
+        blind_base();
+        opt.yes = 1;
+        add_kinds(RK_BIT(bus[i].kind));
+        rc = run();
+        CHECK(rc == 3 && there(SYS "\\PLAT.VXD") && file_has(REC, bus[i].route) &&
+              !strstr(out, "Not found, so not installed"), bus[i].route);
+    }
+}
+
+static void t_pages_second(void)
+{
+    char *before, *after;
+    int rc;
+
+    base(0);
+    restart_windows();
+    before = fake_snapshot(&fk);
+    opt.yes = 1;
+    run_dir("");
+    restart_windows();
+
+    reset_opt();
+    pg_zero(-1);
+    pg.leave_at = 'S';
+    run_pages();
+    CHECK(pg.state.was == WW_SAME && pg.state.task == WT_CHANGE &&
+          has(pg.state.item, pg.state.items, 0, WH_DEVICE, WK_PS2) && !strcmp(pg.state.folder, "C:\\RDCHID"),
+          "pages: what is installed");
+    /* A repair puts a file in place again and has no page of devices. */
+    fake_delete(&fk, WIN "\\SYSTEM\\RDCHID.VXD");
+    reset_opt();
+    pg_zero(WT_REPAIR);
+    rc = run_pages();
+    CHECK(ended(rc) && !pg.state.no_repair && !strcmp(pg.shown, "SCE") && pg.plan.task == WT_REPAIR && !pg.plan.nothing &&
+          has(pg.plan.item, pg.plan.items, WP_AGAIN, WH_DEVICE, WK_PS2), "pages: a repair asks for no device");
+    CHECK(there(WIN "\\SYSTEM\\RDCHID.VXD"), "pages: a repair brings a file back");
+    restart_windows();
+    /* An older version. */
+    {
+        struct s9x_rec old;
+        CHECK(s9x_rec_read(&sys, "C:\\RDCHID\\RDCH9X.REC", &old) == S9X_OK && s9x_set(&sys, &old.version, "0.0.1.0") &&
+              s9x_rec_write(&sys, "C:\\RDCHID\\RDCH9X.REC", &old) == S9X_OK, "pages: a record of an older version");
+        s9x_rec_free(&sys, &old);
+    }
+    reset_opt();
+    pg_zero(-1);
+    rc = run_pages();
+    CHECK(ended(rc) && !(pg.plan.notes & WN_RESTART) && pg.state.was == WW_OLDER && !strcmp(pg.shown, "SCE") && pg.plan.task == WT_UPDATE &&
+          has(pg.plan.item, pg.plan.items, WP_AGAIN, WH_DEVICE, WK_PS2) && !strcmp(pg.plan.from, "0.0.1.0"),
+          "pages: an update asks for no device");
+    restart_windows();
+
+    /* The row cleared: with nothing left that is the removal. */
+    reset_opt();
+    pg_zero(WT_CHANGE);
+    pg.untick = 0xffff;
+    pg.leave_at = 'C';
+    rc = run_pages();
+    CHECK(rc == 1 && !strcmp(pg.shown, "SDC") && pg.plan.task == WT_REMOVE, "pages: nothing ticked is the removal");
+
+    /* Changed while the plan was read: asked again. */
+    reset_opt();
+    pg_zero(WT_REMOVE);
+    pg.leave_at = '!';
+    pg.purge = 1;
+    rc = run_pages();
+    after = fake_snapshot(&fk);
+    CHECK(rc == 3 && !strcmp(pg.shown, "SCE") && pg.result.task == WT_REMOVE &&
+          has(pg.result.item, pg.result.items, WI_GIVEN_BACK, WH_DEVICE, WK_PS2) &&
+          !fake_key_exists(&fk, 0, S9X_SETTINGS_KEY), "pages: removed, with its settings");
+    CHECK(!strcmp(before, after), "pages: all is as it was before");
+    if (strcmp(before, after)) show_diff(before, after);
+    free(before);
+    free(after);
+}
+
+static void t_pages_changed(void)
+{
+    base(0);
+    pg_zero(-1);
+    pg.tick = 1U << WK_PS2;
+    pg.change = 1;
+    run_pages();
+    CHECK(!strcmp(pg.shown, "SDFC!CE"), "pages: a system that changed goes back to the plan");
+}
+
+/* A first installation cut anywhere is finished or taken back by the pages. */
+static void t_pages_cut(void)
+{
+    unsigned long k;
+    int tried = 0, bad = 0;
+    for (k = 1; k < 4000; k += 5) {
+        char *before, *after;
+        const char *why = 0;
+        int rc, crashed;
+        base(0);
+        restart_windows();
+        before = fake_snapshot(&fk);
+        opt.yes = 1;
+        fk.crash_after = k;
+        fk.changes = 0;
+        run_dir("");
+        crashed = fk.crashed;
+        fake_power_on(&fk);
+        restart_windows();
+        if (crashed) {
+            tried++;
+            reset_opt();
+            pg_zero(-1);
+            pg.leave_at = 'S';
+            run_pages();
+            if (pg.state.was == WW_CUT_INSTALL) {
+                if (pg.state.no_undo) why = "the first installation cannot be undone";
+                else if (pg.state.task != WT_FINISH) why = "finishing is not offered";
+                reset_opt();
+                pg_zero(k % 2 ? WT_UNDO : WT_FINISH);
+                rc = run_pages();
+                if (!why && (rc != 3 || strcmp(pg.shown, "SCE"))) why = "the task did not end";
+                if (!why && k % 2 && there("C:\\RDCHID\\RDCH9X.REC")) why = "a record is left";
+                if (!why && !(k % 2)) {
+                    restart_windows();
+                    reset_opt();
+                    pg_zero(-1);
+                    pg.leave_at = 'S';
+                    run_pages();
+                    if (pg.state.was != WW_SAME) why = "it is still cut";
+                }
+            } else if (pg.state.was != WW_NOTHING && pg.state.was != WW_SAME) why = "an unknown state";
+            if (why && bad++ < 4) fprintf(stderr, "  pages: stopped at change %lu: %s (%s)\n", k, why, pg.shown);
+        }
+        after = fake_snapshot(&fk);
+        free(after);
+        free(before);
+        if (!crashed) break;
+    }
+    printf("  pages after a cut: %d stops\n", tried);
+    CHECK(tried > 40 && !bad, "pages: a cut first installation is finished or undone");
+}
+
+/* Every line the engine can report has its codes. */
+static void t_pages_lines(void)
+{
+    static const char *const files[] = { "s9xapp.c", "s9xapply.c", "s9xfile.c", "s9xjoy.c", "s9xrem.c", "s9xrun.c" };
+    static const char *const calls[] = { "s9x_name(e, \"", "still_to_do(e, \"" };
+    char path[400], line[200];
+    unsigned i, j, n = 0, bare = 0;
+    unsigned char is, cause;
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        char *text, *p;
+        sprintf(path, "%s/src/vxd/installer", repo);
+        text = load(path, files[i]);
+        CHECK(text != 0, "lines: the source is read");
+        if (!text) continue;
+        for (j = 0; j < 2; j++)
+            for (p = text; (p = strstr(p, calls[j])) != 0; ) {
+                size_t k = 0;
+                p += strlen(calls[j]);
+                while (p[k] && p[k] != '"' && k + 1 < sizeof(line)) { line[k] = p[k]; k++; }
+                line[k] = 0;
+                n++;
+                if (!s9x_view_line(line, &is, &cause)) {
+                    fprintf(stderr, "  no code: %s\n", line);
+                    bare++;
+                }
+            }
+        free(text);
+    }
+    CHECK(n > 60, "lines: they were found");
+    CHECK(!bare, "lines: each line of the report has a code");
+}
+
+static void t_arp_update(void)
+{
+    static const char *const old[] = { "RDC WinHID", "RDC WinHID 0.0.1.0" };
+    unsigned i;
+    int rc;
+
+    for (i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
+        base(0);
+        run();
+        restart_windows();
+        fake_reg_str(&fk, S9X_UNINSTALL_KEY, "DisplayName", old[i]);
+        reset_opt();
+        opt.upgrade = i & 1;
+        run();
+        CHECK(reg_is(S9X_UNINSTALL_KEY, "DisplayName", "RDC WinHID " RDCH_PRODUCT_VERSION) &&
+              reg_is(S9X_UNINSTALL_KEY, "UninstallString", INST "\\SETUP.EXE /uninstall"),
+              "update: the Add/Remove entry carries the new version");
+        CHECK(arp_entries() == 1, "update: no second Add/Remove entry");
+        restart_windows();
+        remove_all();
+        rc = run();
+        CHECK(rc == 3 && !arp_entries(), "update: the removal takes the entry");
+    }
+}
+
 static void rename_file(const char *from, const char *to)
 {
     struct ffile *x = fake_find(&fk, from);
@@ -5911,7 +6795,13 @@ static void t_registry_restored(void)
                 }
                 if (!why && rec_readable() && rec_present()) {
                     remove_all();
+#ifdef CHOSEN
+                    /* The registry does not know the folder any more: the
+                       copy of Setup in it does. */
+                    strcpy(env.kitdir, INST);
+#endif
                     rc = run();
+                    strcpy(env.kitdir, KIT);
                     start_again();
                     why = ended(rc) ? removal_left() : "the removal did not complete";
                 }
@@ -7282,6 +8172,7 @@ static void t_deselection_held(void)
     rc = run();
     CHECK(rc == 4 && usb_ours() && there(UDRV) && file_has(REC, "Path=" UDEV) && file_has(REC, "Unresolved=1"),
           "deselection held: result 4, the device and its rows stay");
+    CHECK(strstr(out, "Then run Setup again, before Windows restarts.") != 0, "deselection held: what to do next");
     fk.helper = H_NORMAL;
     start_again();
     reset_opt();
@@ -7289,6 +8180,58 @@ static void t_deselection_held(void)
     start_again();
     CHECK(ended(rc) && !usb_ours() && !there(UDRV) && !file_has(REC, "Path=" UDEV),
           "deselection held: a later run with no switch finishes it");
+}
+
+static void blind_base(void);
+static void window_run(int click);
+
+/* The installed version's helper refuses another version's Setup: a removal
+   by a newer download takes the helper beside it. */
+static void t_removal_other_version(void)
+{
+    char key[200];
+    int rc;
+    usb_installed();
+    strcpy(fk.refuse_dir, INST);
+    remove_all();
+    rc = run();
+    start_again();
+    CHECK(ended(rc) && !usb_ours() && !there(UDRV) && !removal_left(),
+          "other version: the removal goes on with the helper of the download");
+    CHECK(!strstr(out, "Device Manager"), "other version: nothing is left to do by hand");
+    /* No helper runs at all: the step by hand is named, a restart is not
+       made before it goes on, and it ends then. */
+    usb_installed();
+    fk.helper = H_ABSENT;
+    remove_all();
+    rc = run();
+    CHECK(rc == 4 && usb_ours() && strstr(out, UDEV ": remove the device in Device Manager") &&
+              strstr(out, "Then remove RDC WinHID again, before Windows restarts."),
+          "other version: without any helper the device is named");
+    CHECK(!strstr(out, S9X_TEXT_RESTART), "other version: no restart is asked for before that");
+    sprintf(key, "Enum\\%s", UDEV);
+    fake_reg_delete_tree(&fk, 0, key);
+    reset_opt();
+    remove_all();
+    rc = run();
+    start_again();
+    CHECK(ended(rc) && !there(UDRV) && !removal_left(), "other version: it ends once the device is taken out by hand");
+    /* The mouse driver was in use and waits for the restart: the second
+       removal does not name it as kept. */
+    blind_base();
+    window_run(1);
+    fake_find(&fk, SYS "\\RDCMOU.DRV")->inuse = 1;
+    fk.helper = H_ABSENT;
+    reset_opt();
+    remove_all();
+    rc = run();
+    CHECK(rc == 4 && file_has(WIN "\\WININIT.INI", "NUL=" SYS "\\RDCMOU.DRV"),
+          "other version: the mouse driver goes at the restart");
+    reset_opt();
+    remove_all();
+    rc = run();
+    CHECK(rc == 4 && there(SYS "\\RDCMOU.DRV") && !strstr(out, "not placed by Setup"),
+          "other version: a file that goes at the restart is not named as kept");
 }
 
 /* A VxD-only run looks at no component, so it settles none. */
@@ -11770,6 +12713,18 @@ static void t_i2c_row(void)
     CHECK(file_is(SYS "\\PLAT.VXD", "PLAT second kit") && file_has(WIN "\\INF\\OTHER\\PLATDEV.INF", "; second kit"),
           "i2c row: and the upgrade replaces it");
 
+    /* The last page names the part that was not set up. */
+    blind_base();
+    fake_unplug(&fk, LPSS);
+    reset_opt();
+    pg_zero(-1);
+    pg.tick = 1U << WK_I2C;
+    run_pages();
+    CHECK(has(pg.result.item, pg.result.items, WI_NOT, WH_DEVICE, WK_I2C) &&
+          has(pg.result.item, pg.result.items, WI_NOT, WH_DEVICE, WK_I2C)->cause == WC_NO_I2C &&
+          !has(pg.result.item, pg.result.items, WI_DONE, WH_DEVICE, WK_I2C),
+          "i2c row: the last page names the I2C row that was not set up");
+
     /* A first install that sees no controller: its node is in the registry
        and not in the list, as on Windows 95 after its wizard was cancelled. */
     blind_base();
@@ -11804,7 +12759,7 @@ static void t_i2c_row(void)
     /* The wizard cancelled while Setup copies files: before the bus files
        are staged, and after it. */
     {
-        static const char *const at[] = { KIT "\\RDCHID.VXD", "C:\\RDCHID\\PKG\\PLATDEV.INF" };
+        static const char *const at[] = { KIT "\\RDCHID.VXD", INST "\\PKG\\PLATDEV.INF" };
         int i;
         for (i = 0; i < 2; i++) {
             blind_base();
@@ -11820,7 +12775,7 @@ static void t_i2c_row(void)
         blind_base();
         window_run(1);
         second_bus_kit();
-        strcpy(fk.unplug_src, "C:\\RDCHID\\PKG\\PLATDEV.INF");
+        strcpy(fk.unplug_src, INST "\\PKG\\PLATDEV.INF");
         strcpy(fk.unplug_dev, LPSS);
         reset_opt();
         opt.upgrade = 1;
@@ -11835,7 +12790,7 @@ static void t_i2c_row(void)
         window_run(1);
         fake_delete(&fk, WIN "\\INF\\OTHER\\PLATDEV.INF");
         CHECK(there(SYS "\\PLAT.VXD"), "i2c row: the driver beside a foreign INF");
-        strcpy(fk.unplug_src, "C:\\RDCHID\\PKG\\PLATDEV.INF");
+        strcpy(fk.unplug_src, INST "\\PKG\\PLATDEV.INF");
         strcpy(fk.unplug_dev, LPSS);
         window_run(1);
         CHECK(!fk.unplug_src[0] && !there(WIN "\\INF\\OTHER\\PLATDEV.INF") && there(SYS "\\PLAT.VXD"),
@@ -11856,7 +12811,7 @@ static void t_i2c_row(void)
         int gone = 0, bad = 0, cut = 1;
         for (k = 1; cut && k < 2000; k++) {
             blind_base();
-            strcpy(fk.unplug_src, "C:\\RDCHID\\PKG\\PLATDEV.INF");
+            strcpy(fk.unplug_src, INST "\\PKG\\PLATDEV.INF");
             strcpy(fk.unplug_dev, LPSS);
             fk.crash_after = k;
             window_run(1);
@@ -12006,8 +12961,20 @@ static void t_touch_row_lost_95(void)
 }
 #endif
 
+/* One test runs alone by its name, or by its name and variant as --list
+   prints them (run_s9x.py runs them side by side): t_x/plain, t_x/lazy, t_x/undead1. */
+static int chosen(const char *wanted, const char *test)
+{
+    char full[160];
+    sprintf(full, fake_undead ? "%s/undead%d" : fake_lazy ? "%s/lazy" : "%s/plain", test, fake_undead);
+    if (!wanted) return 1;
+    if (strcmp(wanted, "--list")) return !strcmp(wanted, test) || !strcmp(wanted, full);
+    printf("%s\n", full);
+    return 0;
+}
+
 #define RUN(test) do { \
-    if (argc < 4 || !strcmp(argv[3], #test)) { \
+    if (chosen(argc < 4 ? 0 : argv[3], #test)) { \
         test(); \
         ran++; \
     } \
@@ -13389,9 +14356,9 @@ static void a_collection_takes_a_mouse(void)
 }
 #endif
 
+#ifndef S9X_FAMILY_95
 static void t_unmouse_orders(void)
 {
-#ifndef S9X_FAMILY_95
     int late, rc[2];
     for (late = 0; late < 2; late++) {
         base(0);
@@ -13415,8 +14382,8 @@ static void t_unmouse_orders(void)
               late ? "Me: a mouse that came meanwhile comes off" : "Me: a mouse there before the run comes off");
     }
     CHECK(rc[0] == rc[1], "Me: the run ends the same in both orders");
-#endif
 }
+#endif
 
 static int changes;
 
@@ -13474,8 +14441,12 @@ static void other_setup_installs(void)
     memset(&o, 0xff, sizeof(o));
     memset(&o.sw, 0, sizeof(o.sw));
     o.log_path = 0;
+    o.serial_choice[0] = o.folder[0] = 0;
+#ifdef CHOSEN
+    strcpy(o.folder, INST_NAME);
+#endif
     o.yes = 1;
-    s9x_run(&sys, &env, &o, &ui);
+    CHECK(s9x_run(&sys, &env, &o, &ui) == 3, "again: the other Setup installs it");
     /* As in other_setup_removes: the log's table is taken back. */
     {
         static struct s9x_sys wrapped;
@@ -14046,6 +15017,18 @@ int main(int argc, char **argv)
     smbvend = load(dir, "smbvend.inf");
 
     RUN(t_full_round_trip);
+    RUN(t_arp_update);
+    RUN(t_folder_chosen);
+    RUN(t_folder_refused);
+    RUN(t_folder_stopped);
+    RUN(t_pages_first);
+    RUN(t_pages_second);
+    RUN(t_pages_old_registry);
+    RUN(t_asked_missing);
+    RUN(t_pages_new_device);
+    RUN(t_pages_changed);
+    RUN(t_pages_cut);
+    RUN(t_pages_lines);
     RUN(t_smbus_removal_stopped);
     RUN_LAZY(t_smbus_removal_stopped);
     RUN(t_usb_refusal_value);
@@ -14270,6 +15253,7 @@ int main(int argc, char **argv)
     RUN(t_deselection_held);
     RUN(t_unresolved_past_vxdonly);
     RUN(t_bus_after_client);
+    RUN(t_removal_other_version);
     RUN(t_verify_unqueued_stage);
     RUN(t_upgrade_interrupted);
     RUN_LAZY(t_upgrade_interrupted);
@@ -14310,7 +15294,9 @@ int main(int argc, char **argv)
     RUN(t_log);
     RUN(t_inf_name_shown);
     RUN(t_removal_names);
+#ifndef S9X_FAMILY_95
     RUN(t_unmouse_orders);
+#endif
     RUN(t_result_page);
     RUN(t_kinds_all_off);
     RUN(t_kinds_purge);
@@ -14321,6 +15307,7 @@ int main(int argc, char **argv)
     RUN_LAZY(t_kinds_interrupted);
     RUN_UNDEAD(t_kinds_interrupted);
     fake_free(&fk);
+    if (argc > 3 && !strcmp(argv[3], "--list")) return 0;
     printf("t_s9x (" S9X_FOLDER "): %u passed, %u failed\n", passed, failed);
     if (!ran) fprintf(stderr, "no such test\n");
     return failed || !ran ? 1 : 0;

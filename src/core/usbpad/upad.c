@@ -96,6 +96,10 @@ static void Mouse(UPAD *p, LONG Dx, LONG Dy, LONG Wheel, LONG Pan)
     UCHAR b = (UCHAR)(p->EngineButtons | p->MouseButtons);
     UPAD_EVENT *e = p->Count ? At(p, p->Count - 1) : NULL;
 
+#ifdef PTP_LIVE
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, &p->Live, OsTimeMs(), b, Dx, Dy, Wheel, Pan);
+#endif
     if (e == NULL || e->Keyboard || e->Buttons != b) e = Append(p, 0, b);
     e->Dx += Dx;
     e->Dy += Dy;
@@ -413,6 +417,7 @@ void upad_pad_type(UPAD *p, const UCHAR *Reply, ULONG Len)
 
 static void PassPointer(UPAD *p, UCHAR Held, LONG Dx, LONG Dy, LONG Wheel)
 {
+    p->Taken |= 2;
     if (Dx || Dy || Wheel || Held != p->MouseButtons) {
         p->MouseButtons = Held;
         Mouse(p, Dx, Dy, Wheel, 0);
@@ -484,6 +489,7 @@ void upad_input(UPAD *p, const UCHAR *Rep, ULONG Len)
     if (!p->Layout.UsesIds || Rep[0] == p->Layout.ReportId) {
         /* the pad is in touch mode again: its mouse reports, and their buttons, are over */
         PassPointer(p, 0, 0, 0, 0);
+        p->Taken |= 1;
         if (p->Gestures) PtpReport(&p->Ptp, Rep, Len, NULL);
     } else if (p->HaveMouse && Rep[0] == p->Mouse.ReportId) {
         MouseReport(p, Rep + 1, Len - 1);
@@ -525,6 +531,38 @@ void upad_release(UPAD *p)
     p->Ctrl = 0;
     if (held) Append(p, 0, 0);
 }
+
+#ifdef PTP_LIVE
+void upad_live_input(UPAD *p)
+{
+    UCHAR taken = p->Taken;
+
+    p->Taken = 0;
+    /* A part of a frame says nothing yet of the contacts it does not name. */
+    if (!RDCH_LIVE_ON(&rdch_live) || !taken || ((taken & 1) && p->Ptp.Seen < p->Ptp.Expect)) return;
+    p->ButtonPeriod = rdch_live.period;
+    if (!(taken & 1)) return;
+    p->LivePeriod = rdch_live.period;
+    if (!p->Plain && p->Gestures)
+        rdch_live_touch(&rdch_live, &p->Live, OsTimeMs(), (ULONG)p->Ptp.PrevN);
+}
+
+void upad_live(const UPAD *p, struct rdch_live_row *Row, ULONG Now)
+{
+    int seen = p->LivePeriod == rdch_live.period;
+
+    rdch_live_fill(Row, &rdch_live, &p->Live, Now);
+    if (!p->Plain && p->Gestures) PtpLive(&p->Ptp, Row, (BOOLEAN)seen);
+    if (!seen) {
+        /* What is known is from before: perhaps another session's. */
+        Row->flags &= ~(rdch_u32)(RDCH_LV_S_CONTACTS | RDCH_LV_S_HW_BUTTONS);
+        Row->hw_buttons = 0;
+        if (p->ButtonPeriod != rdch_live.period) return;
+    }
+    Row->hw_buttons |= p->MouseButtons;
+    Row->flags |= RDCH_LV_S_HW_BUTTONS;
+}
+#endif
 
 /* ---- the presented device ---- */
 

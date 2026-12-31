@@ -127,6 +127,9 @@ static void test_wide_range(void)
     ptp_contacts(eng, c, 0, 0);
     run(1500);
     ptp_cfg = plain_cfg;
+    /* 268436 * 16000 is 8704 in 32 bits */
+    CHECK(finger_counts(268436, 0, 1000000, 1000) == 33 && finger_counts(0, 268436, 1000000, 1000) == 33,
+          "wide pad: a fast finger is fast");
 }
 
 static void test_engine_settings(void)
@@ -561,6 +564,8 @@ static void test_pad_type(void)
 }
 
 /* a pad that counts one finger only: its right edge */
+static int edge_stop = -1;      /* edge scrolling is switched off before this step */
+
 static void edge_stroke(void)
 {
     int i;
@@ -568,7 +573,10 @@ static void edge_stroke(void)
 
     ev_reset();
     pointer_events = 0;
-    for (i = 0; i <= 8; i++) syn_btn(xmax - 100, 2000 + i * step, 60, 0, 0);
+    for (i = 0; i <= 8; i++) {
+        if (i == edge_stop) ptp_cfg.edge = 0;
+        syn_btn(xmax - 100, 2000 + i * step, 60, 0, 0);
+    }
     syn_btn(0, 0, 0, 0, 0);
     run(1500);
 }
@@ -588,6 +596,13 @@ static void test_syn_edge_settings(void)
     ptp_cfg.edge = 0;
     edge_stroke();
     CHECK(!ev_dz && pointer_events, "edge scrolling: off, the pointer moves");
+    ptp_cfg = plain_cfg;
+    edge_stop = 4;
+    edge_stroke();
+    edge_stop = -1;
+    CHECK(ev_dz == dz && !pointer_events, "edge scrolling: switched off in a stroke, it goes on to its end, %d", ev_dz);
+    edge_stroke();
+    CHECK(!ev_dz && pointer_events, "edge scrolling: and is off then");
     ptp_cfg = plain_cfg;
     ptp_cfg.scroll = 1;
     edge_stroke();

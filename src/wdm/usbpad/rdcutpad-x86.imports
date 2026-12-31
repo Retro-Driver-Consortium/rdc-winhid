@@ -1,5 +1,6 @@
 # rdcutpad.imports - what rdcutpad.sys may import on x86.
 # Read from the built image; every row is in win98-first.exports and win98-second.exports.
+hal.dll!KeGetCurrentIrql
 hal.dll!KfAcquireSpinLock
 hal.dll!KfReleaseSpinLock
 hidclass.sys!HidRegisterMinidriver
@@ -11,6 +12,7 @@ ntoskrnl.exe!IoCancelIrp
 ntoskrnl.exe!IoCreateDevice
 ntoskrnl.exe!IoCreateSymbolicLink
 ntoskrnl.exe!IoDeleteDevice
+ntoskrnl.exe!IoDeleteSymbolicLink
 ntoskrnl.exe!IoFreeIrp
 ntoskrnl.exe!IoInitializeIrp
 ntoskrnl.exe!IoOpenDeviceRegistryKey

@@ -11,6 +11,8 @@
 #include "rdctser.h"
 #endif
 #include "../core/status/rdchstat.h"
+#include "../core/status/rdchlive.h"
+#include "../core/status/rdchreload.h"
 /* The images that own a touch screen have the calibration calls. */
 #if defined(RDC_NT_CAL) && \
     (RDC_SET_IMAGE == RDC_SET_IMAGE_HIDI || RDC_SET_IMAGE == RDC_SET_IMAGE_TSER)
@@ -299,6 +301,80 @@ static NTSTATUS ControlStatus(PIRP Irp, ULONG Capacity, const CTL_EXTENSION *Ext
     return status;
 }
 
+/* Record 0047. The same gate and the same caller rule as Status. A caller
+ * without the right starts no collection. */
+static NTSTATUS ControlLive(PIRP Irp, ULONG Capacity, const CTL_EXTENSION *Ext)
+{
+    static struct rdch_live_row rows[RDCH_LV_MAX_ROWS + 1];     /* too large for the stack */
+    UCHAR *out = Irp->AssociatedIrp.SystemBuffer;
+    ULONG count, bytes = 0, console, epoch, now;
+    NTSTATUS status = STATUS_SUCCESS;
+
+    if (KeGetCurrentIrql() != PASSIVE_LEVEL) return STATUS_INVALID_DEVICE_STATE;
+    if (Capacity < RDCH_LV_HEADER_SIZE) return STATUS_BUFFER_TOO_SMALL;
+    KeWaitForSingleObject(&StatusGate, Executive, KernelMode, FALSE, NULL);
+    if (Ext->Deleted) {
+        status = STATUS_DELETE_PENDING;
+    } else {
+        epoch = NtStatusConsoleEpoch(&console);
+        if (NtStatusCallerActive(Irp, console)) {
+            now = OsTimeMs();
+            rdch_live_ask(&rdch_live, now, epoch);
+            count = NtLiveRows(rows, RDCH_LV_MAX_ROWS + 1);
+            /* The console may have gone to another session meanwhile. */
+            if (epoch == NtStatusConsoleEpoch(NULL))
+                bytes = rdch_live_answer(rows, count, &rdch_live, now, out, Capacity);
+        }
+        if (bytes == 0) bytes = rdch_live_withheld(out, Capacity);
+        Irp->IoStatus.Information = bytes;
+    }
+    KeSetEvent(&StatusGate, 0, FALSE);
+    return status;
+}
+
+/* Record 0048. The writer's rule is the caller's. */
+static NTSTATUS ControlReload(PIRP Irp, ULONG In, ULONG Capacity, const CTL_EXTENSION *Ext)
+{
+    static struct rdch_reload reload;
+    static struct rdch_st_row rows[RDCH_ST_MAX_ROWS + 1];
+    ULONG count, i, state = 0, pad = 0;
+    NTSTATUS status = STATUS_SUCCESS;
+
+    if (KeGetCurrentIrql() != PASSIVE_LEVEL) return STATUS_INVALID_DEVICE_STATE;
+    if (In) return STATUS_INVALID_PARAMETER;
+    if (Capacity < RDCH_RL_HEADER_SIZE) return STATUS_BUFFER_TOO_SMALL;
+    KeWaitForSingleObject(&StatusGate, Executive, KernelMode, FALSE, NULL);
+    count = NtStatusRows(rows, RDCH_ST_MAX_ROWS + 1);
+    for (i = 0; i < count; i++) {
+        state |= rows[i].state;
+        if (rows[i].kind == RDCH_ST_KIND_PAD) pad |= rows[i].state;
+    }
+    if (Ext->Deleted) {
+        status = STATUS_DELETE_PENDING;
+    } else if (state & RDCH_ST_S_CALIBRATING) {
+        status = STATUS_DEVICE_BUSY;
+#ifdef CTL_CAL
+    } else if (!NtCalReload(TRUE)) {
+        status = STATUS_DEVICE_BUSY;
+#endif
+    } else if (!RdcSetReload(&reload)) {
+        status = STATUS_UNSUCCESSFUL;
+    } else {
+        NtReload(&reload);
+        /* The pad's wait for its touch or button, the swap for the mouse's. The image
+           says it of its stick. The rest is in force. */
+        if (((reload.took & RDCH_RL_G_PAD) && (pad & RDCH_ST_S_TOUCHING)) ||
+            ((reload.took & (RDCH_RL_G_PAD | RDCH_RL_G_MOUSE)) && NtMouseHeld()))
+            reload.flags |= RDCH_RL_F_LATER;
+        Irp->IoStatus.Information = rdch_reload_answer(&reload, Irp->AssociatedIrp.SystemBuffer, Capacity);
+    }
+#ifdef CTL_CAL
+    if (status != STATUS_DEVICE_BUSY) (void)NtCalReload(FALSE);
+#endif
+    KeSetEvent(&StatusGate, 0, FALSE);
+    return status;
+}
+
 static NTSTATUS ControlIoctl(PDEVICE_OBJECT Device, PIRP Irp, PIO_STACK_LOCATION Stack, CTL_EXTENSION *Ext)
 {
     PULONG data = Irp->AssociatedIrp.SystemBuffer;
@@ -308,7 +384,8 @@ static NTSTATUS ControlIoctl(PDEVICE_OBJECT Device, PIRP Irp, PIO_STACK_LOCATION
         if (Stack->Parameters.DeviceIoControl.OutputBufferLength < 2 * sizeof(ULONG))
             return STATUS_BUFFER_TOO_SMALL;
         data[0] = (Version[0] << 8) | Version[1];
-        data[1] = RDCHCAP_VALID | CTL_CAP | RDCHCAP_SET_LEVEL | RDCHCAP_STATUS |
+        data[1] = RDCHCAP_VALID | CTL_CAP | RDCHCAP_SET_LEVEL | RDCHCAP_STATUS | RDCHCAP_LIVE |
+                  RDCHCAP_RELOAD |
 #ifdef RDC_NT_SERIAL
                   0;
 #else
@@ -331,6 +408,12 @@ static NTSTATUS ControlIoctl(PDEVICE_OBJECT Device, PIRP Irp, PIO_STACK_LOCATION
         return STATUS_SUCCESS;
     case RDCHCTL_STATUS:
         return ControlStatus(Irp, Stack->Parameters.DeviceIoControl.OutputBufferLength, Ext);
+    case RDCHCTL_LIVE:
+        return ControlLive(Irp, Stack->Parameters.DeviceIoControl.OutputBufferLength, Ext);
+    case RDCHCTL_RELOAD:
+        if (!IsWriteOpen(Stack->FileObject)) return STATUS_ACCESS_DENIED;
+        return ControlReload(Irp, Stack->Parameters.DeviceIoControl.InputBufferLength,
+                             Stack->Parameters.DeviceIoControl.OutputBufferLength, Ext);
 #ifdef CTL_CAL
     case RDCHCTL_CAL_BEGIN:
     case RDCHCTL_CAL_READ:

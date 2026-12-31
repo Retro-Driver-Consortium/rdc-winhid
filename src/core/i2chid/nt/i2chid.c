@@ -9,6 +9,8 @@
 #include "telan.h"
 #ifdef RDC_NT_STATUS
 #include "rdchstat.h"
+#include "rdchlive.h"
+#include "hidlive.h"
 #endif
 #ifdef RDC_NT_CAL
 #include "calnt.h"
@@ -220,6 +222,39 @@ ULONG HidiStatusRows(struct rdch_st_row *Rows, ULONG Max)
         }
     }
     return count;
+}
+
+/* The rows of live data are those of Status, then mice and keyboards. */
+ULONG HidiLiveRows(struct rdch_live_row *Rows, ULONG Max, ULONG Now)
+{
+    static struct rdch_st_row status[3 * MAX_HID];      /* the caller's gate serializes the reads */
+    ULONG count, i;
+    int k;
+
+    count = HidiStatusRows(status, Max < 3 * MAX_HID ? Max : 3 * MAX_HID);
+    for (i = 0; i < count; ++i) {
+        const struct rdch_st_row *st = &status[i];
+        struct rdch_live_row *row = &Rows[i];
+        const I2C_HID *h = NULL;
+
+        rdch_live_row(row, st->id, st->generation, st->kind, (st->state & RDCH_ST_S_ENABLED) != 0);
+        for (k = 0; k < NHid && h == NULL; ++k)
+            if (Hids[k]->StatusId == st->id) h = Hids[k];
+        if (h == NULL || h->Mouse == NULL) continue;
+        if (st->state & RDCH_ST_S_CALIBRATING) {
+            row->flags |= RDCH_LV_S_BUSY;
+            continue;
+        }
+        if (st->kind == RDCH_ST_KIND_PAD) {
+            HidExtLiveFill(h->Mouse, row, Now);
+            if (h->PtpOn && h->Ptp != NULL)
+                PtpLive(h->Ptp, row, (BOOLEAN)((st->state & RDCH_ST_S_TOUCHING) != 0));
+        } else {
+            HidExtLiveScreen(h->Mouse, row,
+                (BOOLEAN)((st->state & (RDCH_ST_S_TOUCHING | RDCH_ST_S_PEN_IN_RANGE)) != 0), Now);
+        }
+    }
+    return count + HidLiveRows(Rows + count, Max - count, Now);
 }
 #endif
 static const I2C_BUS *Bus;
@@ -1119,6 +1154,7 @@ static void Report(I2C_HID *h, const UCHAR *B, ULONG Len)
     if (h->PtpOn && h->Mouse != NULL && (!h->Ptp->L.UsesIds || B[0] == h->Ptp->L.ReportId)) {
 #ifdef RDC_NT_STATUS
         PtpReportEpoch(h->Ptp, B, n, h->Mouse, epoch);
+        HidExtLiveTouch(h->Mouse, (ULONG)h->Ptp->PrevN);
 #else
         PtpReport(h->Ptp, B, n, h->Mouse);
 #endif

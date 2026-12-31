@@ -8,6 +8,7 @@
 #include <tlhelp32.h>
 #endif
 #include "setupreal.h"
+#include "progdir.h"
 #include "restartlogic.h"
 #include "setupui.h"
 #include "../../include/rdchctl.h"
@@ -15,7 +16,7 @@
 #include "../../include/rdchmonstop.h"
 
 #define AGENT_NAME "RDCHMON.EXE"
-#define AGENT_FILE "RDCHID\\RDCHMON.EXE"
+#define AGENT_FILE SETUP_AGENT
 #define AGENT_WINDOW "RdcHidMon"
 /* The program's own close window and its release allowance come first. */
 #define AGENT_GRACE_MS (RDCHMON_CLOSE_MS + RDCHMON_RELEASE_MS)
@@ -1202,11 +1203,8 @@ static int agent_path(const struct real_system *sys, char *wanted)
 {
     char path[SETUP_ROOT];
     DWORD length;
-    if (lstrlenA(sys->system_root) + sizeof(AGENT_FILE) >= sizeof(path))
+    if (!real_target(sys, AGENT_FILE, path))
         return 0;
-    lstrcpyA(path, sys->system_root);
-    lstrcatA(path, "\\");
-    lstrcatA(path, AGENT_FILE);
     length = GetFullPathNameA(path, SETUP_ROOT, wanted, NULL);
     return length && length < SETUP_ROOT;
 }

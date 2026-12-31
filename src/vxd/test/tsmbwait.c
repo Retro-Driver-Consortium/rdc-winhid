@@ -38,7 +38,8 @@ static int finger_up;            /* the sensor reports no finger */
 static int fail_ds;              /* F01's device status is not read */
 static unsigned f03_fed;         /* blocks read from the stick's port */
 static unsigned f03_owes = 1;    /* 0: the set-up is over, for the pad tests */
-u8 ps2tp_noscroll, ps2tp_noask;
+u8 ps2tp_noscroll, ps2tp_noscroll_next, ps2tp_noask;
+int ps2tp_no_scroll(int middle) { (void)middle; return ps2tp_noscroll; }
 TP_SETTINGS ps2tp_stick_cfg;
 int ps2tp_stick_buttons(void) { return 0; }
 int ps2tp_clickpad(void) { return 1; }

@@ -14,7 +14,15 @@ BOOLEAN NtInputAttached(BOOLEAN Keyboard);
 ULONG NtPs2PortState(void);
 
 struct rdch_st_row;
+struct rdch_live_row;
 ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max);
+/* Record 0047: at most RDCH_LV_MAX_ROWS + 1 rows, under the Status gate. */
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max);
+/* Record 0048, under the Status gate, behind RdcSetReload: what else the image
+   does with new settings, and names what does not take effect. */
+struct rdch_reload;
+void NtReload(struct rdch_reload *R);
+BOOLEAN NtMouseHeld(void);              /* a change of the Mouse* settings waits */
 void NtStatusStart(PDRIVER_OBJECT Driver);
 ULONG NtStatusConsoleEpoch(PULONG Session);
 #ifdef USB_WDM
@@ -40,6 +48,8 @@ typedef struct {
     ULONG Epoch;
     USHORT Observed;
     USHORT Suppressed;
+    USHORT Held;                        /* buttons down, before the swap: their down bits */
+    USHORT Swap;                        /* of MouseSwapButtons, since the last press */
 } RDC_MOUSE_ROUTE;
 BOOLEAN NtMouseInvertWheel(void);
 void OsMousePan(LONG Pan);

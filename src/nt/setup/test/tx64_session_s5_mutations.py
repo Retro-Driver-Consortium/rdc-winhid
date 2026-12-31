@@ -56,7 +56,7 @@ MUTATIONS = (
     (W, "SetHandleInformation(reply, HANDLE_FLAG_INHERIT, 0) &&", "reply &&", "x64_request_accepted"),
     (W, "    *other_launch_image = (int)q->other_launch_image;", "    *other_launch_image = 0;", "x64_request_accepted"),
     (W, "    if (q->family != SETUP_NT_X64 || ", "    if (", "x64_request_wrong_values"),
-    (W, "        !text_closed(q->log_path, sizeof(q->log_path)))", "        0)", "x64_request_wrong_values"),
+    (W, "        !text_closed(q->log_path, sizeof(q->log_path)) ||", "        0 ||", "x64_request_wrong_values"),
     (W, "           (q->console || (!q->log_requested && !q->yes_requested)) &&\n", "", "x64_request_wrong_values"),
     (W, "        CloseHandle(reply);\n        return 0;\n", "        return 0;\n", "x64_request_authenticated"),
     (W, "GetFileType(*request) == FILE_TYPE_PIPE &&", "*request &&", "x64_command_refused"),

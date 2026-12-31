@@ -13,7 +13,7 @@
 #pragma comment(lib, "user32.lib")
 
 typedef char request_size[sizeof(struct setup_x64_request) ==
-                          21 * 4 + SETUP_SERIAL_CHOICE + SETUP_ROOT + 48 ? 1 : -1];
+                          21 * 4 + SETUP_SERIAL_CHOICE + SETUP_ROOT + SETUP_FOLDER + 48 ? 1 : -1];
 typedef char reply_size[sizeof(struct setup_x64_reply) == 19 * 4 + 80 ? 1 : -1];
 
 static const char *test;

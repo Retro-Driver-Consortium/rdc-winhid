@@ -382,7 +382,7 @@ static void mt_event(struct te_state *s, const tw_u8 *buf, tw_u32 packet_size, s
             s->width[i] = (tw_u8)w;
             c->id = (tw_u16)i;
             c->flags = (tw_u8)(TW_CF_TIP | TW_CF_RANGE | (palm ? TW_CF_NOCONF : 0));
-            c->rsv = 0;
+            c->press = 0;
             c->x = scale(x, s->x_max);
             c->y = scale(y, s->y_max);
             c->w = c->h = 0;

@@ -5,8 +5,6 @@
 #include "buildid.h"
 #include "rdchver.h"
 #include "s9xdlg.h"
-#include "../../win32/setupwiz/setupwiz.h"
-#include "../../win32/setupwiz/setupwiz.rch"
 
 /* The program's own icon: Explorer and the menus show the first one. */
 1 ICON "setup.ico"
@@ -21,6 +19,7 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
+            VALUE "CompanyName", "Retro Driver Consortium"
             VALUE "Build", RDCH_BUILD
         END
     END
@@ -30,26 +29,8 @@ BEGIN
     END
 END
 
-/* The wizard's Devices page (s9xmain.c): the device rows, then serial. */
-
-IDD_SETUPWIZ DIALOG 0, 0, 314, 222
-STYLE SETUPWIZ_STYLE
-CAPTION "RDC WinHID Setup"
-FONT 8, "MS Sans Serif"
-BEGIN
-    SETUPWIZ_HEAD
-    CONTROL "", IDC_WIZ_LIST, "STATIC", SS_LEFT | NOT WS_VISIBLE, 6, 26, 302, 146
-    CONTROL "Seria&l touch screen", ID_SERIAL, "BUTTON", BS_AUTOCHECKBOX | WS_CHILD | WS_VISIBLE | WS_TABSTOP, 6, 177, 90, 10
-    LTEXT "Po&rt:", ID_PORT_LABEL, 100, 178, 20, 9
-    COMBOBOX ID_PORT, 120, 176, 40, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT "C&ontroller:", ID_CONTROLLER_LABEL, 168, 178, 42, 9
-    COMBOBOX ID_CONTROLLER, 212, 176, 80, 70, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT "", ID_SERIAL_WHY, 15, 188, 291, 9
-    SETUPWIZ_FOOT
-END
-
 /* Shown without taking the focus, at the top of the screen, so that the
-   wizard in the middle of a 640 by 480 screen stays clear of it. */
+   Windows' own wizard in the middle of a 640 by 480 screen stays clear of it. */
 DLG_WAIT DIALOG 0, 0, 312, 26
 STYLE DS_ABSALIGN | DS_MODALFRAME | WS_POPUP | WS_CAPTION
 EXSTYLE WS_EX_TOPMOST

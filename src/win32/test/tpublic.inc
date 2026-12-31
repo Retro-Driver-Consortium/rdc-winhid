@@ -483,6 +483,14 @@ static void test_setup_saves(const char *family)
     setup_error = old_error;
 }
 
+/* What General: Devices of the settings window gets of a device. */
+static void collect_viewed(void *context, const struct cf_viewed *v)
+{
+    (void)context;
+    cf_text(&out, v->said ? v->said : v->name);
+    cf_text(&out, "\r\n");
+}
+
 static void test_public_outputs(void)
 {
     static const char *const classes[] = { "Mouse", "Keyboard", "HIDClass", "System" };
@@ -536,17 +544,14 @@ static void test_public_outputs(void)
     device_desc = descriptions[0];
     system_device = 0;
     reset();
-    capture_device_rows = 1;
-    list_view = 0;
     app.caps = RDCHCAP_LIST_DEVICES | RDCHCAP_GET_DIAGNOSTICS;
     test_refusal_reply = 2;
     fixture_report_output = 1;
-    populate_devices();
-    public_result(strstr(output, "driver") && !strstr(output, "class driver") &&
+    cf_view_list(collect_viewed, NULL);
+    public_result(used && !strstr(output, "class driver") &&
                   !strstr(output, "DevLoader") && !strstr(output, "ACPI path") &&
                   !strstr(output, "PNP id"), "9x Devices page shows names and plain words alone");
     audit_copied_output("9x Devices page copied lines");
-    capture_device_rows = 0;
 
     strcpy(app.program, "A:\\RDC");
     fixture_bios = "4.0.0.1 192.0.2.1";
@@ -595,14 +600,12 @@ static void test_public_outputs(void)
     fixture_class = fixture_driver = class_loader = compatible_ids = device_desc = NULL;
     fixture_nt = 1;
     reset();
-    capture_device_rows = list_view = 1;
-    populate_devices();
+    cf_view_list(collect_viewed, NULL);
     sprintf(expected, " - class driver: %s - status: ", nt_driver);
-    public_result(strstr(output, "     working") && !strstr(output, "status: ") &&
+    public_result(used && !strstr(output, "status: ") &&
                   !strstr(output, "upper filter") && !strstr(output, nt_driver),
                   "NT Devices page shows names and plain words alone");
     audit_copied_output("NT Devices page copied lines");
-    capture_device_rows = list_view = 0;
 
     fixture_bios = "1.2.3.4";
     setting_name = "Ps2MouseRate";
@@ -656,11 +659,11 @@ static void test_public_outputs(void)
     fixture_nt = 0;
 
     app.os.dwMajorVersion = 4;
-    fixture_nt_ports = capture_device_rows = 1;
+    fixture_nt_ports = 1;
     reset();
-    populate_devices();
+    cf_view_list(collect_viewed, NULL);
     public_result(strstr(output, "Pointing device") && !strstr(output, "start type") &&
                   !strstr(output, "Windows port"), "NT 4 Devices page names the pointing device");
     audit_copied_output("NT 4 Devices page copied lines");
-    fixture_nt_ports = capture_device_rows = 0;
+    fixture_nt_ports = 0;
 }

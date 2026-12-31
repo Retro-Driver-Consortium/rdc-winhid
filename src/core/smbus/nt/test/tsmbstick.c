@@ -19,6 +19,7 @@
 #define RDC_NT_STATUS
 #include "smbtp.c"
 #undef RDC_NT_STATUS
+#include "../../../status/test/livestub.h"
 
 ULONG NtStatusConsoleEpoch(ULONG *Session)
 {
@@ -107,6 +108,7 @@ void RdcF03Finish(BOOLEAN Interrupted)
 }
 #endif
 
+volatile ULONG RdcSetSerial;
 ULONG RdcGetConfig(const char *Name, ULONG Default)
 {
     if (!strcmp(Name, "StickSpeed")) return g_speed;
@@ -481,10 +483,24 @@ static ULONG Touching(int Row)
     return (rows[Row].state & RDCH_ST_S_TOUCHING) != 0;
 }
 
+/* Live data (record 0047): the rows of Status and their sources. */
+static int LiveRows(SMB_PAD *p, struct rdch_live_row *Rows)
+{
+    struct rdch_st_row status[4];
+    ULONG n = SmbStatusRows(status, 4), i;
+
+    if (SmbLiveRows(Rows, 4, 77) != n || n != 2) return 0;
+    for (i = 0; i < n; i++)
+        if (Rows[i].id != status[i].id || Rows[i].generation != status[i].generation ||
+            Rows[i].kind != status[i].kind || Rows[i].events != 77) return 0;
+    return LiveHandle == p->Stick && Rows[0].x_max == p->Ptp->MaxX && (Rows[1].flags & RDCH_LV_S_HW_BUTTONS);
+}
+
 /* The stick's row is in use on motion or a held button, and the pad's is not. */
 static void t_activity(void)
 {
     SMB_PAD *p;
+    struct rdch_live_row live[4];
 
     Model();
     g_speed = 0x90;
@@ -501,8 +517,32 @@ static void t_activity(void)
     Motion(0, 0, 1);
     Run(p, 600);
     chk(Touching(1) == 1, "stick: a held button");
+    chk(LiveRows(p, live) && live[1].hw_buttons == 1 && !live[0].hw_buttons && !LiveTouched,
+        "live: the stick's button, and a pad at rest");
+    LiveStickX = LiveStickMiddle = 0;
+    p->NoScroll = 0;
+    Motion(0, 40, 4);
+    Run(p, 60);
+    chk(LiveStickMiddle == 4 && LiveStickY != 0, "live: the stick's own motion while its middle button scrolls");
+    /* StickMiddleScroll changed while the middle button scrolls (record 0048) */
+    g_scroll = 0;
+    RdcSetSerial++;
+    Motion(0, 40, 4);
+    Run(p, 40);
+    chk(!p->NoScroll && SmbStickHeld(), "stick: a changed setting waits for the middle button");
     Motion(0, 0, 0);
     Run(p, 40);
+    Motion(2, 0, 0);
+    Run(p, 40);
+    chk(p->NoScroll && !SmbStickHeld(), "stick: and is taken when it is up");
+    g_scroll = 1;
+    RdcSetSerial++;
+    Motion(0, 40, 4);
+    Run(p, 40);
+    chk(!p->NoScroll && p->Scroll.Held, "stick: a press behind a change has the new setting");
+    Motion(0, 0, 0);
+    Run(p, 40);
+    chk(LiveStickButtons == 0, "live: the stick's buttons up");
     chk(Touching(1) == 1, "stick: its release is use too");
     Run(p, 500);
     chk(Touching(1) == 0, "stick: idle behind the release");

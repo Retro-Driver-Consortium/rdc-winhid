@@ -317,6 +317,8 @@ struct s9x_obj {
 
 struct s9x_rec {
     char *version, *folder, *phase, *components, *plan;
+    char *first;             /* "1": the run that writes it began with nothing installed,
+                                and has not ended */
     char *unresolved;        /* "1": selected work an install left undone */
     char *unserved;          /* "1": one check at a start found no pointer;
                                 the next such one hands the PS/2 device back */
@@ -493,6 +495,7 @@ struct s9x_swap {
 #define S9X_P_PS2   8U       /* the PS/2 devices' binding */
 #define S9X_P_SMBUS 16U      /* the SMBus controllers' binding */
 #define S9X_P_ALL   31U
+#define S9X_SAID 60
 
 /* Windows 95: the joystick device whose joysticks show the pads (s9xjoy.c),
    as it is now. Bit n of the masks is joystick n. */
@@ -517,6 +520,12 @@ struct s9x_eng {
 
     char instdir[S9X_PATH], pkgdir[S9X_PATH], savedir[S9X_PATH];
     char recpath[S9X_PATH], lockpath[S9X_PATH];
+    /* The folder as the user wrote it (s9xdir.c); instdir is its 8.3 form.
+       bound: there is an installation, or a part of one, in it. */
+    char folder[S9X_FOLDER_SIZE], folder_pick[S9X_FOLDER_SIZE];
+    char folder_was[S9X_PATH];          /* RENAMED: its 8.3 form before */
+    enum setup_folder_code folder_state; /* GONE or RENAMED: no run in it */
+    int folder_bound;        /* 1 the folder is given, 2 the user named one with a record */
     char infdir[S9X_PATH], infother[S9X_PATH], drvdir[S9X_PATH];
     const char *infput;      /* the one of the two where Setup puts its INFs */
     char wdmdir[S9X_PATH]; /* where WINWDM.386 is on Windows 95, or empty */
@@ -624,6 +633,15 @@ struct s9x_eng {
     int labels_set; /* the plan's page is made: no label changes after it */
     int takes_back; /* the plan last described removes or restores something */
     struct s9x_outcome out;
+    /* The lines of "named" as codes of wizdata.h (s9xview.c). */
+    struct s9x_said {
+        unsigned char what, cause;
+
+        char path[S9X_PATH];
+    } said[S9X_SAID];
+    unsigned said_count, said_more;
+    struct s9x_options talked;          /* the switches as the window changed them */
+    int task;                           /* enum wiz_task of the run */
     int uninstall;
     int unresolved;           /* a selected component is not usable yet */
     int bus_waits;            /* ... and it is the I2C bus of this run */
@@ -644,6 +662,7 @@ struct s9x_eng {
                                 (s9xrun.c, the engine's table) */
     int live_job;            /* ... and a device job changed what runs: no undo ends that */
     int earlier;             /* the restart of an earlier run is not known to have come */
+    int take_out;            /* a device is taken out by hand: 1 Setup runs again before a restart, 2 after one */
     int by_hand;             /* this /verify was not started by its Run value */
     int marked;              /* Setup or a check has run since Windows started, before this run */
     char why[S9X_PATH + 80]; /* the first reason for a restart, for the log */
@@ -674,6 +693,8 @@ struct s9x_eng {
 #define S9X_RMDIR_VALUE "RDCWinHidFolder"
 #define S9X_VXD_KEY "System\\CurrentControlSet\\Services\\VxD\\RDCHID"
 #define S9X_SETTINGS_KEY "Software\\RDC\\WinHid"
+/* Not below the settings, which /purge deletes in the middle of a removal. */
+#define S9X_FOLDER_KEY "Software\\RDC\\WinHid Setup"
 #define S9X_PLATFORM_SETUP_KEY "Software\\RDC\\Platform\\Setup"
 #define S9X_ENUM "Enum"
 #define S9X_CLASS "System\\CurrentControlSet\\Services\\Class"
@@ -721,8 +742,30 @@ struct s9x_eng {
     "An earlier change to these files finishes when Windows restarts. " \
     "Restart Windows, then run Setup again."
 
+/* s9xkind.c: Windows' name of a device, its first ID and, returned, the INF or
+   loader of its driver. */
+const char *s9x_device_facts(const struct s9x_eng *, const struct s9x_dev *, char name[80], char id[120]);
+/* s9xview.c: keeps a line of the report as codes for the window. */
+void s9x_view_note(struct s9x_eng *, const char *what, const char *path);
+/* s9xtalk.c: the window is told of a step (enum wiz_step) and of the kind of
+   its device (enum wiz_kind, -1 none), and that Windows can ask something. */
+/* The choice again from the facts there are now, then the plan. */
+int s9x_plan_now(struct s9x_eng *);
+void s9x_step(struct s9x_eng *, int step, int kind);
+void s9x_asks(struct s9x_eng *, int on);
+
 /* s9xeng.c: facts, components, planning, the text of the plan. */
 int s9x_facts(struct s9x_eng *);
+
+/* The folder of the installation (s9xdir.c, record 0050). */
+int s9x_dir_set(struct s9x_eng *, const char *dir);
+int s9x_find_folder(struct s9x_eng *);
+enum setup_folder_code s9x_folder_refusal(struct s9x_eng *);
+void s9x_folder_say(const struct s9x_eng *, enum setup_folder_code, char *out, unsigned size);
+int s9x_folder_made(struct s9x_eng *);
+int s9x_folder_other(const struct s9x_eng *);
+int s9x_folder_note(struct s9x_eng *);
+int s9x_folder_forget(struct s9x_eng *);
 /* This version of Windows keeps its USB touch screens (S9X_USB_SCREENS_*). */
 int s9x_screens_off(const struct s9x_eng *);
 int s9x_plan_pointing(struct s9x_eng *, int uninstall);
@@ -802,6 +845,7 @@ void s9x_log_end(void);
 /* s9xkind.c: the Devices page's rows as found, and those that are ticked. */
 void s9x_log_found(const struct s9x_eng *);
 void s9x_log_chosen(const struct s9x_eng *, const char *by);
+void s9x_asked_missing(struct s9x_eng *);
 
 /* s9xkind.c: the choice by device kind (record 0033 section 5.1). */
 void s9x_solve(struct s9x_eng *);
@@ -813,6 +857,7 @@ int s9x_exclusions(struct s9x_eng *, int driver, int add);
 int s9x_serial_port(struct s9x_eng *);
 int s9x_serial_done(struct s9x_eng *);
 int s9x_serial_served(struct s9x_eng *);
+int s9x_serial_there(struct s9x_eng *);
 int s9x_serial_pending(struct s9x_eng *);
 int s9x_serial_settings(struct s9x_eng *, int driver, int add);
 int s9x_serial_port_ok(struct s9x_eng *, const char *choice);

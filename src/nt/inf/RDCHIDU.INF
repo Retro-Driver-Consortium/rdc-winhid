@@ -1,4 +1,4 @@
-; The untried ELAN I2C touch screen node (record 0031), for Windows 2000 to 7: Setup uses it only when the user
+; The ELAN I2C touch screen node (record 0031), for Windows 2000 to 7: Setup uses it only when the user
 ; ticks its row. The same settings and driver as RDCHIDI.INF.
 [Version]
 Signature="$Windows NT$"

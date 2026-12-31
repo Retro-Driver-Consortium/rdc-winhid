@@ -20,6 +20,11 @@
 #include "coexist.h"
 #include "vxddiag.h"
 #include "ps2aux.h"
+#ifdef HID_LIVE
+#include "vxdlive.h"
+static struct rdch_live_data rel_live;
+static u8 stick_variant;
+#endif
 #define PS2_SMBUS_ALLOWED() hid_coexist_allowed(HID_SMBUS)
 #define PS2_PAD_ALLOWED() (hid_coexist_allowed(HID_TOUCHPAD) && !(cb && (cb->opts2 & OPT2_NOTP)))
 #else
@@ -51,6 +56,8 @@ static PS2_RESET_WATCH native_watch;    /* the native FocalTech stream */
 static u8 stick;                    /* an IBM TrackPoint: the middle button scrolls */
 static u8 st_mid, st_moved;
 extern u8 ps2tp_noscroll;           /* /NOSTICKSCROLL: the middle button is an ordinary button */
+extern int ps2tp_no_scroll(int middle);     /* the same, after a change; middle: the button is held */
+static u8 st_btn;                   /* the lone stick's middle button in the last packet */
 extern TP_SETTINGS ps2tp_stick_cfg;
 static int st_sy, st_sx;
 
@@ -245,6 +252,9 @@ static int ps2_program(int *rollback_attempted)
         TP_INFO info;
         if (wh_ps2_mouse_mode(&relative_io, WH_PS2_MOUSE_PROBE, &mode) != WH_OK) return -1;
         stick = (u8)(TpDetectRoute(TP_DIRECT, &relative_io, NULL, mode, &info) != 0);
+#ifdef HID_LIVE
+        stick_variant = info.Variant;
+#endif
         if (stick) {
             /* Record 0027, section 9: the set-up is the button information, the
                safety step and the settings the host read, if any. */
@@ -283,16 +293,22 @@ static int ps2_program(int *rollback_attempted)
 /* ---- packets ---- */
 static void relative_pointer(void *ctx, UCHAR buttons, LONG x, LONG y, SHORT wheel, SHORT pan)
 {
-    int btn = buttons, dx = (int)x, dy = (int)y, dz = wheel, dw = pan;
+    int btn = buttons, dx = (int)x, dy = (int)y, dz = wheel, dw = pan, middle;
     (void)ctx;
     n_pkts++;
+#ifdef HID_LIVE
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, &rel_live, plat_ms(), buttons, x, y, wheel, pan);
+#endif
 #ifdef PKG_HID
     hid_diag_report(HID_PS2_DIAG, relative_mouse.rx.bytes, relative_mouse.id ? 4 : 3);
 #ifdef WIN9X
     if (stick) hid_status_stick_activity(HID_PS2_DIAG);
 #endif
 #endif
-    if (stick && !ps2tp_noscroll) {
+    middle = st_mid || st_btn;
+    st_btn = (u8)(buttons & 4);
+    if (stick && !ps2tp_no_scroll(middle)) {
         /* TrackPoint: the stick scrolls while the middle button is held (both directions),
            the middle button alone clicks */
         if (btn & 4) {
@@ -317,6 +333,12 @@ static void relative_pointer(void *ctx, UCHAR buttons, LONG x, LONG y, SHORT whe
         }
     }
     vxd_ps2_mouse(dx, dy, dz, dw, btn);
+}
+
+/* Record 0048: a change of middle-button scrolling waits for its button. */
+int ps2_stick_held(void)
+{
+    return stick && (st_mid || st_btn);
 }
 
 static void ps2_byte(u8 b)
@@ -937,7 +959,7 @@ int ps2_start(int irq)
     relative_mouse.buttons = 0;
     relative_sink.Out = relative_pointer;
     relative_reprobe = 0;
-    st_mid = st_moved = 0;
+    st_mid = st_moved = st_btn = 0;
     wh_ps2_reset_notice(&relative_mouse.rx, plat_ms(), 0);
     ps2_on = 1;
     ps2_recover_irq = ps2_exhausted_irq = 0;
@@ -1224,5 +1246,30 @@ void ps2_stop(void)
     ps2_recover_irq = ps2_exhausted_irq = 0;
     if (hid_ps2_port_taken()) ps2_release();
     else ps2_stop_hardware();
+}
+#endif
+
+#ifdef HID_LIVE
+/* ps2_id: 5 a pad, below it the relative route, above it none. */
+void ps2_live(struct rdch_live_row *row, int active, rdch_u32 now)
+{
+    if (ps2_id == 5) {
+        ps2tp_live(row, active, now);
+    } else if (ps2_id < 5) {
+        rdch_live_fill(row, &rdch_live, &rel_live, now);
+        row->hw_buttons = relative_mouse.buttons;
+        row->flags |= RDCH_LV_S_HW_BUTTONS;
+        if (stick_variant == TP_VARIANT_IBM) row->flags |= RDCH_LV_S_IBM_STICK;
+    }
+}
+
+unsigned ps2_live_mouse(struct rdch_live_row *row, rdch_u32 now)
+{
+    if (!ps2_on || ps2_id >= 5 || stick) return 0;
+    rdch_live_row(row, RDCH_LV_ID_MOUSE, 1, RDCH_LV_KIND_MOUSE, 1);
+    rdch_live_fill(row, &rdch_live, &rel_live, now);
+    row->hw_buttons = relative_mouse.buttons;
+    row->flags |= RDCH_LV_S_HW_BUTTONS;
+    return 1;
 }
 #endif

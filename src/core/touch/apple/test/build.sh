@@ -18,7 +18,7 @@ if echo 'int main(void){return 0;}' | gcc -x c -fsanitize=address,undefined -o "
     "$OUT/tatest_san" > "$OUT/tatest_san.log" 2>&1 || { cat "$OUT/tatest_san.log"; echo "FAIL the tests under the sanitizers"; exit 1; }
     echo "PASS the tests under the sanitizers"
 else
-    echo "PASS the sanitizers are not available here: skipped"
+    echo "SKIP the sanitizers are not available here"
 fi
 
 # The same tests with a 32-bit long, as the driver targets have it (the tracker's 64-bit
@@ -28,7 +28,7 @@ if echo 'int main(void){return 0;}' | gcc -m32 -x c -o "$OUT/m32check" - 2>/dev/
     "$OUT/tatest32" > "$OUT/tatest32.log" 2>&1 || { cat "$OUT/tatest32.log"; echo "FAIL the tests with a 32-bit long"; exit 1; }
     echo "PASS the tests with a 32-bit long"
 else
-    echo "PASS a 32-bit build is not available here: skipped"
+    echo "SKIP a 32-bit build is not available here"
 fi
 
 # planted <name> <sed expression> <the FAIL line that must appear>: a sed-altered tapple.c

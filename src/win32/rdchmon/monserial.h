@@ -10,6 +10,8 @@ void mon_serial_stop(void);
 void mon_serial_session_change(unsigned);
 void mon_serial_notifications(void);
 int mon_serial_view(rdch_u8 *, int *);
+/* This program's own look at its screen, as the pipe answers Live: bytes. */
+unsigned mon_serial_live(rdch_u8 *out, unsigned capacity);
 
 void mon_zero(void *, unsigned);
 DWORD mon_pipe_console(void);

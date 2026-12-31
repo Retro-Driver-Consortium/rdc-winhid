@@ -58,10 +58,13 @@ static BOOLEAN SynGuestSend(void *Ctx, UCHAR Byte)
     return FALSE;
 }
 
-BOOLEAN Ps2StickSetup(const PS2PAD *P, const PS2PAD_IO *Io, const TP_SETTINGS *Settings,
+BOOLEAN Ps2StickSetup(PS2PAD *P, const PS2PAD_IO *Io, const TP_SETTINGS *Settings,
                       TP_INFO *Guest)
 {
     Guest->Variant = 0;
+#ifndef PS2_DOS9X
+    P->GuestNamed = 0;
+#endif
     if (P->Proto == PS2PAD_SYNAPTICS && P->Stick) {
         SYN_GUEST g;
         PS2PAD_IO guest;
@@ -71,8 +74,12 @@ BOOLEAN Ps2StickSetup(const PS2PAD *P, const PS2PAD_IO *Io, const TP_SETTINGS *S
         guest.Ctx = &g;
         guest.Send = SynGuestSend;
         guest.Read = SynGuestRead;
-        if (TpDetectRoute(TP_SYNAPTICS_PASS, NULL, &guest, 0, Guest))
+        if (TpDetectRoute(TP_SYNAPTICS_PASS, NULL, &guest, 0, Guest)) {
+#ifndef PS2_DOS9X
+            P->GuestNamed = 1;
+#endif
             (void)TpStart(&guest, Guest, Settings);
+        }
         return (BOOLEAN)!(Guest->Start & TP_START_LOST);
     }
     return TRUE;

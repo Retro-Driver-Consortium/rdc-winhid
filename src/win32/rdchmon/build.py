@@ -112,11 +112,11 @@ def build(host_test):
     includes = ("include", "core/diag", "core/status", "core/calib", "core/store",
                 "core/touch/core", "win32/store", "win32")
     extra = [HERE / (name + ".c") for name in
-             ("serialwire", "monstream", "monserial", "monpipe", "montray", "monpop", "monfirst", "monquick", "quickwin",
+             ("serialwire", "monstream", "monserial", "monpipe", "montray", "monpop", "monfirst", "monquick", "quickwin", "monsound",
               "monstatus", "monstart", "startwin")]
     extra.append(HERE.parent / "sertouch.c")
     extra += [ROOT / "src/core" / name for name in
-              ("diag/rdchdiag.c", "status/rdchstat.c", "calib/calibcap.c",
+              ("diag/rdchdiag.c", "status/rdchstat.c", "status/rdchlive.c", "calib/calibcap.c",
                "calib/calib.c", "store/inifmt.c", "store/rdchcrc.c", "store/rdchbind.c",
                "touch/core/twser.c", "touch/core/twcfg.c", "touch/core/twgest.c")]
     extra += [ROOT / "src" / name for name in

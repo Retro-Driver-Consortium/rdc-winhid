@@ -183,10 +183,10 @@ def build_driver(arch, directory, trace, bridge=False):
         libs = wdk / "lib/wnet/amd64"
         libraries = ["ntoskrnl.lib", "hal.lib", "hidclass.lib"]
     objects = []
-    for name in (*DRIVER_SOURCES, *(BRIDGE_SOURCES if bridge else ())):
-        obj = directory / (name + ".obj")
+    for name in (*DRIVER_SOURCES, *(BRIDGE_SOURCES if bridge else ()), *(("../../core/status/rdchlive",) if bridge else ())):
+        obj = directory / (Path(name).name + ".obj")
         compile_step([bin_dir / "cl.exe", "/nologo", "/c", "/W3", "/WX", *flags,
-                      *[f"/I{path}" for path in (*includes, PAD)],
+                      *[f"/I{path}" for path in (*includes, PAD, PAD.parents[1] / "include")],
                       f"/Fo{obj}", PAD / (name + ".c")], directory, env)
         objects.append(obj)
 

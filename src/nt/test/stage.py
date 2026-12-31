@@ -19,6 +19,7 @@ LOCAL_SOURCES = {
     "src/include/rdchdiag.h",
     "src/core/status/rdchstat.c",
     "src/core/status/rdchstat.h",
+    "src/core/hid/hidlive.h", "src/core/touch/core/twlive.h", "src/core/status/test/livestub.h",
     "src/nt/test/tser.py",
     "src/nt/img_tser.c",
     "src/nt/rdctser.h",

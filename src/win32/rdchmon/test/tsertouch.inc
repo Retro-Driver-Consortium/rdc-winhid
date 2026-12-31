@@ -291,6 +291,64 @@ static int moved_to(long low, long high)
 }
 
 /* SerialTouch without a controller (record 0013, 5.4 and 7.4) */
+/* The one row, or 0 for a withheld answer. */
+static int live_row(struct rdch_live_row *row, int allowed_now)
+{
+    static rdch_u8 bytes[RDCH_LV_HEADER_SIZE + RDCH_LV_ENTRY_SIZE];
+    struct rdch_pipe_request r;
+    struct rdch_live_head head;
+    struct rdch_live_arm was = rdch_live;
+    unsigned n = 0;
+
+    r.operation = RDCHCTL_LIVE;
+    r.length = 0;
+    r.capacity = RDCH_LV_HEADER_SIZE - 1;
+    assert(mon_serial_call(&r, NULL, epoch, allowed_now, 0, NULL, bytes, &n) == RDCH_CAP_SHORT && !n);
+    assert(!memcmp(&was, &rdch_live, sizeof was));
+    r.capacity = sizeof bytes;
+    assert(r.capacity <= RDCH_SERIAL_MESSAGE - RDCH_SERIAL_REPLY);
+    assert(mon_serial_call(&r, NULL, epoch, allowed_now, 0, NULL, bytes, &n) == RDCH_CAP_OK);
+    assert(rdch_live_head(&head, bytes, n));
+    if (head.flags & RDCH_LV_F_WITHHELD) return 0;
+    assert(head.count == 1 && rdch_live_read(row, bytes, n, 0));
+    assert(row->id == status.rows[0].id && row->generation == status.rows[0].generation &&
+           row->kind == RDCH_LV_KIND_SCREEN);
+    return 1;
+}
+
+/* Live data (record 0047), with the finger up and the route delivering. */
+static void live_fixture(rdch_u32 now)
+{
+    struct rdch_live_row row;
+    int need = need_notifications;
+    static int owner;
+
+    need_notifications = 0;
+    armed_epoch = epoch;
+    session_id = mon_pipe_console();
+    assert(!rdch_live.on);
+    elo(1000, 1, now);
+    elo(1000, 0, now + 10);
+    assert(!live_touch.screen_count.events);
+    assert(!live_row(&row, 0) && !rdch_live.on);
+    assert(live_row(&row, 1) && !(row.flags & RDCH_LV_S_DATA) && !row.contacts && row.max_contacts == 1);
+    elo(1000, 1, now + 20);
+    assert(touching && live_row(&row, 1) && row.contacts == 1 && row.touches == 1 && !row.lifts);
+    assert((row.c[0].flags & RDCH_LV_C_TOUCH) && row.c[0].x == 16003 && row.c[0].screen_x == 8002);
+    elo(1000, 0, now + 30);
+    assert(live_row(&row, 1) && !row.contacts && row.touches == 1 && row.lifts == 1);
+    tw_engine_tick(&delivery, now + 500);
+    assert(live_row(&row, 1) && row.presses[0] == 1);
+    /* a calibration has the screen */
+    cap.lease.value = 9;
+    cap.lease.owner = &owner;
+    assert(live_row(&row, 1) && (row.flags & RDCH_LV_S_BUSY) && !row.touches);
+    cap.lease.value = 0;
+    cap.lease.owner = NULL;
+    rdch_live.on = 0;
+    need_notifications = need;
+}
+
 static void auto_fixture(DWORD start)
 {
     const struct rdch_cal_point corners[] = {{4000,4000},{60000,4000},{4000,60000},{60000,60000}};
@@ -348,6 +406,7 @@ static void auto_fixture(DWORD start)
     elo(1000, 0, start + 1840);
     publish();
     assert(status.rows[0].cal_valid && !status.rows[0].reason);
+    live_fixture(start + 1900);
 
     /* bad packets short of the limit, then a good one: still the same controller */
     junk(40, start + 3000);

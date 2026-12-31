@@ -9,6 +9,8 @@
 #include "i2chid.h"
 #include "rdchsetrd.h"
 
+volatile ULONG RdcSetSerial;
+
 NTSTATUS NTAPI DriverEntry(PDRIVER_OBJECT, PUNICODE_STRING);
 void RdcCtlInstall(PDRIVER_OBJECT Driver) { (void)Driver; }
 
@@ -40,6 +42,12 @@ static const WCHAR FallbackService[] = L"\\Registry\\Machine\\System\\CurrentCon
 static BOOLEAN ExpectFallback;
 
 KIRQL NTAPI KeGetCurrentIrql(void) { return Irql; }
+/* The kernel header declares the two as imports. */
+#pragma warning(disable: 4273)
+#undef KeRaiseIrql
+#undef KeLowerIrql
+VOID NTAPI KeRaiseIrql(KIRQL To, PKIRQL Old) { *Old = Irql; Irql = To; }
+VOID NTAPI KeLowerIrql(KIRQL To) { Irql = To; }
 
 void UsbMemCpy(void *to, const void *from, ULONG length) { memcpy(to, from, length); }
 

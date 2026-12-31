@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+import guard
+
 # (text of hosted.c, replacement, a failure the test must then report)
 FAULTS = (
     ('if (game_pad()) line', 'if (!game_pad()) line', 'a game pad has its line'),
@@ -46,6 +48,8 @@ def main():
                    INCLUDE=os.pathsep.join(str(watcom / part) for part in ('h/nt', 'h')),
                    PATH=str(compiler.parent) + os.pathsep + os.environ['PATH'])
 
+        stand_ins = guard.build(watcom, work)
+
         def build(code, strict):
             (work / 'hosted.c').write_text(code.replace('"../wdm/pad/', '"'), encoding='ascii')
             test = (client / 'test/thosted.c').read_text(encoding='ascii')
@@ -56,8 +60,9 @@ def main():
                             '-fe=thosted.exe', '-i=' + folder,
                             *('-i=' + str(path) for path in includes), '-i=' + str(src / 'wdm/pad'),
                             'thosted.c', core / 'status/rdchstat.c', core / 'diag/rdchdiag.c',
-                            'user32.lib'],
+                            stand_ins, 'user32.lib'],
                            cwd=work, env=env, check=True, capture_output=not strict)
+            guard.check(work / 'thosted.exe')
             return subprocess.run([work / 'thosted.exe'], cwd=work, env=env,
                                   capture_output=True, text=True, timeout=60)
 

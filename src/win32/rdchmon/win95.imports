@@ -15,6 +15,7 @@ GDI32.DLL!SelectObject
 GDI32.DLL!SetBkColor
 GDI32.DLL!SetBkMode
 GDI32.DLL!SetTextColor
+KERNEL32.DLL!Beep
 KERNEL32.DLL!CloseHandle
 KERNEL32.DLL!CreateEventA
 KERNEL32.DLL!CreateFileA
@@ -36,11 +37,13 @@ KERNEL32.DLL!GetModuleHandleA
 KERNEL32.DLL!GetProcAddress
 KERNEL32.DLL!GetTickCount
 KERNEL32.DLL!GetVersion
+KERNEL32.DLL!InterlockedExchange
 KERNEL32.DLL!LoadLibraryA
 KERNEL32.DLL!PeekNamedPipe
 KERNEL32.DLL!ReadFile
 KERNEL32.DLL!SetEvent
 KERNEL32.DLL!TerminateProcess
+KERNEL32.DLL!WaitForMultipleObjects
 KERNEL32.DLL!WaitForSingleObject
 KERNEL32.DLL!lstrcatA
 KERNEL32.DLL!lstrcmpA
@@ -83,6 +86,7 @@ USER32.DLL!IsWindowVisible
 USER32.DLL!KillTimer
 USER32.DLL!LoadCursorA
 USER32.DLL!LoadIconA
+USER32.DLL!MessageBeep
 USER32.DLL!MessageBoxA
 USER32.DLL!MoveWindow
 USER32.DLL!PeekMessageA

@@ -32,6 +32,8 @@ enum {
     MAX_PATH = 260, SW_SHOWNORMAL = 1, IDYES = 6, IDNO = 7,
     MB_OK = 0, MB_YESNO = 4, MB_RETRYCANCEL = 5, MB_DEFBUTTON2 = 0x100, MB_ICONWARNING = 0x30, MB_SETFOREGROUND = 0x10000, PM_REMOVE = 1, WM_QUIT = 0x12
 };
+typedef DWORD REGSAM;
+DWORD GetVersion(void);
 DWORD GetTickCount(void);
 UINT GetSystemDirectoryA(char *, UINT);
 DWORD GetLastError(void);
@@ -59,6 +61,7 @@ BOOL PeekMessageA(MSG *, HWND, UINT, UINT, UINT);
 BOOL PostThreadMessageA(DWORD, UINT, DWORD, LONG);
 void PostQuitMessage(int);
 int MessageBoxA(HWND, LPCSTR, LPCSTR, UINT);
+int lstrlenA(LPCSTR);
 char *lstrcpyA(char *, LPCSTR);
 char *lstrcatA(char *, LPCSTR);
 int wsprintfA(char *, LPCSTR, ...);

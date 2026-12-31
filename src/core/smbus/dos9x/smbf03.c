@@ -3,6 +3,11 @@
  * three-byte packet is the PS/2 standard one, as smbtpdec.c reads it. No
  * platform code: the registers and the wait come from smbtp.c. */
 #include "smbf03.h"
+#ifdef HID_LIVE
+#include "core.h"
+#include "vxdlive.h"
+struct rdch_live_data SmbF03Live;
+#endif
 
 extern TP_SETTINGS ps2tp_stick_cfg;    /* ps2tp.c */
 
@@ -105,8 +110,17 @@ static void Stick(SMBF03 *S, long Dx, long Dy, wh_u8 Buttons)
 {
     int wheel = 0, click = 0;
 
+    /* never in the middle of a hold, and before the press that begins one */
+    if (S->NextNoScroll && !(S->Held & 4)) {
+        S->NoScroll = (wh_u8)(S->NextNoScroll - 1);
+        S->NextNoScroll = 0;
+    }
     S->PacketButtons = Buttons;
     Buttons |= S->Keys;
+#ifdef HID_LIVE
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, &SmbF03Live, plat_ms(), Buttons, Dx, Dy, 0, 0);
+#endif
     if (Dx || Dy || Buttons != S->Held) S->Moved = 1;
     S->Held = Buttons;
     /* without a streaming stick there is no motion to scroll with */

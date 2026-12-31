@@ -359,16 +359,16 @@ static int command(const char *line)
     n = cal_command_line(line, NULL);
     if (n >= 0) return n;
     n = argument(&line, option, sizeof(option));
-    if (!n) return cf_window(0);
+    if (!n) return cf_window(0xff);
     arg = argument(&line, path, sizeof(path));
     if (n < 0 || arg < 0 || (arg && argument(&line, extra, sizeof(extra)))) {
         cf_one_output(NULL, print_usage);
         return CF_REFUSED;
     }
-    if (lstrcmpiA(option, "/DIAGNOSTICS") == 0 && !arg) return cf_window(1);
+    if (lstrcmpiA(option, "/DIAGNOSTICS") == 0 && !arg) return cf_window(0);    /* UA_REPORT */
     /* The page started again with administrator rights. */
     if (lstrcmpiA(option, "/padsettings") == 0)
-        return cf_window_pad(arg ? (unsigned)(path[0] - '0') : 0);
+        return cf_window_page(arg ? path : "");
     /* An argument after a type switch falls through to the usage. */
     kind = cf_type_switch(option);
     if (kind && !arg) return cf_window_select(kind);

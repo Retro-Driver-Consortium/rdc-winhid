@@ -9,10 +9,10 @@
 
 /* Called with the pad enabled in its native mode, before Ps2PadStarted, over
  * the same synchronous transport. A pad without a stick on such a port gets
- * no byte. Guest->Variant stays 0 when no TrackPoint answered. FALSE: the
+ * no byte. Guest->Variant and P->GuestNamed stay 0 when no TrackPoint answered. FALSE: the
  * guest may still wait for an argument, so its Enable must not follow. The
  * pad itself goes on. */
-BOOLEAN Ps2StickSetup(const PS2PAD *P, const PS2PAD_IO *Io, const TP_SETTINGS *Settings,
+BOOLEAN Ps2StickSetup(PS2PAD *P, const PS2PAD_IO *Io, const TP_SETTINGS *Settings,
                       TP_INFO *Guest);
 
 #endif

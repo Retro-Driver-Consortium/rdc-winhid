@@ -455,6 +455,7 @@ int SmbStartReadBlock(SMB_HOST *h, UCHAR p, UCHAR a, UCHAR c)
 { (void)h; (void)p; (void)a; (void)c; return SMB_NACK; }
 int SmbCollect(SMB_HOST *h, UCHAR *b) { (void)h; (void)b; return SMB_NACK; }
 
+volatile ULONG RdcSetSerial;
 ULONG RdcGetConfig(const char *name, ULONG def) { (void)name; return def; }
 /* The registry mark of rdcf03.c: no interrupted TrackPoint in this fixture. */
 BOOLEAN RdcF03Quiet(void) { return FALSE; }

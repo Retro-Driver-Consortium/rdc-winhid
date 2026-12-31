@@ -20,6 +20,9 @@ if errorlevel 1 exit /b 1
 "%VC98%\Bin\CL.EXE" /nologo /c /W3 /WX /O2 /MT /I"%ROOT%\src\include" ^
     /Fo"%OUT%\rdchdiag.obj" "%ROOT%\src\core\diag\rdchdiag.c"
 if errorlevel 1 exit /b 1
+"%VC98%\Bin\CL.EXE" /nologo /c /W3 /WX /O2 /MT /I"%ROOT%\src\include" ^
+    /Fo"%OUT%\rdchlive.obj" "%ROOT%\src\core\status\rdchlive.c"
+if errorlevel 1 exit /b 1
 "%VC98%\Bin\CL.EXE" /nologo /c /W3 /WX /O2 /MT /I"%ROOT%\src\core\store" ^
     /Fo"%OUT%\calib.obj" "%ROOT%\src\core\calib\calib.c"
 if errorlevel 1 exit /b 1
@@ -28,9 +31,9 @@ for %%F in (inifmt rdchcrc) do (
         /Fo"%OUT%\%%F.obj" "%ROOT%\src\core\store\%%F.c"
     if errorlevel 1 exit /b 1
 )
-"%VC98%\Bin\CL.EXE" /nologo /W4 /WX /O2 /MT /D_WIN32_WINNT=0x0500 ^
+"%VC98%\Bin\CL.EXE" /nologo /W4 /WX /O2 /MT /D_WIN32_WINNT=0x0500 /I"%ROOT%\src\include" ^
     /Fo"%OUT%\rdcprobe.obj" /Fe"%OUT%\rdcprobe.exe" "%~dp0rdcprobe.c" ^
-    "%OUT%\rdcprobe-cfg.obj" "%OUT%\rdchdiag.obj" ^
+    "%OUT%\rdcprobe-cfg.obj" "%OUT%\rdchdiag.obj" "%OUT%\rdchlive.obj" ^
     "%OUT%\calib.obj" "%OUT%\inifmt.obj" "%OUT%\rdchcrc.obj" user32.lib advapi32.lib /link /subsystem:console,5.00 /machine:x86
 if errorlevel 1 exit /b 1
 "%VC98%\Bin\CL.EXE" /nologo /W3 /O2 /MT /D_WIN32_WINNT=0x0500 ^

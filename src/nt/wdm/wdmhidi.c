@@ -230,9 +230,30 @@ void WdmHidKeyboard(void *Context, const USB_KEY_EVENT *Events, ULONG Count)
 
 #ifdef RDC_NT_STATUS
 #include "rdchstat.h"
+#include "rdchreload.h"
 #include "rdchctl_nt.h"
+#include "hidlive.h"
 
 ULONG HidiStatusRows(struct rdch_st_row *Rows, ULONG Max);
+ULONG HidiLiveRows(struct rdch_live_row *Rows, ULONG Max, ULONG Now);
+
+void NtReload(struct rdch_reload *R)
+{
+    if (!R->changed) return;
+    WdmLock();
+    HidExtReload();
+    WdmUnlock();
+}
+
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    ULONG count;
+
+    WdmLock();
+    count = HidiLiveRows(Rows, Max, OsTimeMs());
+    WdmUnlock();
+    return count;
+}
 
 BOOLEAN WdmHidPadRouted(void *Context)
 {

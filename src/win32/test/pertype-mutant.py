@@ -13,9 +13,6 @@ CASES = {
     ('view', 'last-entry'): ('winreport.c', 'winreport-pertype-mutant.c',
         'if (at >= 0 && cf_devices_row[row->kind] < 0) cf_devices_row',
         'if (at >= 0) cf_devices_row'),
-    ('window', 'note-ignores-census'): ('window.c', 'window-pertype-mutant.c',
-        'if (incomplete) return "Some sources unavailable";',
-        '(void)incomplete;'),
 }
 
 

@@ -144,6 +144,7 @@ void s9x_name(struct s9x_eng *e, const char *what, const char *path)
     s9x_buf_str(&e->named, what);
     s9x_buf_line(&e->named, shown);
     s9x_log(e->sys, what, path, 0);
+    s9x_view_note(e, what, path);
 }
 
 static int kit_path(struct s9x_eng *e, const char *name, char *out, unsigned size)
@@ -824,11 +825,7 @@ int s9x_facts(struct s9x_eng *e)
     unsigned long ms = 0, ls = 0, sz;
     const struct s9x_env *env = e->env;
 
-    if (!s9x_join(e->instdir, sizeof(e->instdir), env->sysdrive, "RDCHID") ||
-        !s9x_join(e->pkgdir, sizeof(e->pkgdir), e->instdir, "PKG") ||
-        !s9x_join(e->savedir, sizeof(e->savedir), e->instdir, "SAVE") ||
-        !s9x_join(e->recpath, sizeof(e->recpath), e->instdir, S9X_RECORD) ||
-        !s9x_join(e->lockpath, sizeof(e->lockpath), e->instdir, S9X_LOCK) ||
+    if (!s9x_find_folder(e) ||
         !s9x_join(e->infdir, sizeof(e->infdir), env->windir, "INF") ||
         !s9x_join(e->infother, sizeof(e->infother), e->infdir, "OTHER") ||
         !s9x_join(e->drvdir, sizeof(e->drvdir), env->windir, "SYSTEM32\\DRIVERS") ||
@@ -1028,6 +1025,7 @@ int s9x_fingerprint(struct s9x_eng *e, char hex[65])
     unsigned i;
 
     s9x_buf_init(&b, e->sys);
+    fp_str(&b, e->folder);
     fp_file(e, &b, e->recpath);
     /* What Setup saved in SYSTEM.INI and a removal puts back, and the
        lines it would put it back over. They are read with /vxdonly too,
@@ -1088,7 +1086,8 @@ int s9x_fingerprint(struct s9x_eng *e, char hex[65])
     fp_hash(&b, e->smbus_text, e->smbus_text ? s9x_len(e->smbus_text) : 0);
     /* The exports made up for lost originals are restored like the saved. */
     for (i = 0; i < e->lost_count; i++) fp_hash(&b, e->lost_text[i], s9x_len(e->lost_text[i]));
-    fp_str(&b, e->rdchps_dir);
+    /* Not the folder itself, whose 8.3 form is there only once it is made. */
+    fp_str(&b, s9x_istarts(e->rdchps_dir, e->instdir) ? e->rdchps_dir + s9x_len(e->instdir) : e->rdchps_dir);
     for (o = e->rec.objs; o; o = o->next) {
         fp_str(&b, o->path);
         if (o->kind == S9X_OBJ_DEVICE || o->kind == S9X_OBJ_JOYSTICK) continue;
@@ -1686,6 +1685,10 @@ void s9x_describe(struct s9x_eng *e, struct s9x_buf *b)
     if (e->lost.len) s9x_buf_add(b, e->lost.data, e->lost.len);
     if (e->all_off) s9x_buf_line(b, "No items are selected. This removes RDC WinHID. Continue?");
     if (!e->uninstall) {
+        if (s9x_folder_other(e)) {
+            s9x_buf_str(b, "Install in: ");
+            s9x_buf_line(b, e->folder);
+        }
         s9x_buf_line(b, "Drivers and programs to install:");
         s9x_describe_rows(e, b);
         {

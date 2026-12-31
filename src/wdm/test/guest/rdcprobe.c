@@ -8,6 +8,7 @@
 #include "../../../include/rdctctl.h"
 #include "../../../include/rdchctl.h"
 #include "../../../include/rdchdiag.h"
+#include "../../../core/status/rdchlive.h"
 
 /* Microsoft Learn: HIDD_ATTRIBUTES and HIDP_CAPS ("Syntax").
  * Only the layout and the exported user-mode ABI are needed. */
@@ -1401,6 +1402,71 @@ static int test_diagnostics(enum diagnostic_test test, unsigned long level,
     return ok ? 0 : 1;
 }
 
+/* The live data (record 0047) of one device for some seconds: a line for each
+ * row that changed, and what an answer took. */
+static int test_live(const char *name, unsigned long seconds)
+{
+    static UCHAR bytes[RDCH_LV_MAX_BLOCK];
+    static struct rdch_live_row last[RDCH_LV_MAX_ROWS];
+    struct rdch_live_row row;
+    struct rdch_live_head head;
+    char path[80];
+    HANDLE device;
+    DWORD used, start, answers = 0, withheld = 0, period = 0, periods = 0;
+    unsigned i;
+
+    if (strlen(name) > 60) return 1;
+    sprintf(path, "\\\\.\\%s", name);
+    device = CreateFileA(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (device == INVALID_HANDLE_VALUE) {
+        printf("RESULT rdcprobe live FAIL open error=%lu\n", GetLastError());
+        return 1;
+    }
+    start = GetTickCount();
+    while (GetTickCount() - start < seconds * 1000) {
+        if (!DeviceIoControl(device, RDCHCTL_LIVE, NULL, 0, bytes, sizeof(bytes), &used, NULL) ||
+            !rdch_live_head(&head, bytes, used)) {
+            printf("RESULT rdcprobe live FAIL answer error=%lu\n", GetLastError());
+            CloseHandle(device);
+            return 1;
+        }
+        ++answers;
+        if (head.flags & RDCH_LV_F_WITHHELD) ++withheld;
+        if (head.period != period) {
+            period = head.period;
+            ++periods;
+        }
+        for (i = 0; i < head.count && i < RDCH_LV_MAX_ROWS; i++) {
+            unsigned k;
+            rdch_u32 age;
+
+            if (!rdch_live_read(&row, bytes, used, i)) {
+                printf("RESULT rdcprobe live FAIL row %u\n", i);
+                CloseHandle(device);
+                return 1;
+            }
+            age = row.age_ms;
+            row.age_ms = 0;
+            if (!memcmp(&row, &last[i], sizeof(row))) continue;
+            last[i] = row;
+            printf("live %lu id=%lX gen=%lu kind=%u flags=%lX fingers=%u hw=%lX sent=%lX events=%lu age=%lu "
+                   "touches=%lu lifts=%lu presses=%u,%u,%u sum=%ld,%ld wheel=%ld pan=%ld", GetTickCount() - start,
+                   row.id, row.generation, row.kind, row.flags, row.fingers, row.hw_buttons, row.sent_buttons,
+                   row.events, age, row.touches, row.lifts, row.presses[0], row.presses[1], row.presses[2],
+                   row.sum_x, row.sum_y, row.wheel, row.pan);
+            for (k = 0; k < row.contacts; k++)
+                printf(" c%u=%ld,%ld/%u,%u/p%u/f%u", row.c[k].id, row.c[k].x, row.c[k].y, row.c[k].screen_x,
+                       row.c[k].screen_y, row.c[k].pressure, row.c[k].flags);
+            putchar('\n');
+            fflush(stdout);
+        }
+        Sleep(30);
+    }
+    CloseHandle(device);
+    printf("RESULT rdcprobe live PASS answers=%lu withheld=%lu periods=%lu\n", answers, withheld, periods);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     FILE *log;
@@ -1419,6 +1485,11 @@ int main(int argc, char **argv)
             return test_diagnostics(mark ? DIAG_MARK : DIAG_READ, 0, NULL, &ids);
         }
         fputs("usage: rdcprobe diag [[mark] vid pid]\n", stderr);
+        return 1;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "live")) {
+        if (argc == 4 && strtoul(argv[3], NULL, 10)) return test_live(argv[2], strtoul(argv[3], NULL, 10));
+        fputs("usage: rdcprobe live <device name> <seconds>\n", stderr);
         return 1;
     }
     if (argc >= 2 && !strcmp(argv[1], "level")) {

@@ -50,6 +50,8 @@
 # GetProcAddress in the loaded KERNEL32.DLL and marked runtime;
 # GetSystemTime and SystemTimeToFileTime, on every system listed, stand in
 # for GetSystemTimeAsFileTime, which is missing on NT 3.1 and 3.5.
+# GetDriveTypeA, GetVolumeInformationA and SetErrorMode (the folder to install
+# in) are in that user-exports.csv on every system listed.
 ADVAPI32.DLL!RegCloseKey
 ADVAPI32.DLL!RegCreateKeyExA
 ADVAPI32.DLL!RegDeleteKeyA
@@ -77,6 +79,7 @@ KERNEL32.DLL!FreeLibrary
 KERNEL32.DLL!GetACP
 KERNEL32.DLL!GetCommandLineA
 KERNEL32.DLL!GetCurrentThreadId
+KERNEL32.DLL!GetDriveTypeA
 KERNEL32.DLL!GetExitCodeProcess
 KERNEL32.DLL!GetFileAttributesA
 KERNEL32.DLL!GetFileSize
@@ -96,6 +99,7 @@ KERNEL32.DLL!GetSystemDirectoryA
 KERNEL32.DLL!GetSystemTime
 KERNEL32.DLL!GetTempPathA
 KERNEL32.DLL!GetTickCount
+KERNEL32.DLL!GetVolumeInformationA
 KERNEL32.DLL!GetWindowsDirectoryA
 KERNEL32.DLL!GlobalAddAtomA
 KERNEL32.DLL!GlobalFindAtomA
@@ -109,6 +113,7 @@ KERNEL32.DLL!MultiByteToWideChar
 KERNEL32.DLL!OpenProcess
 KERNEL32.DLL!ReadFile
 KERNEL32.DLL!RemoveDirectoryA
+KERNEL32.DLL!SetErrorMode
 KERNEL32.DLL!SetFileAttributesA
 KERNEL32.DLL!SetFilePointer
 KERNEL32.DLL!SetFileTime
@@ -157,53 +162,90 @@ OLE32.DLL!CoUninitialize runtime
 SHELL32.DLL!SHGetMalloc runtime
 SHELL32.DLL!SHGetPathFromIDListA runtime
 SHELL32.DLL!SHGetSpecialFolderLocation runtime
-# The Setup wizard (src/win32/setupwiz), read in rdc-usb-windows'
-# user-exports.csv: exported on NT 3.1 and on 95 RTM.
+# The Setup window (src/win32/setupwiz, src/win32/ui), read in rdc-usb-windows'
+# user-exports.csv: exported on NT 3.1 to 4.0 and on 95 RTM to ME.
+GDI32.DLL!BitBlt
+GDI32.DLL!CreateCompatibleBitmap
+GDI32.DLL!CreateCompatibleDC
+GDI32.DLL!CreateFontA
+GDI32.DLL!CreatePen
+GDI32.DLL!CreateSolidBrush
+GDI32.DLL!DeleteDC
+GDI32.DLL!DeleteObject
+GDI32.DLL!Ellipse
+GDI32.DLL!GetDeviceCaps
+GDI32.DLL!GetStockObject
+GDI32.DLL!GetTextExtentPointA
+GDI32.DLL!LineTo
+GDI32.DLL!MoveToEx
+GDI32.DLL!Polygon
+GDI32.DLL!Rectangle
+GDI32.DLL!RoundRect
+GDI32.DLL!SelectObject
+GDI32.DLL!SetBkMode
+GDI32.DLL!SetPixel
+GDI32.DLL!SetTextColor
+GDI32.DLL!TextOutA
 KERNEL32.DLL!CreateEventA
-KERNEL32.DLL!FindResourceA
+KERNEL32.DLL!GetCurrentProcessId
+KERNEL32.DLL!GetLogicalDrives
 KERNEL32.DLL!GetVersion
-KERNEL32.DLL!LoadResource
-KERNEL32.DLL!LockResource
 KERNEL32.DLL!ResetEvent
 KERNEL32.DLL!SetEvent
-KERNEL32.DLL!SizeofResource
-USER32.DLL!CheckRadioButton
-USER32.DLL!CreateDialogIndirectParamA
-USER32.DLL!DialogBoxIndirectParamA
+KERNEL32.DLL!VirtualAlloc
+KERNEL32.DLL!VirtualFree
+KERNEL32.DLL!WinExec
+KERNEL32.DLL!lstrcatA
+KERNEL32.DLL!lstrcmpA
+KERNEL32.DLL!lstrcmpiA
+KERNEL32.DLL!lstrcpyA
+KERNEL32.DLL!lstrlenA
+USER32.DLL!AdjustWindowRectEx
+USER32.DLL!BeginPaint
+USER32.DLL!CallWindowProcA
+USER32.DLL!CharNextA
+USER32.DLL!ClientToScreen
+USER32.DLL!DefWindowProcA
 USER32.DLL!EnableMenuItem
+USER32.DLL!EndPaint
 USER32.DLL!FillRect
+USER32.DLL!GetActiveWindow
+USER32.DLL!GetCapture
+USER32.DLL!GetClassNameA
 USER32.DLL!GetClientRect
 USER32.DLL!GetDC
-USER32.DLL!GetDlgCtrlID
+USER32.DLL!GetFocus
+USER32.DLL!GetKeyState
 USER32.DLL!GetMessageA
-USER32.DLL!GetNextDlgTabItem
+USER32.DLL!GetParent
+USER32.DLL!GetSysColor
 USER32.DLL!GetSystemMenu
 USER32.DLL!GetWindow
-USER32.DLL!GetWindowLongA
 USER32.DLL!GetWindowRect
-USER32.DLL!IsWindowEnabled
+USER32.DLL!GetWindowTextA
+USER32.DLL!GetCursorPos
+USER32.DLL!PtInRect
+USER32.DLL!ScreenToClient
+USER32.DLL!WindowFromPoint
+USER32.DLL!InvalidateRect
+USER32.DLL!IsWindowVisible
 USER32.DLL!KillTimer
-USER32.DLL!MapDialogRect
-USER32.DLL!MapWindowPoints
-USER32.DLL!MoveWindow
+USER32.DLL!LoadCursorA
+USER32.DLL!MessageBeep
 USER32.DLL!MsgWaitForMultipleObjects
 USER32.DLL!PostQuitMessage
+USER32.DLL!RegisterClassA
+USER32.DLL!ReleaseCapture
 USER32.DLL!ReleaseDC
 USER32.DLL!SendMessageA
+USER32.DLL!SetActiveWindow
+USER32.DLL!SetCapture
+USER32.DLL!SetCursor
 USER32.DLL!SetFocus
 USER32.DLL!SetTimer
+USER32.DLL!SetWindowLongA
 USER32.DLL!SetWindowPos
 USER32.DLL!SystemParametersInfoA
 USER32.DLL!TranslateMessage
+USER32.DLL!UnregisterClassA
 USER32.DLL!UpdateWindow
-GDI32.DLL!CreateFontIndirectA
-GDI32.DLL!GetObjectA
-GDI32.DLL!GetTextMetricsA
-GDI32.DLL!SelectObject
-KERNEL32.DLL!lstrlenA
-USER32.DLL!GetFocus
-USER32.DLL!GetScrollRange
-USER32.DLL!SetScrollPos
-USER32.DLL!SetScrollRange
-USER32.DLL!ShowScrollBar
-USER32.DLL!DrawTextA

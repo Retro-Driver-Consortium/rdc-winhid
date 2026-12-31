@@ -6,7 +6,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
+import guard    # noqa: E402  keeps the program away from this PC
 
 
 HARNESS = r"""
@@ -140,8 +144,9 @@ def main():
         harness = HARNESS.replace('FACTS_FUNCTION', facts.group())
         (work / 'fixture.c').write_text(harness, encoding='ascii')
         subprocess.run([str(compiler), '-q', '-bt=nt', '-ecc', '-wx', '-we',
-                        '-fe=fixture.exe', 'fixture.c', 'kernel32.lib'],
+                        '-fe=fixture.exe', 'fixture.c', str(guard.build(watcom, work)), 'kernel32.lib'],
                        cwd=work, env=env, check=True)
+        guard.check(work / 'fixture.exe')
         return subprocess.run([str(work / 'fixture.exe')], cwd=work, env=env).returncode
 
 

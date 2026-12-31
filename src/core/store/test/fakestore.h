@@ -65,6 +65,7 @@ typedef struct {
     FakeEntry entry[FAKE_ENTRIES];
     FakeData chain[FAKE_CHAINS];
     FakeData value[2];
+    unsigned clusters_used; /* no cluster from this one on was ever taken */
     FakeCluster cluster[FAKE_CLUSTERS];
 } FakeImage;
 

@@ -48,10 +48,13 @@
 #endif
 #include "rdchsetrd.h"
 #include "rdchset.h"
+#include "ptpgain.h"
+#if defined(RDC_NT_STATUS) || defined(PTP_LIVE)
+#include "rdchlive.h"
+#endif
 
 #define TAP_MS          250     /* default TouchpadTapTime: real fingers often stay 200 ms or more */
 #define CLICK_MS        40
-#define PINCH_CTRL_MS   150
 #define PTP_LONG_MAX    2147483647L
 #define PTP_LONG_MIN    (-PTP_LONG_MAX - 1)
 #define PTP_MAX_MOTION  32767L
@@ -64,29 +67,32 @@
 #define PINCH_CLASS_ROUTE  1
 #define PINCH_AGENT_ROUTE  2
 
+volatile ULONG RdcSetSerial = 0;
+
 static void Settings(PTP_STATE *S)
 {
 #ifndef RDC_WDM_PINCH
     static BOOLEAN pinchNotice;
 #endif
-    S->Tap = (UCHAR)OsGetConfig("TouchpadTap", 1);
-    S->TapMs = OsGetConfig("TouchpadTapTime", TAP_MS);
+    RDC_SET_READ(S->SettingsSerial)
+    S->Tap = (UCHAR)RdcGetConfig(RDC_SET_TouchpadTap, 1);
+    S->TapMs = RdcGetConfig(RDC_SET_TouchpadTapTime, TAP_MS);
     if (S->TapMs < 80) S->TapMs = 80;
     if (S->TapMs > 1000) S->TapMs = 1000;
-    S->ScrollMode = (UCHAR)OsGetConfig("TouchpadScroll", 2);
-    S->Speed = OsGetConfig("TouchpadSpeed", 100);
+    S->ScrollMode = (UCHAR)RdcGetConfig(RDC_SET_TouchpadScroll, 2);
+    S->Speed = RdcGetConfig(RDC_SET_TouchpadSpeed, 100);
     if (S->Speed < 10 || S->Speed > 1000) {
         S->Speed = 100;
     }
-    S->ScrollSpeed = OsGetConfig("TouchpadScrollSpeed", 100);
+    S->ScrollSpeed = RdcGetConfig(RDC_SET_TouchpadScrollSpeed, 100);
     if (S->ScrollSpeed < 10 || S->ScrollSpeed > 1000) {
         S->ScrollSpeed = 100;
     }
-    S->Accel = (UCHAR)OsGetConfig("TouchpadAccel", 1);
-    S->Swipe = (UCHAR)OsGetConfig("TouchpadSwipe", 1);
+    S->Accel = (UCHAR)RdcGetConfig(RDC_SET_TouchpadAccel, 1);
+    S->Swipe = (UCHAR)RdcGetConfig(RDC_SET_TouchpadSwipe, 1);
     S->RightOff = (UCHAR)((RdcGetConfig(RDC_SET_TouchpadTwoFingerRight, RDC_SET_TouchpadTwoFingerRight_DEFAULT) ? 0 : PTP_OFF_TWO) |
                           (RdcGetConfig(RDC_SET_TouchpadCornerRight, RDC_SET_TouchpadCornerRight_DEFAULT) ? 0 : PTP_OFF_CORNER));
-    S->TapDrag = (UCHAR)OsGetConfig("TouchpadTapDrag", 1);
+    S->TapDrag = (UCHAR)RdcGetConfig(RDC_SET_TouchpadTapDrag, 1);
     S->DragLock = (UCHAR)RdcGetConfig(RDC_SET_TouchpadDragLock, RDC_SET_TouchpadDragLock_DEFAULT);
     S->Pinch = (UCHAR)RdcGetConfig(RDC_SET_TouchpadPinch, RDC_SET_TouchpadPinch_DEFAULT);
 #ifndef RDC_WDM_PINCH
@@ -99,10 +105,22 @@ static void Settings(PTP_STATE *S)
         if (logNotice) UsbLog(1, "nt: no keyboard path; pinch zoom is off\n");
     }
 #endif
-    S->EdgeScroll = (UCHAR)OsGetConfig("TouchpadEdgeScroll", 2);
+    S->EdgeScroll = (UCHAR)RdcGetConfig(RDC_SET_TouchpadEdgeScroll, 2);
     if (S->EdgeScroll == 2) {
         S->EdgeScroll = (UCHAR)((S->Flags & PTP_PAD_ONEFINGER) != 0);
     }
+    RDC_SET_READ_END(S->SettingsSerial);
+}
+
+/* Changed settings begin with a touch, never in one (record 0048, section 4). */
+static void SettingsAgain(PTP_STATE *S)
+{
+    if (S->SettingsSerial == RdcSetSerial || S->PrevN || S->ButtonDown || S->PhysButtons || S->ClickButtons ||
+        S->TapButtons || S->Drag) return;
+#ifdef RDC_WDM_PINCH
+    if (S->CtrlDown) return;
+#endif
+    Settings(S);
 }
 
 static ULONG Magnitude(LONG A, LONG B)
@@ -499,8 +517,7 @@ static ULONG PointerGain(ULONG X, ULONG Y, ULONG Factor, ULONG Width)
               ScaleWithRemainder(Y, Factor, Width, 33, &ry);
 
     v += (rx + ry >= Width);
-    if (v >= 33) return 220;
-    return v < 3 ? 70 + v * 10 : 100 + (v - 3) * 4;
+    return PTP_GAIN(v);
 }
 
 static LONG PointerAxis(ULONG Motion, BOOLEAN Negative, ULONG Factor, ULONG Gain,
@@ -720,11 +737,11 @@ static void Frame(PTP_STATE *S, void *Mouse, ULONG Now)
                 S->PinchSum += dz;
                 S->ScrollSum += Distance(S, cx, cy, S->PrevCx, S->PrevCy);
                 if (S->ScrollSum > PTP_MAX_DISTANCE) S->ScrollSum = PTP_MAX_DISTANCE;
-                if ((S->PinchSum > 1000 / 12 || S->PinchSum < -1000 / 12) &&
+                if ((S->PinchSum > PTP_PINCH_MM10 || S->PinchSum < -PTP_PINCH_MM10) &&
                     (S->PinchSum < 0 ? -S->PinchSum : S->PinchSum) > S->ScrollSum) {
                     S->PinchMode = 2;
                     S->AccZ = S->PinchSum - dz;
-                } else if (S->ScrollSum > 1000 / 25) {
+                } else if (S->ScrollSum > PTP_PAN_MM10) {
                     S->PinchMode = 1;
                 }
             }
@@ -733,7 +750,7 @@ static void Frame(PTP_STATE *S, void *Mouse, ULONG Now)
                 x0 = cx; y0 = cy; x1 = S->PrevCx; y1 = S->PrevCy;
             }
             if (S->PinchMode == 2 && pinch) {
-                zoom = Detents(&S->AccZ, dz, 0, 50);
+                zoom = Detents(&S->AccZ, dz, 0, PTP_ZOOM_MM10);
                 S->TapPossible = 0;
             } else if ((S->PinchMode == 1 || !pinch) && S->ScrollMode) {
                 wheel = Detents(&S->AccY, y1, y0, step);
@@ -852,7 +869,7 @@ static void Frame(PTP_STATE *S, void *Mouse, ULONG Now)
     }
     if (zoom && CtrlKey(S, TRUE)) {
         S->PinchWheel(S->PinchContext, zoom);
-        S->CtrlUntil = Now + PINCH_CTRL_MS;
+        S->CtrlUntil = Now + PTP_CTRL_MS;
     }
 #else
     if (zoom && RdcLegacyPinchKey(TRUE)) {
@@ -894,6 +911,7 @@ void PtpFrame(PTP_STATE *S, const PTP_TOUCH *T, ULONG N, UCHAR Buttons)
 {
     ULONG k;
 
+    SettingsAgain(S);       /* before this frame's button: a press is the new settings' already */
     if (S->Flags & PTP_PAD_CLICKPAD) {
         S->ButtonDown = (UCHAR)(Buttons & 1);
         S->PhysButtons = (UCHAR)(Buttons & 6);
@@ -1014,6 +1032,7 @@ void PtpReportEpoch(PTP_STATE *S, const UCHAR *Rep, ULONG Len, void *Mouse,
         Rep++;
         Len--;
     }
+    SettingsAgain(S);
     {
         UCHAR buttons = (UCHAR)((HidGetField(Rep, Len, &L->Button, 0) != 0) |
                                 ((HidGetField(Rep, Len, &S->ExtraButtons[0], 0) != 0) << 1) |
@@ -1114,3 +1133,39 @@ BOOLEAN PtpBusy(const PTP_STATE *S)
 {
     return (BOOLEAN)(S->TapButtons != 0);
 }
+
+#if defined(RDC_NT_STATUS) || defined(PTP_LIVE)
+void PtpLive(const PTP_STATE *S, struct rdch_live_row *Row, BOOLEAN Touched)
+{
+    int i, k;
+
+    Row->x_min = S->MinX;
+    Row->x_max = S->MaxX;
+    Row->y_min = S->MinY;
+    Row->y_max = S->MaxY;
+    Row->max_contacts = PTP_MAX_CONTACTS;
+    Row->width_mm10 = (rdch_u16)(S->WidthMm10 < 65536 ? S->WidthMm10 : 0);
+    Row->height_mm10 = (rdch_u16)(S->HeightMm10 < 65536 ? S->HeightMm10 : 0);
+    Row->flags |= RDCH_LV_S_CONTACTS | RDCH_LV_S_HW_BUTTONS;
+    if (S->MinX < S->MaxX && S->MinY < S->MaxY) Row->flags |= RDCH_LV_S_RANGE;
+    if (S->Flags & PTP_PAD_SEMIMT) Row->flags |= RDCH_LV_S_BOX;
+    if (S->Flags & PTP_PAD_CLICKPAD) Row->flags |= RDCH_LV_S_CLICKPAD;
+    Row->hw_buttons = (rdch_u32)(S->ButtonDown | S->PhysButtons);
+    if (!Touched) return;
+    for (i = 0; i < PTP_MAX_CONTACTS; i++) {
+        const PTP_CONTACT *c = &S->C[i];
+
+        if (!c->Used || !c->Down) continue;
+        ++Row->fingers;
+        /* A pad that only counts names one place for each finger. */
+        for (k = 0; k < Row->contacts; k++)
+            if (Row->c[k].x == c->X && Row->c[k].y == c->Y) break;
+        if (k < Row->contacts || k == (int)RDCH_LV_CONTACTS) continue;
+        Row->c[k].x = c->X;
+        Row->c[k].y = c->Y;
+        Row->c[k].id = (rdch_u16)c->Id;
+        Row->c[k].flags = RDCH_LV_C_TOUCH | RDCH_LV_C_NO_SCREEN;
+        ++Row->contacts;
+    }
+}
+#endif

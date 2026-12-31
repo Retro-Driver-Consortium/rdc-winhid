@@ -21,6 +21,16 @@ serial reader and other RDCHMON functions continue while the view is hidden.
 |---|---|---|---|
 | `ShowStatus` | 1 | 0..1 | A DWORD under HKCU\Software\RDC\WinHid: 0 hides the icon. Windows NT 3.x has no tray: there the default is 0, and 1 opens the window at logon. |
 | `QuickSaveKey` | 0 | 0..4 | Choose the key in the Settings window. The selection is stored as a DWORD under HKCU\Software\RDC\WinHid. 0 is Off, 1 is Ctrl+Alt+F12, 2 is Ctrl+Shift+F12, 3 is Ctrl+Alt+F10, and 4 is Ctrl+Alt+F9. |
+| `TouchSound` | 0 | 0..1 | 1 makes a sound when a finger or pen touches a touch screen. This and the values below are DWORDs under HKCU\Software\RDC\WinHid, set on the Sound page of RDC WinHID Settings. |
+| `TouchSoundLift` | 0 | 0..1 | 1 makes the sound when it is lifted. |
+| `TouchSoundKind` | 0 | 0..5 | 0 is a short beep, 1 to 5 are the sounds of Windows: Default sound, Asterisk, Exclamation, Question, Critical stop. |
+| `TouchSoundPitch` | 1000 | 37..10000 | The beep's pitch in Hz. Windows 95, 98 and Me have one tone. |
+| `TouchSoundLength` | 50 | 10..1000 | The beep's length in ms. |
+
+The sound is for touch screens and pens, not for touch pads. The status
+program looks for touches 20 times a second while the sound is on, and
+several touches between two looks make one sound. It stays in memory for the
+sound when the icon is hidden.
 
 Calibrate opens the calibration client. Needs calibration in the tray
 means that a device requires a fit and has no usable fit. Diagnostics

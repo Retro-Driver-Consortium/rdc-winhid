@@ -9,6 +9,7 @@
 #define S9XSYS_H
 
 #include "rdchkind.h"
+#include "setupargs.h" /* enum setup_folder_code */
 
 /* Return codes of the table's functions. */
 #define S9X_OK      0
@@ -175,7 +176,26 @@ struct s9x_sys {
        8): 1 it shows one, 0 it answers and shows none, -1 it does not
        answer. May be absent. */
     int (*hid_pads)(void *ctx);
+
+    /* Where the log of this run is; empty for none. May be absent. */
+    void (*log_path)(void *ctx, char *path, unsigned size);
+
+    /* What is at the folder path (S9X_LOOK_*), and the longest name its
+       volume takes. Setup's own lock file counts as nothing. May be absent. */
+    int (*look_folder)(void *ctx, const char *path, unsigned long *longest);
+    /* The folder of the installation, for the helper's job files and the
+       disk cache; again whenever it changes. May be absent. */
+    void (*at_folder)(void *ctx, const char *path);
 };
+
+/* look_folder. NO_DISK: no such drive, or no local hard disk (also a letter
+   made by SUBST, which the next start does not have). */
+#define S9X_LOOK_NONE 0
+#define S9X_LOOK_EMPTY 1
+#define S9X_LOOK_HELD 2
+#define S9X_LOOK_NO_DISK 3
+#define S9X_LOOK_FAIL 4
+#define S9X_LOOK_EMPTIED 5      /* only files without content: a power cut brings deleted ones back so */
 
 /* USB touch screens on Windows 95. RDCHID.VXD moves their pointer (record
    0040). 0: Setup does not offer them and leaves each to the HID driver it
@@ -194,10 +214,17 @@ struct s9x_env {
     char kitdir[S9X_PATH];     /* the folder SETUP.EXE runs from */
     char kitroot[S9X_PATH];    /* its parent, holding SHA256.TXT */
     char version_number[32];   /* CurrentVersion\VersionNumber */
-    int installed_copy;        /* running from <sysdrive>\RDCHID */
     int usb_screens_95;        /* S9X_USB_SCREENS_95; the tests run both ways */
     int usb_screens_me;        /* S9X_USB_SCREENS_ME */
 };
+
+/* Room for the folder to install in: SETUP_FOLDER of
+   src/nt/setup/setupargs.h (record 0050). */
+#define S9X_FOLDER_SIZE 84
+/* A sentence of setup_folder_sentence and the folder. */
+#define S9X_FOLDER_SAID (S9X_PATH + 160)
+/* Draft text. */
+#define S9X_TEXT_FOLDER_WRITE "Setup cannot write in this folder: "
 
 /* Switches of record 0033 section 3.1. A member counts as given when it
    is 1; sw holds /ADD: and /DROP: (record 0011 section 3.5.8). */
@@ -207,8 +234,9 @@ struct s9x_options {
     const char *log_path;
     int serial, noserial;    /* /serial= and /noserial (record 0011 7.6.9) */
     char serial_choice[40];  /* "COMn [baud] [controller]" */
-    int untried_touch;       /* /untried-touch: also the untried USB touch devices */
-    int untried_apple;       /* /untried-apple: also the untried Apple USB trackpads */
+    char folder[S9X_FOLDER_SIZE]; /* /DIR=, by setup_folder_text; empty: not given */
+    int untried_touch;       /* /panels: also those USB touch devices */
+    int untried_apple;       /* /apple: also the Apple USB trackpads */
 };
 
 /* The rows of the choice (s9xkind.c), one per kind of rdchkind.h in its
@@ -240,7 +268,19 @@ struct s9x_conn {
     const char *label;
     int found, usable, on;
     char detail[S9X_CONN_DETAIL];
+    /* The same as facts, for s9xview.c. */
+    int role;           /* enum rk_role the finding is of */
+    int blind;          /* nothing here can look for it: a tick is the user's word */
+    int devices;        /* how many are there; device: the first, of e->devs, or -1 */
+    int device;
+    int installed;
+    int waits;          /* a product it needs is missing: S9X_WAITS_* */
+    const char *why;    /* "WHY_..." of why_text, or 0 */
 };
+#define S9X_WAITS_WINWDM 1
+#define S9X_WAITS_OLD 2     /* rdc-winwdm is there and too old */
+#define S9X_WAITS_USB 3     /* rdc-usb-windows */
+#define S9X_WAITS_BUS 4     /* the I2C bus driver */
 int s9x_conn_count(const struct s9x_eng *);
 void s9x_conn_row(const struct s9x_eng *, int index, struct s9x_conn *);
 void s9x_conn_toggle(struct s9x_eng *, int index, int on);
@@ -256,12 +296,19 @@ void s9x_conn_accept(struct s9x_eng *);
 struct s9x_untried {
     const char *label, *description;
     int found, usable, on;
+    int group, installed, device;       /* S9X_UNT_*; the first device or -1 */
 };
 int s9x_untried_count(const struct s9x_eng *);
 void s9x_untried_row(const struct s9x_eng *, int index, struct s9x_untried *);
 void s9x_untried_choose(struct s9x_eng *, int index, int on);
 /* The present ports, one a call from *at = 0; 0 at the end. */
 int s9x_serial_port_at(struct s9x_eng *, unsigned *at, char name[8]);
+/* The folder for the window (record 0050): the present one, fixed where it is
+   that of an installation; the one Setup suggests; choose takes text, or says
+   why not and writes nothing. */
+const char *s9x_folder_shown(const struct s9x_eng *, int *fixed);
+int s9x_folder_default(const struct s9x_eng *, char *out, unsigned size);
+enum setup_folder_code s9x_folder_choose(struct s9x_eng *, const char *text);
 
 /* The interim window until the NSIS front end (record 0033 3.1). */
 /* confirm: back to the rows; only after choose was called. */
@@ -282,6 +329,9 @@ struct s9x_ui {
     /* Before confirm: nonzero where the plan asked about only installs, so
        that the page's button can say so. May be absent. */
     void (*asks)(void *ctx, int installs);
+    /* The Setup window, instead of confirm, choose, tell and ask_restart, and
+       of out for the result: s9xview.h. Absent: the ones above. */
+    const struct s9x_pages *pages;
 };
 
 /* The Finish page's words for a result code: Windows NT Setup's. */

@@ -28,7 +28,7 @@ def main():
     includes = (CORE, SRC / "core/calib", SRC / "core/store", SRC / "core/status", SRC / "include",
                 kit / "inc/ddk", kit / "inc/api", kit / "inc/crt")
     sources = [HERE / "tcff3drv.c", *[CORE / name for name in
-               ("twhid.c", "twgest.c", "twcfg.c", "descbuild.c")], *TOUCH_BIND, *[SRC / "core/diag" / name for name in ("rdchdiag.c", "snapblk.c", "snapexport.c", "hiddump.c", "rptout.c")], SRC / "core/status/rdchstat.c",
+               ("twhid.c", "twgest.c", "twcfg.c", "descbuild.c")], *TOUCH_BIND, *[SRC / "core/diag" / name for name in ("rdchdiag.c", "snapblk.c", "snapexport.c", "hiddump.c", "rptout.c")], SRC / "core/status/rdchstat.c", SRC / "core/status/rdchlive.c", SRC / "core/status/rdchreload.c",
                *[SRC / "core/calib" / name for name in ("calib.c", "calibload.c", "calibcap.c")],
                *[SRC / "core/store" / name for name in ("rdchbind.c", "inifmt.c", "rdchcrc.c")]]
     libraries = (kit / "lib/Crt/i386", kit / "lib/wxp/i386")

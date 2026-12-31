@@ -108,7 +108,7 @@ tests = [
                  ["-I", os.path.join(source_root, "src/core/status")]),
     ("thidin", hid_sources, hid_opts + touch_opts),
     ("thidin_wdm", hid_sources, hid_opts + touch_opts + ["-DPLAT_HIDI_WDM"]),
-    ("ti2cstatus", hid_sources, hid_opts + touch_opts + ["-DPLAT_HIDI_WDM", "-DRDC_NT_STATUS",
+    ("ti2cstatus", [*hid_sources, os.path.join(source_root, "src/core/status/rdchlive.c")], hid_opts + touch_opts + ["-DPLAT_HIDI_WDM", "-DRDC_NT_STATUS",
                                                "-DTEST_I2C_STATUS"]),
     ("ti2cpm",  ["test/host/ti2cpm.c", *touch_sources, quirk_source, elan_source], touch_opts),
     ("ti2cstart", ["test/host/ti2cstart.c", *touch_sources, quirk_source, elan_source], touch_opts),
@@ -624,7 +624,7 @@ alps_packet_mutants = [
 
 
 scroll_mutants = [
-    ("default mode", 'OsGetConfig("TouchpadScroll", 2)', 'OsGetConfig("TouchpadScroll", 1)'),
+    ("default mode", 'RdcGetConfig(RDC_SET_TouchpadScroll, 2)', 'RdcGetConfig(RDC_SET_TouchpadScroll, 1)'),
     ("edge wheel sign", "if (S->Edge == 1) wheel = Detents(&S->AccY, y1, y0, step);",
      "if (S->Edge == 1) wheel = Detents(&S->AccY, y0, y1, step);"),
     ("two-finger wheel sign", "                wheel = Detents(&S->AccY, y1, y0, step);",
@@ -641,7 +641,7 @@ drag_lock_mutants = [
 
 pinch_mutants = [
     ("enable ignored", "S->PinchMode = (UCHAR)(pinch && !routeChanged ? 0 : 1);", "S->PinchMode = 1;"),
-    ("detent size", "Detents(&S->AccZ, dz, 0, 50)", "Detents(&S->AccZ, dz, 0, 100)"),
+    ("detent size", "Detents(&S->AccZ, dz, 0, PTP_ZOOM_MM10)", "Detents(&S->AccZ, dz, 0, 100)"),
     ("missing Ctrl", "    if (zoom && RdcLegacyPinchKey(TRUE)) {",
      "    if (zoom && RdcLegacyPinchKey(FALSE)) {"),
     ("drop the route query at init", "if (S->Pinch && !RdcLegacyPinchPath()) {", "if (FALSE) {"),
@@ -666,8 +666,8 @@ pinch_route_mutants = [
     ("carry a fractional detent across route changes", "            S->AccX = S->AccY = S->AccZ = 0;",
      "            S->AccX = S->AccY = 0; if (!routeChanged) S->AccZ = 0;"),
     ("lose distance on route loss", "(pinch || routeChanged) ? Distance", "pinch ? Distance"),
-    ("allow tap after zoom", "zoom = Detents(&S->AccZ, dz, 0, 50);\n                S->TapPossible = 0;",
-     "zoom = Detents(&S->AccZ, dz, 0, 50);"),
+    ("allow tap after zoom", "zoom = Detents(&S->AccZ, dz, 0, PTP_ZOOM_MM10);\n                S->TapPossible = 0;",
+     "zoom = Detents(&S->AccZ, dz, 0, PTP_ZOOM_MM10);"),
     ("switch away from a live agent", "    if (S->PrevM == 2 && S->PinchRoute == PINCH_AGENT_ROUTE && RdcAgentPinchRoute(NULL))\n"
      "        return PINCH_AGENT_ROUTE;", ""),
     ("release Ctrl late on route loss",
@@ -1198,6 +1198,19 @@ unset_mutants = [
     ("unset row clamped", "if (row->Unset && (", "if (0 && ("),
     ("every row unset outside its range", "if (row->Unset && (", "if (("),
     ("range end taken as not set", "value->Raw > row->Max)) value->Present", "value->Raw >= row->Max)) value->Present"),
+    # Record 0048.
+    ("a waiting setting not named", "            rdch_reload_wait(R, row->Name, 0, RDCH_RL_WAIT_RESTART);\n", ""),
+    ("a waiting setting taken over", "            rdch_reload_wait(R, row->Name, 0, RDCH_RL_WAIT_RESTART);\n            continue;",
+     "            rdch_reload_wait(R, row->Name, 0, RDCH_RL_WAIT_RESTART);"),
+    ("the engines not told", "        ++RdcSetSerial;\n        for", "        for"),
+    ("values change under a reader", "        KeRaiseIrql(DISPATCH_LEVEL, &old);\n", "        old = PASSIVE_LEVEL;\n"),
+    ("the change never ends", "Cache[i] = fresh[i];\n        ++RdcSetSerial;", "Cache[i] = fresh[i];"),
+    ("a failed read taken as absent", "    return (BOOLEAN)!broken;", "    return (BOOLEAN)(service != NULL || broken);"),
+    ("an absent value kept", "if (take[i]) Cache[i] = fresh[i];", "if (take[i] && fresh[i].Present) Cache[i] = fresh[i];"),
+]
+pinch_reload_mutants = [
+    ("pinch without its keyboard device", "            if (!PinchStart) when = RDC_SET_RESTART;", "            ;"),
+    ("pinch always waits", "            if (!PinchStart) when = RDC_SET_RESTART;", "            when = RDC_SET_RESTART;"),
 ]
 
 f03_mark_mutants = [
@@ -1213,12 +1226,6 @@ f03_mark_mutants = [
     ("refused value taken as written", "    return (BOOLEAN)NT_SUCCESS(status);", "    return TRUE;"),
     ("absent Parameters taken as the mark", " && status != STATUS_OBJECT_PATH_NOT_FOUND", ""),
     ("handle leaked", "    ZwClose(parameters);\n", ""),
-]
-
-unset_mutants = [
-    ("unset row clamped", "if (row->Unset && (", "if (0 && ("),
-    ("every row unset outside its range", "if (row->Unset && (", "if (("),
-    ("range end taken as not set", "value->Raw > row->Max)) value->Present", "value->Raw >= row->Max)) value->Present"),
 ]
 
 
@@ -1401,8 +1408,8 @@ pinch_engine_mutants = [
     ("drop contact-end breaks",
      "    if (n != 2) PtpReleaseCtrl(S);", ""),
     ("drop timeout tick", "    PinchTimeout(S, OsTimeMs());", ""),
-    ("drop detent deadline refresh", "        S->CtrlUntil = Now + PINCH_CTRL_MS;",
-     "        if (S->CtrlUntil == 0) S->CtrlUntil = Now + PINCH_CTRL_MS;"),
+    ("drop detent deadline refresh", "        S->CtrlUntil = Now + PTP_CTRL_MS;",
+     "        if (S->CtrlUntil == 0) S->CtrlUntil = Now + PTP_CTRL_MS;"),
     ("drop pad reinit break",
      "    if (S->CtrlDown) PtpReleaseCtrl(S);\n#endif\n    UsbMemSet(S, 0, sizeof(*S));\n    S->Flags",
      "    /* leave Ctrl held */\n#endif\n    UsbMemSet(S, 0, sizeof(*S));\n    S->Flags"),
@@ -1438,6 +1445,9 @@ def check_ps2_mutants(name, sources, opts):
         check_mutants(sources, opts, name, "PS2 startup", "FAIL startup AUX: no A9h command", [
             ("silent AUX port test", "    Cmd(0xA8);\n    Ps.Aux = MouseInit();",
              "    Cmd(0xA9); Read(FALSE, 1000);\n    Cmd(0xA8);\n    Ps.Aux = MouseInit();"),
+        ], included_source="ntps2.c")
+        check_mutants(sources, opts, name, "PS2 stick clock", "FAIL stick clock", [
+            ("the wait for the stick on the other clock", "    return Ps2NtWireMs();\n", "    return OsTimeMs();\n"),
         ], included_source="ntps2.c")
         check_mutants(sources, opts, name, "PS2 lost stick", "FAIL lost stick", [
             ("set up on without a reset", "            if ((stick.Start & TP_START_LOST) && !MouseReset()) return FALSE;\n", ""),
@@ -1488,6 +1498,13 @@ def run_module_tests(selected):
             check_ps2_mutants(name, sources, opts)
         if name == "tptp" and passed:
             check_mutants(sources, opts, name, "PTP scroll", "FAIL scroll", scroll_mutants, included_source="ptp.c")
+            check_mutants(sources, opts, name, "PTP reload", "FAIL reload", [
+                ("settings taken in a touch", "S->SettingsSerial == RdcSetSerial || S->PrevN || ", "S->SettingsSerial == RdcSetSerial || "),
+                ("settings taken in a tap's click", "\n        S->TapButtons || S->Drag) return;", "\n        S->Drag) return;"),
+                ("settings never taken", "    if (S->SettingsSerial == RdcSetSerial || ", "    if (1 || S->SettingsSerial == RdcSetSerial || "),
+                ("a press before the settings", "    SettingsAgain(S);       /* before this frame's button: a press is the new settings' already */\n    if (S->Flags & PTP_PAD_CLICKPAD) {\n        S->ButtonDown = (UCHAR)(Buttons & 1);",
+                 "    if (S->Flags & PTP_PAD_CLICKPAD) {\n        S->ButtonDown = (UCHAR)(Buttons & 1);\n        SettingsAgain(S);"),
+            ], included_source="ptp.c")
             check_mutants(sources, opts, name, "PTP drag lock", "FAIL drag lock", drag_lock_mutants, included_source="ptp.c")
             check_mutants(sources, opts, name, "PTP pinch", "FAIL pinch", pinch_mutants, included_source="ptp.c")
             check_mutants(sources, opts, name, "PTP arithmetic", "FAIL arithmetic:", ptp_arithmetic_mutants,
@@ -1563,6 +1580,21 @@ def run_module_tests(selected):
                  "                if (1)"),
                 ("retain activity on reset", "        h->Dg[0].Activity = h->Dg[1].Activity = 0;",
                  "        (void)h;"),
+            ], result_name="thidin")
+            check_mutants([fixture, input_source, parser_source, *core_sources], opts, name,
+                          "live keys and mice", "FAIL live:", [
+                ("keys counted one by one", "rdch_live_key(&rdch_live, &H->Live, OsTimeMs());",
+                 "rdch_live_input(&rdch_live, &H->Live, OsTimeMs());"),
+                ("collected unasked", "    if (H != NULL && RDCH_LIVE_ON(&rdch_live)) rdch",
+                 "    if (H != NULL && (rdch_live.on = 1, rdch_live.asked = OsTimeMs(), 1)) rdch"),
+                ("a pen's output counted for the screen", "            to = tw_live_sent(&H->TouchLive);", "            to = &H->TouchLive.screen_count;"),
+                ("a pen's button counted for the screen", "                buttons = H->LayBtn[H->LiveLayout];\n", ""),
+                ("a screen without the engine not shown", "    if (RDCH_LIVE_ON(&rdch_live) && Epoch == rdch_live.epoch) DigiSeen", "    if (Epoch == 0xFFFF1234UL) DigiSeen"),
+                ("a screen listed as a mouse", "            if (h->Touch != NULL) continue;\n", ""),
+                ("a removed device's row", "        if (h == NULL || h->Gone) continue;\n        if (h->Kind == HID_KBD) {\n            rdch",
+                 "        if (h == NULL) continue;\n        if (h->Kind != HID_KBD) {\n            rdch"),
+                ("pen without its report", "TouchHostSetSeen(state, TouchSeen, h);\n#endif\n    irql = OsLock();\n    h->Touch = state;\n    OsUnlock(irql);\n    return h;",
+                 "(void)TouchSeen;\n#endif\n    irql = OsLock();\n    h->Touch = state;\n    OsUnlock(irql);\n    return h;"),
             ], result_name="thidin")
             check_mutants(sources, opts, name, "Legacy I2C digitizer replay",
                           "FAIL legacy digitizer rejects a cached pen report", [
@@ -1678,7 +1710,7 @@ def run_stick_registry():
     for name, image, source, defines, mutants in (
             ("trdcf03", "smb", "rdcf03", [], f03_mark_mutants), ("trdcf03_wdm", "smb", "rdcf03", wdm, ()),
             ("trdcset_ps2", "ps2", "rdchset", [], unset_mutants), ("trdcset_ps2_wdm", "ps2", "rdchset", wdm, ()),
-            ("trdcset_smb", "smb", "rdchset", [], ())):
+            ("trdcset_smb", "smb", "rdchset", [], ()), ("trdcset_smb_wdm", "smb", "rdchset", wdm, pinch_reload_mutants)):
         fixture = os.path.join(test_dir, "trdcf03.c" if source == "rdcf03" else "trdcset.c")
         directory = Path(build_dir) / name
         directory.mkdir()
@@ -2228,6 +2260,11 @@ with TemporaryDirectory(prefix="rdchset-", dir=temp_dir) as directory:
     plain = b"MouseInvertWheel\tdword\t0\t0\t1\tnt3,nt4,w2k-7\tps2,smb,hidi"
     qualified = plain.replace(b"w2k-7", b"w2k-7(smb,hidi)")
     table.write_bytes(rows.replace(plain, qualified, 1))
+    # The row's images are in the header the drivers include.
+    generator = Path(root) / "src/include/gen_rdchset.py"
+    header = table.with_name("rdchset.h")
+    header_text = header.read_bytes()
+    run([sys.executable, "-B", generator, "--include", table.parent], os.environ, root)
     child_inf.write_bytes(re.sub(rb"^HKR,Parameters,MouseInvertWheel,[^\r]+\r\n", b"",
                                original, flags=re.M))
     ps2_inf = fixture / "src/nt/inf/RDCPS2.INF"
@@ -2248,7 +2285,7 @@ with TemporaryDirectory(prefix="rdchset-", dir=temp_dir) as directory:
     step("settings qualified INF accepted", result.returncode == 0,
          (result.stdout + result.stderr).strip())
     ps2_inf.write_bytes(ps2_text)
-    generator = Path(root) / "src/include/gen_rdchset.py"
+    header.write_bytes(header_text)
     generate = [sys.executable, "-B", generator, "--check", "--include", table.parent]
     for label, image, message in (
         ("unknown", "other", "unknown w2k-7 image other"),
@@ -2343,7 +2380,7 @@ with TemporaryDirectory(prefix="rdchset-", dir=temp_dir) as directory:
     port = fixture / "src/nt/ntinput.c"
     port_source = port.read_bytes()
     eol = b"\r\n" if b"\r\n" in port_source else b"\n"
-    invert = b'    return (BOOLEAN)(OsGetConfig("MouseInvertWheel", 0) != 0);' + eol
+    invert = b'    return (BOOLEAN)(RdcGetConfig(RDC_SET_MouseInvertWheel, 0) != 0);' + eol
     port.write_bytes(port_source.replace(invert, b"#ifdef USB_WDM" + eol + invert +
                                          eol.join((b"#else", b"    return FALSE;", b"#endif", b"")), 1))
     result = run(command, os.environ, root)
@@ -2675,16 +2712,19 @@ for name, source, opts in (
     if name == "thidiimg":
         sources.extend([os.path.join(stage_src, "img_hidi.c"),
                         os.path.join(host_dir, "rdchset.c"),
-                        os.path.join(host_dir, "rdchentry.c")])
+                        os.path.join(host_dir, "rdchentry.c"),
+                        str(source_root / "src/core/status/rdchreload.c")])
         opts += ["-I", os.path.join(source_root, "src/include"),
                  "-DRDC_SET_IMAGE=RDC_SET_IMAGE_HIDI"]
+    if name.startswith("twdm"):
+        sources.append(str(source_root / "src/core/status/rdchreload.c"))
     if name == "trefdriver":
         sources.append(str(build_paths.platform_file("src/host/nt/ntos.c")))
         opts += ["-I", str(build_paths.directory / "src/host/nt")]
     if name == "twdm":
         control = (Path(host_dir) / "rdchctl.c").read_text(encoding="ascii")
         status = control.split("static NTSTATUS ControlStatus(", 1)[1]
-        status = status.split("static NTSTATUS ControlIoctl(", 1)[0]
+        status = status.split("/* Record 0047.", 1)[0]
         (Path(version_dir) / "statusdispatch.inc").write_text(
             "static NTSTATUS ControlStatus(" + status, encoding="ascii")
         channel = (Path(host_dir) / "ntinput.c").read_text(encoding="ascii")
@@ -2703,6 +2743,8 @@ for name, source, opts in (
                           "/Gy", "-D_BLDR_", "-DUSB_WDM", "-DWH_PS2_HOST_IDENTITY",
                           "-DWH_PS2_HOST_SEND_ONCE", *opts,
                           "-I", os.path.join(source_root, "src/include"),
+                          *(["-DRDC_NT_STATUS", "-I", os.path.join(source_root, "src/core/status")]
+                            if path.endswith("/ps2.c") else []),
                           os.path.join(stage_root, path), "/Fo" + obj], env, build_dir)
             step("build " + Path(path).stem + " WDM decoder", result.returncode == 0,
                  short((result.stdout + result.stderr).splitlines(), "error"))
@@ -2878,6 +2920,17 @@ for name, source, opts in (
                            ("discard the retry prefix", "F->Routed = routed - used;",
                             "F->Routed = 0;")],
                           included_source="wdm/wdmps2.c", flags=flags + ["/Gy", "-D_BLDR_"], env=env)
+            check_mutants(sources, opts, name, "WDM PS2 live", "FAIL live:", [
+                ("the stick's motion counted for the pad", "    if (!Ps2InStick && Ps2LiveCounts(&F->Pad))", "    if (Ps2LiveCounts(&F->Pad))"),
+                ("queued bytes of another session counted", "            Ps2PadByteEpoch(&F->Pad, b, now, epoch);", "            Ps2PadByteEpoch(&F->Pad, b, now, rdch_live.epoch); (void)epoch;"),
+                ("touches not counted", "                LivePackets = F->Pad.Packets;\n                rdch_live_touch",
+                 "                LivePackets = F->Pad.Packets;\n                if (0) rdch_live_touch"),
+                ("packets counted unasked", "    if (!RDCH_LIVE_ON(&rdch_live) || NtStatusConsoleEpoch(NULL) != rdch_live.epoch) return;",
+                 "    rdch_live_ask(&rdch_live, OsTimeMs(), NtStatusConsoleEpoch(NULL));"),
+                ("a release not seen", "        if (flags & (2U << (2 * i))) LiveRelButtons &= (UCHAR)~(1 << i);\n", ""),
+                ("a mouse row for a gone device", "Max != 0 && f->X->Active && !f->X->Sleeping && !f->X->Gone)", "Max != 0)"),
+                ("a mouse row beside a stick", "    if (f != NULL && n == 0 && Max", "    if (f != NULL && Max"),
+            ], included_source="wdm/wdmps2.c", flags=flags + ["/Gy", "-D_BLDR_"], env=env)
             check_mutants(sources, opts, name, "WDM lone stick", "FAIL stick alone", [
                 ("the hook needs the pad detection", "                        (f->Touchpad || (f->Gate == PS2_GATE_OPEN &&",
                  "                        (f->Touchpad || (0 &&"),
@@ -3061,8 +3114,26 @@ control_access_mutants = [
     ("kernel maximum allowed widened", "    if (granted & FILE_WRITE_DATA)",
      "    if (desired & MAXIMUM_ALLOWED) granted = FILE_ALL_ACCESS;\n    if (granted & FILE_WRITE_DATA)"),
 ]
+live_mutants = [
+    ("withheld Live collects", "        if (NtStatusCallerActive(Irp, console)) {\n            now = OsTimeMs();\n            rdch_live_ask(&rdch_live, now, epoch);",
+     "        now = OsTimeMs();\n        rdch_live_ask(&rdch_live, now, epoch);\n        if (NtStatusCallerActive(Irp, console)) {"),
+    ("Live for another session", "            now = OsTimeMs();\n            rdch_live_ask(&rdch_live, now, epoch);\n            count",
+     "            now = OsTimeMs();\n            rdch_live_ask(&rdch_live, now, 1);\n            count"),
+    ("Live after a console change",
+     "            if (epoch == NtStatusConsoleEpoch(NULL))\n                bytes = rdch_live_answer", "            bytes = rdch_live_answer"),
+    ("Reload without the right", "        if (!IsWriteOpen(Stack->FileObject)) return STATUS_ACCESS_DENIED;\n        return ControlReload(",
+     "        return ControlReload("),
+    ("Reload under a calibration", "    } else if (state & RDCH_ST_S_CALIBRATING) {", "    } else if (0) {"),
+    ("Reload without its image", "        NtReload(&reload);\n", ""),
+    ("Reload does not say later", "            reload.flags |= RDCH_RL_F_LATER;", "            ;"),
+    ("no Reload capability", "                  RDCHCAP_RELOAD |\n", ""),
+    ("no Live capability", "RDCHCAP_STATUS | RDCHCAP_LIVE |", "RDCHCAP_STATUS |"),
+    ("Live without a header", "    if (Capacity < RDCH_LV_HEADER_SIZE) return STATUS_BUFFER_TOO_SMALL;\n", ""),
+    ("Live at a raised IRQL", "    if (KeGetCurrentIrql() != PASSIVE_LEVEL) return STATUS_INVALID_DEVICE_STATE;\n    if (Capacity < RDCH_LV", "    if (Capacity < RDCH_LV"),
+]
+
 control_mutants = [
-    ("last dispatch slot", "i < count;", "i + 1 < count;"),
+    ("last dispatch slot", "i < count; i++) {\n        HostDispatch", "i + 1 < count; i++) {\n        HostDispatch"),
     ("driver object size ignored", "count = MajorCount(Driver);", "count = IRP_MJ_MAXIMUM_FUNCTION + 1;"),
     ("read past the driver object", "i < count; i++) {\n        HostDispatch[i] = Driver->MajorFunction[i];",
      "i <= IRP_MJ_MAXIMUM_FUNCTION; i++) {\n        HostDispatch[i] = Driver->MajorFunction[i];\n        if (i < count)"),
@@ -3129,7 +3200,7 @@ for name, image_name, wdm in (
     if ok and run_test(name, exe):
         image_mutants = lifetime_mutants if wdm else control_mutants
         check_mutants([fixture], opts, name, "control " + image.function, "FAIL ctl:",
-                      control_access_mutants + create_grant_mutants + [grab_mark_mutant] + image_mutants
+                      control_access_mutants + create_grant_mutants + [grab_mark_mutant] + live_mutants + image_mutants
                       + ([("no capture ABI in Status", "rdch_st_init(&StatusState, RDCH_ST_F_CAPTURE_ABI);",
                            "rdch_st_init(&StatusState, 0);")] if calibrating else []),
                       result_name="tcontrol", included_source=os.path.join(host_dir, "rdchctl.c"),
@@ -3181,6 +3252,8 @@ ok = result.returncode == 0
 step("build tcalnt", ok, short((result.stdout + result.stderr).splitlines(), "error"))
 if ok and run_test("tcalnt", exe):
     check_mutants([fixture, *calnt_core], opts, "tcalnt", "calibration producer", "FAIL calnt:", [
+        ("a lease ignored by Reload", "->Cap.lease.value) clear = FALSE;", "->Cap.lease.value) ;"),
+        ("a calibration begins in a Reload", "if (code == RDCHCTL_CAL_BEGIN && Reloading) {", "if (0) {"),
         ("no session check", "if (!owner || !NtStatusCallerActive(Irp, console))", "if (!owner)"),
         ("apply without readback", "!ReadBack(cal, stored) || !SameBytes(Expected, stored, RDCH_CAL_BYTES)",
          "0"),
@@ -3841,6 +3914,7 @@ else:
     probe_options += ["/I" + str(touch.parent / folder) for folder in ("core/calib", "core/store")]
     probe_libraries = [core / "twcfg.c", touch.parent / "core/calib/calib.c",
                        *[touch.parent / "core/store" / name for name in ("inifmt.c", "rdchcrc.c")], touch.parent / "core/diag/rdchdiag.c",
+                       touch.parent / "core/status/rdchlive.c",
                        "user32.lib", "advapi32.lib"]
     result = run([*probe_options, touch / "test/trdcprobe.c", "/Fe" + str(probe_exe),
                   *probe_libraries], harness_env(), probe_dir)
@@ -3914,7 +3988,7 @@ else:
              missing.returncode != 0 and "extension.Eng.st.frames == 1" in missing.stdout,
              missing.stdout.strip())
         for case in ("two-pipes", "start-alloc-select", "start-alloc-copy",
-                     "status", "anchor-entry", "anchor-remove", "anchor-dispatch",
+                     "status", "live", "reload", "anchor-entry", "anchor-remove", "anchor-dispatch",
                      "anchor-create-failure", "anchor-register-failure"):
             run_test("trdclife " + case, exe, "t3-" + case)
 
@@ -4111,6 +4185,36 @@ else:
              "    UnregisterSessionNotifications();",
              "    if (!SessionRegistration) UnregisterSessionNotifications();",
              "t3-status", "callback_held && !unload_finished && session_unregistrations == 1"),
+            ("withheld Live collects", "    if (active) {\n        now = NowMs();\n        rdch_live_ask(&rdch_live, now, epoch);",
+             "    now = NowMs();\n    rdch_live_ask(&rdch_live, now, epoch);\n    if (active) {", "t3-live", "!rdch_live.on"),
+            ("Live after a console change", "        if (epoch == ConsoleEpoch(NULL))\n            used = rdch_live_answer",
+             "        used = rdch_live_answer", "t3-live", "!change_status_console"),
+            ("Live during a calibration", "                if (st->state & RDCH_ST_S_CALIBRATING) {\n                    row->flags",
+             "                if (FALSE) {\n                    row->flags", "t3-live", "RDCH_LV_S_BUSY"),
+            ("native frames not shown", "        if (frameEpoch == epoch) LiveFrame(X, &f);\n    }\n    if (X->Native)\n", "    }\n    if (X->Native)\n",
+             "t3-live", "live_row[0].contacts == 1"),
+            ("frames shown unasked", "    if (X->Enabled && RDCH_LIVE_ON(&rdch_live)) tw_live_frame",
+             "    if (X->Enabled) tw_live_frame", "t3-live", "!extension.LiveTouch.screen.app"),
+            ("sent buttons not counted", "    if (RDCH_LIVE_ON(&rdch_live))\n        rdch_live_pointer", "    if (FALSE)\n        rdch_live_pointer",
+             "t3-live", "live_row[0].presses[0]"),
+            ("Reload without the right", "code == RDCHCTL_SET_LEVEL || code == RDCHCTL_RELOAD || code", "code == RDCHCTL_SET_LEVEL || code",
+             "t3-reload", "STATUS_ACCESS_DENIED && !used"),
+            ("Reload under a calibration", "        if (x->Capture.lease.value) st = STATUS_DEVICE_BUSY;\n        KeReleaseSpinLock(&x->Lock, deviceIrql);\n    }\n    for", "        KeReleaseSpinLock(&x->Lock, deviceIrql);\n    }\n    for",
+             "t3-reload", "STATUS_DEVICE_BUSY && !used"),
+            ("Reload ends every touch", "            if (differ) TakeSettings(", "            TakeSettings(",
+             "t3-reload", "tw_engine_busy(&extension.Eng)"),
+            ("a calibration begins in a Reload", "if (Code == RDCHCTL_CAL_BEGIN && g_Reloading) {", "if (FALSE) {",
+             "t3-reload", "calibration_meanwhile == STATUS_DEVICE_BUSY"),
+            ("no calibration after a Reload", "        g_Reloading = FALSE;\n", "", "t3-reload", "AskCalibration() != STATUS_DEVICE_BUSY"),
+            ("settings read once more to take them", "            differ = x->Enabled != x->WantEnabled;",
+             "            KeReleaseSpinLock(&x->Lock, irql);\n            (void)LoadConfig(x, &x->Want, &x->WantEnabled);\n            KeAcquireSpinLock(&x->Lock, &irql);\n            differ = x->Enabled != x->WantEnabled;",
+             "t3-reload", "config_fail_seen == 2"),
+            ("a device without a slot left out", "        if (x->ReloadPass == Pass) continue;", "        if (x->ReloadPass == Pass || !x->CaptureSlot) continue;",
+             "t3-reload", "STATUS_ACCESS_DENIED && !used"),
+            ("a sleeping device left out", "        if (ReloadReady(x)) {\n            HoldRequest", "        if (ReaderReady(x)) {\n            HoldRequest",
+             "t3-reload", "reload_head.changed == 1 && extension.Eng.cfg.scroll_step == step"),
+            ("the native mode not named", "if (native) rdch_reload_wait(", "if (FALSE) rdch_reload_wait(",
+             "t3-reload", "TouchNative"),
             ("Me keeps both mouse collections", "(void)TouchUnclaimRelative(X->Up, n);", "(void)n;",
              "t3-pointer-me", "differ == (unsigned)unclaimed"),
             ("a relative device loses its collection",
@@ -4164,10 +4268,10 @@ else:
              "diag-level", "!head_text[0] && !ring_text[0]"),
             ("key output",
              "    if (X->Native || !X->Enabled || X->ResettingReports) return;\n"
-             "    if (!X->Capture.lease.value && DiagnosticsEnabled()) {",
+             "    if (RDCH_LIVE_ON(&rdch_live))\n",
              "    if (X->Native || !X->Enabled || X->ResettingReports) return;\n"
              "    if (o->keys) Log(RDCH_LEVEL_DIAG, X, \"keyboard reports: 1\");\n"
-             "    if (!X->Capture.lease.value && DiagnosticsEnabled()) {",
+             "    if (RDCH_LIVE_ON(&rdch_live))\n",
              "diag-privacy", '!strstr(head_text, "keyboard reports: 1") && !strstr(ring_text, "keyboard reports: 1")'),
             ("device gone records halt",
              "    CompleteDisconnectedReads(X, &reads);\n"
@@ -4229,12 +4333,12 @@ else:
             ("stale write mark", "    file->FsContext = NULL;", "",
              "access-matrix", "file.FsContext == (PVOID)&g_WriteOpen) == mark"),
             ("Set level without write mark",
-             "if ((code == RDCHCTL_SET_LEVEL || code == IOCTL_RDCTCTL_COMMAND) &&",
-             "if (code == IOCTL_RDCTCTL_COMMAND &&",
+             "if ((code == RDCHCTL_SET_LEVEL || code == RDCHCTL_RELOAD || code == IOCTL_RDCTCTL_COMMAND) &&",
+             "if ((code == RDCHCTL_RELOAD || code == IOCTL_RDCTCTL_COMMAND) &&",
              "access-matrix", "RDCHCTL_SET_LEVEL, diag_buf, 4, 0, &used) == served"),
             ("command without write mark",
-             "if ((code == RDCHCTL_SET_LEVEL || code == IOCTL_RDCTCTL_COMMAND) &&",
-             "if (code == RDCHCTL_SET_LEVEL &&",
+             "if ((code == RDCHCTL_SET_LEVEL || code == RDCHCTL_RELOAD || code == IOCTL_RDCTCTL_COMMAND) &&",
+             "if ((code == RDCHCTL_SET_LEVEL || code == RDCHCTL_RELOAD) &&",
              "access-matrix", "sizeof(cmd.hdr), NULL) == served"),
         ]
         mutations.append(("wrapped ring starts at buffer base",
@@ -4439,6 +4543,8 @@ with TemporaryDirectory(dir=build_dir) as temp:
     (Path(temp) / build_id_script.parent).mkdir()
     shutil.copyfile(source_root / build_id_script, Path(temp) / build_id_script)
     shutil.copy2(source_root / "src/win32/winregdword.h", helper.parent)
+    shutil.copy2(source_root / "src/win32/touchsound.h", helper.parent)
+    shutil.copy2(source_root / "src/win32/instdir.h", helper.parent)
     shutil.copytree(source_root / "src/include", Path(temp) / "src/include")
     shutil.copytree(source_root / "src/core", Path(temp) / "src/core",
                     ignore=shutil.ignore_patterns("test"))

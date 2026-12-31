@@ -172,6 +172,12 @@ void mon_tray_stop(void) {}
 void mon_wheel_start(HWND wnd, unsigned minor, HANDLE quit) { (void)wnd; (void)minor; (void)quit; ++wheel_starts; }
 void mon_wheel_settings(HKEY key) { (void)key; }
 int mon_wheel_message(UINT msg, WPARAM wp, LPARAM lp) { (void)msg; (void)wp; (void)lp; return 0; }
+static unsigned sound_starts, sound_ends;
+static int sound_on;
+int mon_sound_wanted(HKEY key) { (void)key; return sound_on; }
+void mon_sound_setting(HKEY key) { (void)key; }
+void mon_sound_start(HANDLE quit, int nine_x, int hosted) { (void)quit; sound_starts += nine_x && hosted == !HIBYTE(fake_version); }
+void mon_sound_end(void) { ++sound_ends; }
 static unsigned wheel_stops;
 int mon_wheel_stop(void) { ++wheel_stops; return 1; }
 void mon_tray_start(HWND wnd, HINSTANCE inst, unsigned major, unsigned minor, int show, HANDLE quit)
@@ -210,12 +216,14 @@ static int stays(unsigned minor, int has_show, DWORD show, int has_quick, DWORD 
     quick_value = quick;
     have_event = 1;
     kept = tray_starts = wheel_starts = key_set = waits = 0;
+    sound_starts = sound_ends = 0;
     exit_arg = 0;
     status_arg = status;
     if (!setjmp(exited)) mon9x_start();
     status_arg = 0;
     if (!kept && !tray_starts && !wheel_starts && !waits) return 0;
     return kept == 1 && tray_starts == 1 && wheel_starts == 1 && waits == 1 &&
+           sound_starts == 1 && sound_ends == 1 &&
            key_set == (has_quick ? quick : 0) ? 1 : -1;
 }
 
@@ -239,6 +247,9 @@ int main(void)
     check(stays(90, 1, 0, 1, 0, 0) == 0, "Me ends at once with the hot key off");
     check(stays(10, 1, 0, 1, 2, 0) == 1, "98 stays for the quick-save key");
     check(stays(0, 1, 0, 0, 0, 0) == 1, "95 stays for its wheel with the icon off");
+    sound_on = 1;
+    check(stays(10, 1, 0, 0, 0, 0) == 1, "98 stays for the sound of touches");
+    sound_on = 0;
     check(stays(10, 1, 0, 0, 0, 1) == 1, "/STATUS stays with the icon off");
     return failures != 0;
 }

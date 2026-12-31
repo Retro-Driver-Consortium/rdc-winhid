@@ -13,7 +13,6 @@ advapi32.dll RegOpenKeyExA OS_OTHER Select the native registry view after XP x64
 advapi32.dll SetKernelObjectSecurity OS_NT31 Restore the exact file descriptor, SACL included, through the stage handle.
 cfgmgr32.dll CM_Get_DevNode_Status OS_OTHER Distinguish a running devnode from a configured binding.
 kernel32.dll CreateToolhelp32Snapshot OS_OTHER Collect the live process list and candidate executable paths.
-kernel32.dll CreateThread OS_NT31 Make the first Program Manager connect where it can be left behind.
 kernel32.dll CreateFileA OS_OTHER Open the system volume to write it out; resolved so that a host fixture can stand for it.
 kernel32.dll CreatePipe OS_OTHER Carry the request and the reply of the native worker session on x64.
 kernel32.dll FlushFileBuffers OS_OTHER Write out the system volume after Windows copied driver files.
@@ -92,19 +91,6 @@ ntdll.dll NtQueryInformationProcess OS_NT31 Read the x86 process environment blo
 psapi.dll GetMappedFileNameA OS_NT351 Bind a running monitor to the installed file through the kernel name of its image mapping.
 kernel32.dll QueryFullProcessImageNameA OS_OTHER Name the primary executable of a monitor in the kernel form on Vista and later.
 psapi.dll GetProcessImageFileNameA OS_OTHER Name the primary executable of a monitor in the kernel form on XP.
-user32.dll DdeInitializeA OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeCreateStringHandleA OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeFreeStringHandle OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeConnect OS_NT31 Program Manager conversation and peer proof.
-user32.dll MsgWaitForMultipleObjects OS_NT31 Bound the wait for a Program Manager connect, answering sent messages.
-user32.dll PeekMessageA OS_NT31 Answer sent messages while a connect is waited for.
-user32.dll DdeDisconnect OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeUninitialize OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeClientTransaction OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeGetData OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeFreeDataHandle OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeQueryConvInfo OS_NT31 Program Manager conversation and peer proof.
-user32.dll DdeGetLastError OS_NT31 Program Manager conversation and peer proof.
 user32.dll GetWindowThreadProcessId OS_NT31 Program Manager conversation and peer proof.
 ole32.dll CoInitialize OS_NT40 Explorer shell link persistence.
 ole32.dll CoUninitialize OS_NT40 Explorer shell link persistence.

@@ -117,8 +117,8 @@ static void t_short(struct s9x_sys *sys)
     int rc;
     char t[MAX_PATH];
     table(sys, 0);
-    /* The temp folder: the system volume makes 8.3 names where a data
-       volume may not. */
+    /* The temp folder's volume may make no 8.3 names; the system's folder of
+       shared programs has had one since Windows was installed. */
     GetTempPathA(sizeof t, t);
     sprintf(d, "%sRDC Long Folder Name", t);
     CreateDirectoryA(d, NULL);
@@ -126,13 +126,52 @@ static void t_short(struct s9x_sys *sys)
     put(f, "inf");
     rc = sys->short_path(sys->ctx, f, s, sizeof s);
     if (rc == S9X_OK && strchr(s, ' ')) {
-        printf("  short path: this volume makes no 8.3 names; the short form check is skipped\n");
+        rc = (int)GetEnvironmentVariableA("CommonProgramFiles", t, sizeof t);
+        if (rc < 1 || rc >= (int)sizeof t || !strchr(t, ' ') || GetFileAttributesA(t) == (DWORD)-1)
+            strcpy(t, d);
+        rc = sys->short_path(sys->ctx, t, s, sizeof s);
+        if (rc == S9X_OK && strchr(s, ' '))
+            printf("SKIP short path: no volume here makes 8.3 names\n");
+        else
+            CHECK(rc == S9X_OK && w_short_ok(s), "short path: an 8.3 form of a system folder");
     } else {
         CHECK(rc == S9X_OK && !strchr(s, ' ') && strstr(s, "RDCMOU.INF"), "short path: an 8.3 form");
     }
     CHECK(sys->short_path(sys->ctx, "C:\\NO\\SUCH\\FILE.INF", s, sizeof s) == S9X_ABSENT,
           "short path: absent file");
     DeleteFileA(f);
+    RemoveDirectoryA(d);
+}
+
+/* The folder to install in: only files with something in them hold it. */
+static void t_look(void)
+{
+    char d[MAX_PATH], pkg[MAX_PATH], f[MAX_PATH], lock[MAX_PATH], in[MAX_PATH];
+    path_in(d, "LOOK");
+    sprintf(pkg, "%s\\PKG", d);
+    sprintf(f, "%s\\RDCHPS.SET", d);
+    sprintf(lock, "%s\\" S9X_LOCK, d);
+    sprintf(in, "%s\\RDCHID.VXD", pkg);
+    CreateDirectoryA(d, NULL);
+    CHECK(w_look_files(d, 0) == S9X_LOOK_EMPTY, "look: an empty folder");
+    put(lock, "x");
+    CHECK(w_look_files(d, 0) == S9X_LOOK_EMPTY, "look: Setup's lock counts as nothing");
+    put(f, "");
+    CreateDirectoryA(pkg, NULL);
+    put(in, "");
+    CHECK(w_look_files(d, 0) == S9X_LOOK_EMPTIED, "look: emptied files");
+    put(in, "driver");
+    CHECK(w_look_files(d, 0) == S9X_LOOK_HELD, "look: a file in Setup's own folder below");
+    DeleteFileA(in);
+    put(f, "set");
+    CHECK(w_look_files(d, 0) == S9X_LOOK_HELD, "look: a file with something in it");
+    DeleteFileA(f);
+    RemoveDirectoryA(pkg);
+    sprintf(pkg, "%s\\MINE", d);
+    CreateDirectoryA(pkg, NULL);
+    CHECK(w_look_files(d, 0) == S9X_LOOK_HELD, "look: a folder that is not Setup's");
+    RemoveDirectoryA(pkg);
+    DeleteFileA(lock);
     RemoveDirectoryA(d);
 }
 
@@ -456,6 +495,7 @@ int main(int argc, char **argv)
     t_delete(&sys);
     t_lock(&sys);
     t_short(&sys);
+    t_look();
     t_list(&sys);
     t_roll();
     t_outstanding(&sys, argv[2]);

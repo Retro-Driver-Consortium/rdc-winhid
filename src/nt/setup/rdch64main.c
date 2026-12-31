@@ -108,8 +108,15 @@ static int request_valid(const struct setup_x64_request *q)
          (q->operation == SETUP_UNINSTALL || q->recover || q->restore)) ||
         !text_closed(q->serial_choice, sizeof(q->serial_choice)) ||
         (q->serial == 2) != (q->serial_choice[0] != 0) ||
-        !text_closed(q->log_path, sizeof(q->log_path)))
+        !text_closed(q->log_path, sizeof(q->log_path)) ||
+        !text_closed(q->folder, sizeof(q->folder)))
         return 0;
+    if (q->folder[0]) {
+        char folder[SETUP_FOLDER];
+        if (!setup_folder_text(q->folder, folder) || lstrcmpA(q->folder, folder) ||
+            q->operation == SETUP_UNINSTALL || q->recover || q->restore)
+            return 0;
+    }
     return q->log_requested == (unsigned long)(q->log_path[0] != 0) &&
            q->yes_requested == (unsigned long)(q->mode == SETUP_UNATTENDED) &&
            !(preview && q->log_requested) &&
@@ -159,6 +166,7 @@ int x64_worker_open(const char *command_line, struct setup_args *a, int *other_l
     a->untried_apple = (int)q->untried_apple;
     a->untried_elan = (int)q->untried_elan;
     lstrcpyA(a->log_path, q->log_path);
+    lstrcpyA(a->folder, q->folder);
     *other_launch_image = (int)q->other_launch_image;
     return 1;
 }

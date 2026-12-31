@@ -447,7 +447,7 @@ static void usb_waits_not(struct rk_result *a)
 
 /* ---- the answer ---- */
 
-/* A /untried-* switch asks for its group's connection where the group's box
+/* A /panels or /apple switch asks for its group's connection where the group's box
    could be ticked: a device of the group is there. */
 static int untried_asked(const struct s9x_eng *e, int role)
 {
@@ -510,7 +510,7 @@ void s9x_solve(struct s9x_eng *e)
     }
     {
         /* A kind asked for with /ADD: brings its connections back, and an
-           /untried-* switch its own. */
+           /panels or /apple switch its own. */
         unsigned add = e->opt->sw.add_all ? RK_ALL_KINDS & ~e->opt->sw.drop : e->opt->sw.add;
         unsigned off;
         int role;
@@ -558,7 +558,7 @@ void s9x_solve(struct s9x_eng *e)
     in->upgrade = e->opt->upgrade == 1;
     in->sw = e->opt->sw;
     if (e->serial > 0) in->sw.add |= RK_BIT(RK_K_TOUCH);
-    /* An /untried-* switch asks for its kind as the group's tick does, also
+    /* A /panels or /apple switch asks for its kind as the group's tick does, also
        where the run starts from the recorded kinds (/upgrade). */
     /* A kind named with /DROP, or by ALL, stays dropped. */
     if (untried_asked(e, RK_R_USB_TOUCH) && !e->untried_off[S9X_UNT_PANELS] &&
@@ -712,26 +712,24 @@ static void short_id(char *id)
     *to = 0;
 }
 
-/* The name Windows gave the device, then its first hardware ID and the INF or
-   loader of its present driver. */
-static void add_device(const struct s9x_eng *e, const struct s9x_dev *d, char *out, unsigned size)
+/* The name Windows gave the device, its first hardware ID and, returned, the
+   INF or loader of its present driver. */
+const char *s9x_device_facts(const struct s9x_eng *e, const struct s9x_dev *d, char name[80], char id[120])
 {
-    char key[S9X_PATH], name[80], id[120], line[200];
+    char key[S9X_PATH];
     const char *driver;
     unsigned n;
 
     name[0] = 0;
     if (!s9x_join(key, sizeof(key), S9X_ENUM, d->path) ||
-        s9x_reg_string(e->sys, key, "DeviceDesc", name, sizeof(name)) != S9X_OK)
+        s9x_reg_string(e->sys, key, "DeviceDesc", name, 80) != S9X_OK)
         name[0] = 0;
     /* The first of the comma list; a device with none is named by its path. */
-    s9x_copy(id, sizeof(id), d->ids && d->ids[0] ? d->ids : d->path);
+    s9x_copy(id, 120, d->ids && d->ids[0] ? d->ids : d->path);
     for (n = 0; id[n] && !(d->ids && d->ids[0] && id[n] == ','); n++)
         ;
     id[n] = 0;
     short_id(id);
-    append_line(out, size, name);
-    s9x_copy(line, sizeof(line), id);
     driver = d->infpath && d->infpath[0] ? d->infpath : d->devloader;
     driver = driver ? s9x_base(driver) : 0;
     /* Windows 98 records its copy of an INF with a maker's long name in the
@@ -745,7 +743,17 @@ static void add_device(const struct s9x_eng *e, const struct s9x_dev *d, char *o
                 s9x_from_our_inf((struct s9x_eng *)e, o, d) > 0)
                 driver = s9x_base(o->inf);
     }
-    if (driver && driver[0]) {
+    return driver ? driver : "";
+}
+
+static void add_device(const struct s9x_eng *e, const struct s9x_dev *d, char *out, unsigned size)
+{
+    char name[80], id[120], line[200];
+    const char *driver = s9x_device_facts(e, d, name, id);
+
+    append_line(out, size, name);
+    s9x_copy(line, sizeof(line), id);
+    if (driver[0]) {
         s9x_copy(line + s9x_len(line), (unsigned)(sizeof(line) - s9x_len(line)), "  -  ");
         s9x_copy(line + s9x_len(line), (unsigned)(sizeof(line) - s9x_len(line)), driver);
     }
@@ -780,6 +788,18 @@ static int of_role(const struct s9x_eng *e, int role, const struct s9x_dev *d)
 }
 
 static const char *why_text(const char *key);
+static unsigned roles_installed(struct s9x_eng *e);
+
+/* The product a row waits for; S9X_WAITS_*. */
+static int waits_for(const struct s9x_eng *e, int role)
+{
+    if (e->kin.route[role] != RK_MISSING) return 0;
+    if (role == RK_R_USB_PAD || role == RK_R_USB_TOUCHPAD || role == RK_R_USB_TOUCH) {
+        if (role == RK_R_USB_TOUCH ? e->wdmkit_ok : e->wdmkit_pads) return S9X_WAITS_USB;
+        return e->wdmkit_found ? S9X_WAITS_OLD : S9X_WAITS_WINWDM;
+    }
+    return S9X_WAITS_BUS;
+}
 
 /* A USB row of the family that rdc-winwdm or rdc-usb-windows is missing for. */
 static int usb_waits(const struct s9x_eng *e)
@@ -797,8 +817,15 @@ void s9x_conn_row(const struct s9x_eng *e, int index, struct s9x_conn *row)
     row->label = "";
     row->found = row->usable = row->on = 0;
     row->detail[0] = 0;
+    row->role = row->device = -1;
+    row->blind = row->devices = row->installed = row->waits = 0;
+    row->why = 0;
     if (!c) return;
     row->label = c->label;
+    row->role = c->role;
+    row->installed = (roles_installed((struct s9x_eng *)e) & c->roles) != 0;
+    row->waits = waits_for(e, c->role);
+    row->why = e->kin.why[c->role];
     state = RK_ABSENT;
     detect = RK_NOT_FOUND;
     for (r = 0, bit = 1; r < RK_ROLE_COUNT; r++, bit <<= 1) {
@@ -811,7 +838,7 @@ void s9x_conn_row(const struct s9x_eng *e, int index, struct s9x_conn *row)
     for (i = 0; i < e->devs.count; i++)
         if (of_role(e, c->role, &e->devs.v[i])) {
             add_device(e, &e->devs.v[i], row->detail, sizeof(row->detail));
-            devices++;
+            if (!devices++) row->device = (int)i;
         }
     /* A row is ticked while any connection of it is planned. */
     row->on = any;
@@ -826,6 +853,7 @@ void s9x_conn_row(const struct s9x_eng *e, int index, struct s9x_conn *row)
         if (!found && !blind && s9x_i2c_none(e) && state == RK_USABLE && e->opt->vxdonly != 1 &&
             !e->foreign_mouse)
             blind = 1;
+        row->blind = blind;
         /* Beside another mouse driver nobody looked for a bus it could not list. */
         row->found = found ? 1 : blind || e->foreign_mouse ? -1 : 0;
         row->usable = blind || (found && state == RK_USABLE);
@@ -841,6 +869,7 @@ void s9x_conn_row(const struct s9x_eng *e, int index, struct s9x_conn *row)
                      e->kin.detect[c->role] == RK_NOT_FOUND ? 0 : -1;
     } else
         row->found = devices || detect >= RK_POSSIBLE;
+    row->devices = devices;
     if (!row->found && !row->on && !(c->role == RK_R_USB_PAD && e->pads_by_hand)) row->usable = 0;
     if (c->role == RK_R_USB_TOUCH && usb_waits(e)) {
 #ifdef S9X_FAMILY_95
@@ -905,8 +934,14 @@ static void group_row(const struct s9x_eng *e, int g, struct s9x_untried *row)
     row->label = untried_groups[g].label;
     row->description = untried_groups[g].description;
     row->found = 0;
+    row->group = g;
+    row->installed = recorded;
+    row->device = -1;
     for (i = 0; i < e->devs.count; i++)
-        if (e->devs.v[i].present && s9x_dev_matches(&e->devs.v[i], &c->untried)) row->found = 1;
+        if (e->devs.v[i].present && s9x_dev_matches(&e->devs.v[i], &c->untried)) {
+            row->found = 1;
+            if (row->device < 0) row->device = (int)i;
+        }
     /* One that is installed goes with the removal of the whole. */
     row->usable = row->found && !recorded;
     /* A recorded one goes with its ordinary row when that is cleared. */
@@ -1724,6 +1759,27 @@ void s9x_log_found(const struct s9x_eng *e)
         s9x_logf(e->sys, "Found: ", untried.label,
                  untried.found > 0 ? (untried.usable ? ": found, offered" : ": found, not offered") :
                                      ": not found, not offered");
+    }
+}
+
+/* /yes with an /add: for which nothing is installed, as no such device is
+   here: the run goes on without it and says so. */
+void s9x_asked_missing(struct s9x_eng *e)
+{
+    static const char left[] = "Not found, so not installed: ";
+    char text[sizeof(left) + 32];
+    int k, r;
+    for (k = 0; k < RK_KIND_COUNT; k++) {
+        if (e->opt->sw.add_all || !(e->opt->sw.add & RK_BIT(k)) || !rk_kind_roles(k)) continue;
+        /* A part is planned for it: an I2C bus that cannot be listed, or a USB
+           screen that is plugged in later. */
+        if (e->kinds.kind_roles[k]) continue;
+        for (r = 0; r < RK_ROLE_COUNT; r++)
+            if ((rk_kind_roles(k) & RK_BIT(r)) && (e->kin.detect[r] >= RK_POSSIBLE || e->kin.rec_owned[r])) break;
+        if (r < RK_ROLE_COUNT || (k == RK_K_TOUCH && e->opt->serial == 1)) continue;
+        s9x_copy(text, sizeof(text), left);
+        s9x_copy(text + sizeof(left) - 1, sizeof(text) - sizeof(left) + 1, rk_kind_token(k));
+        s9x_name(e, text, 0);
     }
 }
 

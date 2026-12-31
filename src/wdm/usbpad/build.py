@@ -20,12 +20,13 @@ TOOLS = PAD.parents[2] / "tools"
 OUT = PAD.parents[2] / "out"
 CORE = SRC / "core"
 DRIVER_SOURCES = [PAD / "rdcutpmd.c", PAD / "rdcutpub.c", PAD / "rdcutpos.c", PAD / "rdcutpch.c",
+                  PAD / "rdcutplv.c", CORE / "status/rdchlive.c", CORE / "status/rdchreload.c",
                   CORE / "wheel/rdchwheel.c", CORE / "usbpad/upad.c", CORE / "engine/nt/ptp.c", CORE / "hid/nt/hidparse.c", CORE / "hid/hidwalk.c",
                   CORE / "usbpad/uapple.c", CORE / "touch/apple/tapple.c"]
-INCLUDES = [PAD, CORE / "usbpad", CORE / "wheel", CORE / "hid", CORE / "hid/nt", CORE / "engine/nt", CORE / "touch/apple",
+INCLUDES = [PAD, CORE / "usbpad", CORE / "status", CORE / "wheel", CORE / "hid", CORE / "hid/nt", CORE / "engine/nt", CORE / "touch/apple",
             SRC / "nt", SRC / "include"]
 # USB_HARNESS: the engine takes no headers of the input drivers' platform.
-CORE_FLAGS = ["/DUSB_HARNESS=1", "/DRDC_WDM_PINCH=1"]
+CORE_FLAGS = ["/DUSB_HARNESS=1", "/DRDC_WDM_PINCH=1", "/DPTP_LIVE=1"]
 VERSION = ".".join(re.search(r"RDCH_PRODUCT_VERSION_AS\(form\) form\((\d+), (\d+), (\d+), (\d+)\)",
                              (SRC / "include/rdchver.h").read_text(encoding="ascii")).groups())
 # Windows 95 and NT 3.1 to 4.0 run the x86 image under rdc-winwdm; rdcutpw.inf is Windows 95's.
