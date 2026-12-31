@@ -4,6 +4,8 @@
 #ifndef GATEENGINE_H
 #define GATEENGINE_H
 
+volatile ULONG RdcSetSerial;             /* ptp.c counts the settings read again */
+
 static PTP_OUT EngOut;
 static void *EngCtx;
 static LONG EngX, EngY;

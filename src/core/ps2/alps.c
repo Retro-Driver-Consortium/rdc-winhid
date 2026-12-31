@@ -566,6 +566,7 @@ void Ps2AlpsV2(PS2PAD *P)
        The overlapping p[3] bit 2 still reports the standard middle button. */
     if (P->AFlags & ALPS_WHEEL) wheel = (SHORT)(((p[2] << 1) & 8) - ((p[0] >> 4) & 7));
     /* With hardware tapping off, gesture and finger bits are unused. */
+    P->Pressure = (UCHAR)z;
     if (z > 30) P->Touching = TRUE;
     if (z < 25) P->Touching = FALSE;
     t.Id = 0; t.X = x; t.Y = y;

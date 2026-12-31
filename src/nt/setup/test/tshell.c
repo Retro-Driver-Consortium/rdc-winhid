@@ -64,6 +64,7 @@ static DWORD fake_now;
 #define MODEL_ROWS 12
 static int model, model_adds, model_busy_after;
 static int group_unstored, group_deleted;
+static int startup_stored;             /* the Startup group can be read */
 static const char *model_ignores, *model_loses;
 static int model_busy_on_show;
 /* A dialog after the readback that follows this many adds; it closes. */
@@ -129,22 +130,40 @@ static unsigned stored_text(unsigned char *out, unsigned at, const char *text)
     return at;
 }
 
-/* The product group as NT 3.50 stores it: 16 slots from 0x38, the name at
+static int stored_tags = 1;
+
+static unsigned stored_tag(unsigned char *out, unsigned at, unsigned kind, int slot, const char *text)
+{
+    unsigned end;
+    memset(out + at, 0, 12);
+    stored_word(out + at, kind);
+    stored_word(out + at + 4, (unsigned)slot);
+    stored_word(out + at + 6, (unsigned)slot >> 16);
+    if (!text)
+        return at + 12;
+    end = stored_text(out, at + 12, text);
+    if (end & 3)
+        stored_word(out + end, 0), end += 2;
+    stored_word(out + at + 8, end - at);
+    return end;
+}
+
+/* A group as NT 3.50 stores it: 16 slots from 0x38, the name at
  * 0x7c, then each item with the offsets of its name and command. */
 static unsigned stored_group(const char *name, unsigned char *out)
 {
-    unsigned i, at, item;
+    unsigned i, at, item, g = model_group(name);
     char command[600];
     memset(out, 0, 0x7c);
     memcpy(out, "PMUC", 4);
     stored_word(out + 0x24, 0x7c);
     stored_word(out + 0x30, 16);
     at = stored_text(out, 0x7c, name);
-    for (i = 0; i < model_count[0] && i < 16; ++i) {
+    for (i = 0; i < model_count[g] && i < 16; ++i) {
         item = (at + 3) & ~3U;
         memset(out + item, 0, 0x20);
         stored_word(out + 0x38 + 4 * i, item);
-        argument(model_row[0][i], 1, command);
+        argument(model_row[g][i], 1, command);
         /* NT 3.50 keeps a program of the system directory under the item's
          * working directory. */
         if (!strncmp(command, "C:\\WINNT\\SYSTEM32\\", 18)) {
@@ -153,11 +172,42 @@ static unsigned stored_group(const char *name, unsigned char *out)
             lstrcpyA(command, moved);
         }
         stored_word(out + item + 0x14, item + 0x20);
-        at = stored_text(out, item + 0x20, model_item[0][i]);
+        at = stored_text(out, item + 0x20, model_item[g][i]);
         stored_word(out + item + 0x18, at);
         at = stored_text(out, at, command);
     }
-    return at;
+    at = (at + 3) & ~3U;
+    stored_word(out + 4, at);
+    if (!stored_tags)
+        return at;
+    /* The tags: the group's own, one for each item, the last. */
+    at = stored_tag(out, at, 0x8000, -1, "P");
+    for (i = 0; i < model_count[g] && i < 16; ++i)
+        at = stored_tag(out, at, 0x8101, (int)i, model_item[g][i]);
+    return stored_tag(out, at, 0xffff, -1, NULL);
+}
+
+/* Whether each tag is the one of the item in its slot, and none is missing. */
+static int tags_right(const unsigned char *data, unsigned size)
+{
+    unsigned at = data[4] | (data[5] << 8), i, seen = 0, slots = 0;
+    for (i = 0; i < 16; ++i)
+        slots |= (data[0x38 + 4 * i] || data[0x39 + 4 * i]) << i;
+    while (at + 12 <= size && (data[at] | (data[at + 1] << 8)) != 0xffff) {
+        unsigned slot = data[at + 4] | (data[at + 5] << 8), item, name;
+        if (slot != 0xffff) {
+            item = data[0x38 + 4 * slot] | (data[0x39 + 4 * slot] << 8);
+            name = data[item + 0x14] | (data[item + 0x15] << 8);
+            if (!item || (seen & (1U << slot)))
+                return 0;
+            seen |= 1U << slot;
+            for (i = 0; data[name + i] || data[name + i + 1]; i += 2)
+                if (data[name + i] != data[at + 12 + i])
+                    return 0;
+        }
+        at += data[at + 8] | (data[at + 9] << 8);
+    }
+    return at + 12 == size && seen == slots;
 }
 
 static unsigned item_requests; /* Requests that write out a group's items. */
@@ -470,12 +520,46 @@ static LONG WINAPI fake_reg_open(HKEY root, LPCSTR name, DWORD options, REGSAM a
 {
     (void)options; (void)access;
     if (root == HKEY_CURRENT_USER) {
+        if (startup_stored && !strcmp(name, "UNICODE Program Groups\\Startup")) {
+            *key = (HKEY)14;
+            return ERROR_SUCCESS;
+        }
         if (group_unstored || strcmp(name, "UNICODE Program Groups\\RDC WinHID"))
             return ERROR_FILE_NOT_FOUND;
         *key = (HKEY)12;
         return ERROR_SUCCESS;
     }
     *key = (HKEY)11;
+    return ERROR_SUCCESS;
+}
+
+/* The stored Startup group, once it was taken: what Program Manager wrote last. */
+static unsigned char startup_old[65536], startup_kept[65536];
+static unsigned startup_old_size;
+
+static void product_group_write(const void *data, unsigned size);
+
+static LONG WINAPI fake_reg_set(HKEY key, LPCSTR name, DWORD reserved, DWORD type,
+                                const BYTE *data, DWORD size)
+{
+    (void)reserved;
+    if (key == (HKEY)12 && !*name && group_old_size && size <= group_old_size) {
+        product_group_write(data, size);
+        group_old_size = size;
+        return ERROR_SUCCESS;
+    }
+    if (key != (HKEY)14 || *name || type != REG_BINARY || size > sizeof(startup_old))
+        return ERROR_ACCESS_DENIED;
+    if (startup_old_size) {
+        memcpy(startup_old, data, size);
+        startup_old_size = size;
+    }
+    return ERROR_SUCCESS;
+}
+
+static LONG WINAPI fake_reg_flush(HKEY key)
+{
+    (void)key;
     return ERROR_SUCCESS;
 }
 
@@ -495,6 +579,15 @@ static LONG WINAPI fake_reg_query(HKEY key, LPCSTR name, LPDWORD reserved, LPDWO
         }
         return ERROR_SUCCESS;
     }
+    if (key == (HKEY)14) {
+        *type = REG_BINARY;
+        if (startup_old_size) {
+            memcpy(data, startup_old, startup_old_size);
+            *size = startup_old_size;
+        } else
+            *size = stored_group("Startup", data);
+        return ERROR_SUCCESS;
+    }
     *type = REG_SZ;
     *size = strlen(folder) + 1;
     strcpy((char *)data, folder);
@@ -510,6 +603,8 @@ static LONG WINAPI fake_reg_close(HKEY key)
 #define RegOpenKeyExA fake_reg_open
 #define RegQueryValueExA fake_reg_query
 #define RegCloseKey fake_reg_close
+#define RegSetValueExA fake_reg_set
+#define RegFlushKey fake_reg_flush
 #define CreateFileA fake_create
 #define FlushFileBuffers fake_flush
 #define ReadFile fake_read
@@ -538,6 +633,9 @@ static BOOL WINAPI fake_enabled(HWND window) { (void)window; return !progman_bus
 #define Sleep fake_sleep
 #define IsWindowEnabled fake_enabled
 #define GetVersion fake_version
+/* The conversation itself has its own fixture (tprogdde.c). */
+void *real_resolve(const char *module, const char *name, enum setup_os gate);
+#define PROGDDE(name) real_resolve("user32.dll", name, OS_NT31)
 #include "../portshell.c"
 
 static unsigned failures;
@@ -633,48 +731,22 @@ static BOOL WINAPI fake_uninit(DWORD id)
     return id == 1;
 }
 
-/* A top window that answers no message holds every connect: the thread that
- * tries first does not come back. */
-static int connect_hung, connects, probes, sent_answered;
+/* A Program Manager that answers no message. */
+static int connect_hung, connects;
 
-static HANDLE WINAPI fake_thread(LPSECURITY_ATTRIBUTES security, DWORD stack,
-                                 LPTHREAD_START_ROUTINE run, LPVOID context, DWORD flags,
-                                 LPDWORD id)
+int progdde_timed_out(void)
 {
-    (void)security; (void)stack; (void)flags;
-    ++probes;
-    *id = 1;
-    if (!connect_hung) {
-        /* The first connect has its own outcome: an initialization made to
-         * fail is Setup's. */
-        int failing = init_fails;
-        init_fails = 0;
-        run(context);
-        init_fails = failing;
-    }
-    return (HANDLE)13;
-}
-
-static DWORD WINAPI fake_msgwait(DWORD count, LPHANDLE handles, BOOL all, DWORD ms, DWORD mask)
-{
-    (void)count; (void)handles; (void)all; (void)mask;
-    if (!connect_hung)
-        return WAIT_OBJECT_0;
-    fake_now += ms;
-    return probes && !sent_answered ? WAIT_OBJECT_0 + 1 : WAIT_TIMEOUT;
-}
-
-static BOOL WINAPI fake_peek(LPMSG message, HWND window, UINT first, UINT last, UINT how)
-{
-    (void)message; (void)window; (void)first; (void)last;
-    sent_answered = how == PM_NOREMOVE;
-    return FALSE;
+    return connect_hung;
 }
 
 static HCONV WINAPI fake_connect(DWORD id, HSZ service, HSZ topic, PCONVCONTEXT ctx)
 {
     (void)id; (void)ctx;
     ++connects;
+    if (connect_hung) {
+        fake_now += PROGDDE_CONNECT_WAIT;
+        return NULL;
+    }
     return service == topic ? (HCONV)1 : NULL;
 }
 
@@ -848,9 +920,6 @@ void *real_resolve(const char *module, const char *name, enum setup_os gate)
     API("DdeCreateStringHandleA", fake_string);
     API("DdeFreeStringHandle", fake_free_string);
     API("DdeConnect", fake_connect);
-    API("CreateThread", fake_thread);
-    API("MsgWaitForMultipleObjects", fake_msgwait);
-    API("PeekMessageA", fake_peek);
     API("DdeDisconnect", fake_disconnect);
     API("DdeQueryConvInfo", fake_info);
     API("GetWindowThreadProcessId", fake_owner);
@@ -881,6 +950,22 @@ static struct shell_record recorded;
 static int has_record;
 
 static int record_write_fails;
+/* The items that left the stored product group and Setup's list before it. */
+static unsigned group_late;
+
+static void product_group_write(const void *data, unsigned size)
+{
+    unsigned i, own, other, had = 0;
+    for (i = SETTINGS; i < SETUP_SHELL_ITEMS; ++i)
+        if (stored_items(&recorded.items[i], &own, &other, 0) > 0 && own)
+            had |= 1U << i;
+    memcpy(group_old, data, size);
+    for (i = SETTINGS; i < SETUP_SHELL_ITEMS; ++i)
+        if ((had & (1U << i)) && stored_items(&recorded.items[i], &own, &other, 0) >= 0 && !own &&
+            !(recorded.created & (1UL << i)))
+            ++group_late;
+}
+
 enum setup_status real_shell_record(struct real_system *r, void *data, unsigned size, int op)
 {
     (void)r;
@@ -1090,6 +1175,20 @@ static void work_flow(struct real_system *r)
     commands_are(cleanup, 2, empty, NULL, 0);
     SHELL_CHECK("reverse removes the created list", shell_work(r, REVERSE_SHELL, 0, 0, 7) == PORT_OK &&
                 commands == 2 && !has_record);
+    /* The power went when Program Manager had the helper and the list not. */
+    commands_are(add_helper, 2, with_helper, NULL, 0);
+    CHECK(shell_work(r, SCHEDULE_SHELL, 0, 0, 7) == PORT_PENDING);
+    recorded.created = recorded.added = 0;
+    commands_are(cleanup, 2, empty, NULL, 0);
+    SHELL_CHECK("reverse takes a helper that was not listed yet",
+                shell_work(r, REVERSE_SHELL, 0, 0, 7) == PORT_OK && commands == 2 && !has_record);
+    commands_are(add_helper, 2, with_helper, NULL, 0);
+    CHECK(shell_work(r, SCHEDULE_SHELL, 0, 0, 7) == PORT_PENDING);
+    recorded.created = recorded.added = 0;
+    group_reply = empty;
+    commands_are(NULL, 0, NULL, NULL, 0);
+    SHELL_CHECK("reverse without that helper ends all the same",
+                shell_work(r, REVERSE_SHELL, 0, 0, 7) == PORT_OK && !commands && !has_record);
     commands_are(add_helper, 2, with_helper, NULL, 0);
     CHECK(shell_work(r, SCHEDULE_SHELL, 0, 0, 7) == PORT_PENDING);
     commands_are(NULL, 0, NULL, NULL, 0);
@@ -1104,7 +1203,7 @@ static void work_flow(struct real_system *r)
     init_fails = 1;
     CHECK(shell_work(r, SCHEDULE_SHELL, 0, 0, 7) == PORT_FAILURE && has_record && recorded.pending);
     init_fails = 0;
-    groups = "Startup\r\nRDC WinHID\r\n";
+    groups = "Startup\r\nRDC WinHID (Common)\r\n";
     group_reply = "\"RDC WinHID\",RDC WinHID,0,1,0\r\n";
     commands_are(NULL, 0, NULL, NULL, 0);
     /* A reset at the first question to Program Manager. */
@@ -1733,6 +1832,30 @@ static enum setup_status model_logon(struct real_system *r)
     return real_shell_helper(r);
 }
 
+/* The undo of a first installation whose helper Setup's list does not name:
+ * what stays of the items of its name, or 9 where the log does not tell of
+ * one that is left, or a run that is cut off would not look again. */
+static int model_unlisted(struct real_system *r, const char *first, const char *second,
+                          enum setup_status noted)
+{
+    model_start(r);
+    recorded.created = recorded.added = 0;
+    recorded.pending = 1;
+    model_count[1] = 0;
+    if (first)
+        model_add(1, shell_names[HELPER], first, r->install_dir);
+    if (second)
+        model_add(1, shell_names[HELPER], second, r->install_dir);
+    sent_unsettled = 0;
+    CHECK(shell_work(r, REVERSE_SHELL, 1, 0, 7) == PORT_OK && !has_record);
+    if (noted == PORT_NO_CHANGE ? (r->shell_seen & (1U << HELPER)) != 0 :
+        !(r->shell_seen & (1U << HELPER)) || r->shell_status[HELPER] != noted)
+        return 9;
+    if (noted != PORT_OK && !recorded.pending)
+        return 9;
+    return model_has(1, shell_names[HELPER]);
+}
+
 /* Every item once in its own group, the helper gone and nothing pending. */
 static int model_finished(void)
 {
@@ -2024,11 +2147,19 @@ static void unread_groups(struct real_system *r)
     model_count[0] = 0;
     CHECK(model_logon(r) == PORT_OK);
     model_add(0, shell_names[README], "old.exe", r->install_dir);
-    group_deleted = 0;
-    recorded.group[0] = '-';
-    SHELL_CHECK("NT 3.50: a person's Read Me in Setup's group stays",
-                shell_work(r, REMOVE_SHELL, 1, 0, 7) == PORT_OK && !group_deleted &&
-                model_has(0, shell_names[README]) == 2);
+    group_old_size = stored_group("RDC WinHID", group_old);
+    {
+        struct shell_item readme = recorded.items[README];
+        unsigned own, other;
+        group_deleted = 0;
+        recorded.group[0] = '-';
+        SHELL_CHECK("NT 3.50: a person's Read Me in Setup's group stays",
+                    shell_work(r, REMOVE_SHELL, 1, 0, 7) == PORT_OK && !group_deleted &&
+                    model_has(0, shell_names[README]) == 2);
+        SHELL_CHECK("NT 3.50: what stays in the group stays in the stored one",
+                    stored_items(&readme, &own, &other, 0) > 0 && own == 1 && other == 1);
+    }
+    group_old_size = 0;
 
     model_start(r);
     recorded.created = recorded.added = 1UL << HELPER;
@@ -2106,33 +2237,203 @@ static void unread_groups(struct real_system *r)
                 shell_read(r, &item, &s) == PORT_OK && s.presence == STATE_ABSENT &&
                 !item_requests);
 
+    /* A power cut after the first logon: Program Manager had not stored that
+     * the helper was deleted, and its entry is gone. */
+    {
+        static const DWORD systems[] = { 0x32033203UL, 0x33033303UL };
+        DWORD windows = fake_windows;
+        unsigned at, os = r->os;
+        for (at = 0; at < 2; ++at) {
+            fake_windows = systems[at];
+            r->os = at ? OS_NT351 : OS_NT35;
+            startup_stored = 1;
+            model_start(r);
+            CHECK(model_logon(r) == PORT_OK && !model_has(1, shell_names[HELPER]));
+            model_add(1, shell_names[HELPER], "C:\\WINNT\\RDCHID\\SETUP.EXE /shellitems", r->install_dir);
+            SHELL_CHECK("a helper that a power cut brought back goes at its next run",
+                        model_logon(r) == PORT_OK && !model_has(1, shell_names[HELPER]) &&
+                        !(recorded.created & (1UL << HELPER)) && model_has(1, shell_names[MONITOR]) == 1);
+            model_add(1, shell_names[HELPER], "C:\\WINNT\\RDCHID\\SETUP.EXE /shellitems", r->install_dir);
+            recorded.group[0] = '-';
+            SHELL_CHECK("a removal takes a helper that a power cut brought back",
+                        shell_work(r, REMOVE_SHELL, 1, 0, 7) == PORT_OK && !model_has(1, shell_names[HELPER]) &&
+                        !has_record);
+            /* The power goes after the removal: what is stored by then. */
+            {
+                struct shell_record list;
+                unsigned own, other, kept;
+                model_start(r);
+                CHECK(model_logon(r) == PORT_OK);
+                CHECK(shell_work_list(r, &list, 1, 0, 7));
+                model_add(1, shell_names[HELPER], "C:\\WINNT\\RDCHID\\SETUP.EXE /shellitems", r->install_dir);
+                model_add(1, "Mine", "OTHER.EXE", r->install_dir);
+                model_add(1, shell_names[MONITOR], "D:\\TOOLS\\WRAP.EXE C:\\WINNT\\RDCHID\\RDCHMON.EXE", "D:\\TOOLS");
+                startup_old_size = stored_group("Startup", startup_old);
+                --model_count[1];
+                CHECK(stored_items(&list.items[MONITOR], &own, &other, 0) == 4 && own == 2);
+                CHECK(stored_items(&list.items[HELPER], &own, &other, 0) == 4 && own == 1);
+                if (!at) {
+                    model_add(0, "Mine", "OTHER.EXE", r->install_dir);
+                    group_old_size = stored_group("RDC WinHID", group_old);
+                    group_late = 0;
+                    CHECK(stored_items(&list.items[SETTINGS], &own, &other, 0) == 4 && own == 1);
+                }
+                recorded.group[0] = '-';
+                CHECK(shell_work(r, REMOVE_SHELL, 1, 0, 7) == PORT_OK);
+                if (!at) {
+                    SHELL_CHECK("NT 3.50: a removal leaves none of its items in the stored product group",
+                                stored_items(&list.items[SETTINGS], &own, &other, 0) == 1 && !own && !other &&
+                                stored_items(&list.items[README], &own, &other, 0) == 1 && !own && !other &&
+                                stored_items(&list.items[REMOVE], &own, &other, 0) == 1 && !own && !other);
+                    SHELL_CHECK("NT 3.50: an item leaves the stored group before Setup's list", !group_late);
+                    group_old_size = 0;
+                }
+                SHELL_CHECK("an item that leaves the stored group takes its tags along, and no other's",
+                            tags_right(startup_old, startup_old_size));
+                SHELL_CHECK("a removal leaves none of its items in the stored Startup group",
+                            stored_items(&list.items[HELPER], &own, &other, 0) == 2 && !own && !other &&
+                            stored_items(&list.items[MONITOR], &own, &other, 0) == 2 && own < 2 && !other);
+                SHELL_CHECK("a removal leaves a person's item for another copy of the program",
+                            own == 1);
+                /* One that Setup did not list is not looked for. */
+                model_start(r);
+                CHECK(model_logon(r) == PORT_OK);
+                stored_tags = 0;
+                startup_old_size = stored_group("Startup", startup_old);
+                stored_tags = 1;
+                recorded.created &= ~(1UL << MONITOR);
+                recorded.added &= ~(1UL << MONITOR);
+                recorded.group[0] = '-';
+                CHECK(shell_work(r, REMOVE_SHELL, 1, 0, 7) == PORT_OK);
+                SHELL_CHECK("a removal leaves an item in the stored Startup group that is not listed",
+                            stored_items(&list.items[MONITOR], &own, &other, 0) == 1 && own == 1);
+                /* Tags that are not understood: the group is not written. */
+                model_start(r);
+                CHECK(model_logon(r) == PORT_OK);
+                startup_old_size = stored_group("Startup", startup_old) - 12;
+                kept = startup_old_size;
+                memcpy(startup_kept, startup_old, kept);
+                recorded.group[0] = '-';
+                CHECK(shell_work(r, REMOVE_SHELL, 1, 0, 7) == PORT_OK);
+                SHELL_CHECK("a stored group with tags that are not understood is left alone",
+                            startup_old_size == kept && !memcmp(startup_kept, startup_old, kept));
+                startup_old_size = 0;
+            }
+            model_start(r);
+            CHECK(model_logon(r) == PORT_OK);
+            model_add(1, shell_names[HELPER], "OTHER.EXE", r->install_dir);
+            SHELL_CHECK("a person's item of the helper's name stays",
+                        model_logon(r) == PORT_NO_CHANGE && model_has(1, shell_names[HELPER]) == 1);
+            {
+                static const char ours_there[] = "C:\\WINNT\\RDCHID\\SETUP.EXE /shellitems";
+                static const char elsewhere[] = "D:\\TOOLS\\SETUP.EXE /shellitems";
+                SHELL_CHECK("an undo takes a helper that the list does not name",
+                            !model_unlisted(r, ours_there, NULL, PORT_OK));
+                SHELL_CHECK("an undo without such a helper ends",
+                            !model_unlisted(r, NULL, NULL, PORT_NO_CHANGE));
+                SHELL_CHECK("an undo leaves a person's item of the helper's name",
+                            model_unlisted(r, elsewhere, NULL, PORT_CONFLICT) == 1);
+                SHELL_CHECK("an undo leaves both items of the helper's name where one is a person's",
+                            model_unlisted(r, ours_there, elsewhere, PORT_CONFLICT) == 2 &&
+                            model_unlisted(r, elsewhere, ours_there, PORT_CONFLICT) == 2);
+                if (at)
+                    init_fails = 1;
+                else
+                    startup_stored = 0;
+                SHELL_CHECK("an undo leaves an item whose command it cannot read",
+                            model_unlisted(r, ours_there, NULL, PORT_FAILURE) == 1);
+                init_fails = 0;
+            }
+            startup_stored = 0;
+        }
+        fake_windows = windows;
+        r->os = os;
+    }
+
     /* A window that answers nothing: the run ends in time and connects to
      * nothing itself; its work waits for the next logon. */
     {
         struct dde d;
-        DWORD began;
         int tried;
         model_start(r);
         connect_hung = 1;
-        connects = probes = sent_answered = 0;
-        began = fake_now;
-        SHELL_CHECK("a connect that does not come back holds nothing up",
-                    !dde_open(&d) && !connects && sent_answered &&
-                    fake_now - began >= SHELL_CONNECT_WAIT &&
-                    fake_now - began < 2 * SHELL_CONNECT_WAIT);
-        tried = probes;
-        SHELL_CHECK("and is not tried again in this run",
-                    !dde_open(&d) && probes == tried);
+        connects = 0;
+        SHELL_CHECK("a Program Manager that does not answer is asked once",
+                    !dde_open(&d) && connects == 1 && shell_unreachable);
+        tried = connects;
+        SHELL_CHECK("and is not tried again in this run", !dde_open(&d) && connects == tried);
         shell_unreachable = 0;
         SHELL_CHECK("the logon run waits for the next logon when it cannot connect",
-                    model_logon(r) == PORT_DEFERRED && !connects && recorded.pending);
+                    model_logon(r) == PORT_DEFERRED && recorded.pending);
         shell_unreachable = 0;
         SHELL_CHECK("a run that schedules reports its items as not made",
-                    shell_work(r, SCHEDULE_SHELL, 1, 0, 7) == PORT_FAILURE && !connects &&
+                    shell_work(r, SCHEDULE_SHELL, 1, 0, 7) == PORT_FAILURE &&
                     has_record);
         shell_unreachable = 0;
         connect_hung = 0;
         SHELL_CHECK("and the next logon makes them", model_logon(r) == PORT_OK && connects);
+    }
+
+    /* A second run repairs the items of an installation that is complete. */
+    {
+        DWORD windows = fake_windows;
+        unsigned at;
+        fake_windows = 0x33033303UL;
+        r->os = OS_NT351;
+        model_start(r);
+        model_refuses = "[AddItem";
+        CHECK(model_logon(r) == PORT_FAILURE && !recorded.pending);
+        SHELL_CHECK("a repair that is refused says so", real_shell_repair(r) == PORT_FAILURE && !recorded.pending);
+        model_refuses = NULL;
+        SHELL_CHECK("a repair makes the items that failed", real_shell_repair(r) == PORT_OK && model_finished());
+        at = model_executes;
+        SHELL_CHECK("a repair of items in order sends nothing",
+                    real_shell_repair(r) == PORT_NO_CHANGE && model_executes == at);
+        for (at = 0; at < model_count[0] && strcmp(model_item[0][at], shell_names[SETTINGS]); ++at)
+            ;
+        lstrcpyA(model_item[0][at], "Gone");
+        strstr(model_row[0][at], "RDC WinHID Settings")[0] = 'x';
+        SHELL_CHECK("a repair makes an item that is gone",
+                    real_shell_repair(r) == PORT_OK && model_has(0, shell_names[SETTINGS]) == 1);
+        for (at = 0; at < model_count[0] && strcmp(model_item[0][at], shell_names[REMOVE]); ++at)
+            ;
+        lstrcpyA(model_item[0][model_count[0]], model_item[0][at]);
+        lstrcpyA(model_row[0][model_count[0]++], model_row[0][at]);
+        model_refuses = "[DeleteItem";
+        SHELL_CHECK("a double that stays is told", real_shell_repair(r) == PORT_FAILURE &&
+                    model_has(0, shell_names[REMOVE]) == 2);
+        model_refuses = NULL;
+        (void)real_shell_repair(r);
+        SHELL_CHECK("a repair takes one of two away", model_has(0, shell_names[REMOVE]) == 1);
+        lstrcpyA(model_item[0][model_count[0]], shell_names[REMOVE]);
+        for (at = 0; at < model_count[0] && strcmp(model_item[0][at], shell_names[REMOVE]); ++at)
+            ;
+        lstrcpyA(model_row[0][model_count[0]++], model_row[0][at]);
+        model_add(0, shell_names[REMOVE], "mine.exe", r->install_dir);
+        (void)real_shell_repair(r);
+        SHELL_CHECK("a repair keeps another item of the name", model_has(0, shell_names[REMOVE]) == 3);
+        progman_busy = 1;
+        SHELL_CHECK("a repair beside an open dialog is not in order", real_shell_repair(r) == PORT_FAILURE);
+        progman_busy = 0;
+        model_start(r);
+        SHELL_CHECK("a repair leaves waiting work to the logon",
+                    real_shell_repair(r) == PORT_NO_CHANGE && !model_adds && recorded.pending);
+        /* The list was lost, the group and an item are there. */
+        model_start(r);
+        recorded.created &= ~(1UL << PRODUCT);
+        recorded.added = recorded.created;
+        CHECK(model_logon(r) == PORT_OK && model_finished() && !(recorded.created & (1UL << PRODUCT)));
+        SHELL_CHECK("a group that is there takes the items, and stays",
+                    shell_work(r, REMOVE_SHELL, 1, 0, 7) == PORT_OK && !has_record && !model_count[0]);
+        model_start(r);
+        CHECK(model_logon(r) == PORT_OK);
+        recorded.created &= ~(1UL << SETTINGS);
+        recorded.added = recorded.created;
+        SHELL_CHECK("an item of Setup's own is listed again, not doubled",
+                    real_shell_repair(r) == PORT_OK && model_finished() &&
+                    (recorded.created & (1UL << SETTINGS)));
+        fake_windows = windows;
+        r->os = OS_NT35;
     }
 
     /* Upgraded to 3.51 later: the record names no backing for the group. */
@@ -2158,6 +2459,8 @@ int main(void)
     const char *rest;
     unsigned i;
 
+    /* What failed is read even when a mutant crashes later. */
+    setvbuf(stdout, NULL, _IONBF, 0);
     zero(&r, sizeof(r));
     lstrcpyA(r.install_dir, "C:\\WINNT\\RDCHID");
     if (!group_name(&item) || !group_name(&boot))

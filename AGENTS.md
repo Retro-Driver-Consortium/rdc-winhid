@@ -62,7 +62,7 @@ The history rewrite of the platform move renamed the arriving code. The platform
 - **Issues are evidence.** `docs/issues/` records each field report with what was observed, on which system and hardware, and its state.
 - **Documents follow the code.** A setting is documented in `docs/using/` when it is written; a task done is ticked in `docs/roadmap.md`. Testing status stays out of `README.md` and `docs/using/`.
 - **Maintainers decide** user-visible wording, defaults and what a release contains. Record the decision where it applies, with no date.
-- **Builds** use the kits named in each build script: Open Watcom 2 and NASM for the 9x line, MSVC 6.0 with the NT 4.0 DDK and the later DDK kits for the NT line. `scripts/build-all.cmd` is the one command; it runs the checks first and stops at the first failure.
+- **Builds** use the kits named in each build script: Open Watcom 2 and NASM for the 9x line, MSVC 6.0 with the NT 4.0 DDK and the later DDK kits for the NT line. `scripts/gate.py` is the one command for the builds and the host tests (`docs/build-and-test.md`); it starts the short checks first and begins no other step after a failure.
 - **The checks** (`scripts/`): text (ASCII, CRLF, no dates, no network names), paths (no user paths), lists, names (provider and suffix), settings (every value a driver reads is written by an installation file and documented), imports (the NT allow list), IRQL statements, provenance (every arrived file has its row), version, keys (no secret in a tracked file), resource strings (every user-visible string is on the approved list).
 
 ## Third-party material and provenance

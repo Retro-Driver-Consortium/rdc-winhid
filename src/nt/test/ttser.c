@@ -35,6 +35,11 @@ static const WCHAR *setting;
 static VOID (NTAPI *run)(PVOID);
 ULONG UsbDebugLevel;
 
+ULONG RdcLogLevel(void)
+{
+    return UsbDebugLevel;
+}
+
 /* The stored fits: Parameters\Calibration\<binding>\TouchCalData. */
 static struct { WCHAR name[32]; UCHAR data[RDCH_SEAL_BYTES]; } fits[2];
 static unsigned fitCount;
@@ -685,6 +690,33 @@ static DWORD WINAPI RequestUnload(LPVOID Context)
     return 0;
 }
 
+/* Record 0048: another port waits for a restart, the touch settings do not. */
+static void CheckReload(void)
+{
+    static struct rdch_reload r;
+    const WCHAR *port = setting;
+    int device = override, before = ups;
+
+    rdch_reload_init(&r, 0);
+    NtReload(&r);
+    CHECK(!r.waiting && ups == before);
+    setting = L"COM12 9600 elo";
+    rdch_reload_init(&r, 0);
+    NtReload(&r);
+    CHECK(r.waiting == 1 && !strcmp(r.entry[0].name, "SerialTouch") && r.entry[0].wait == RDCH_RL_WAIT_RESTART);
+    setting = port;
+    override = !device;
+    rdch_reload_init(&r, 0);
+    NtReload(&r);
+    CHECK(r.waiting == 1 && !strcmp(r.entry[0].name, "SerialDevice") && r.entry[0].wait == RDCH_RL_WAIT_RESTART);
+    override = device;
+    rdch_reload_init(&r, 0);
+    r.changed = 1;
+    NtReload(&r);
+    /* The finger's button goes up before the new values are taken. */
+    CHECK(!r.waiting && ups == before + !silent);
+}
+
 static void Case(int busy, int badSetup, int stop)
 {
     DRIVER_OBJECT driver = {0};
@@ -715,6 +747,7 @@ static void Case(int busy, int badSetup, int stop)
         CheckRefusal(0, STATUS_SUCCESS);
         CHECK(storedWrites == 1);
         CheckControls();
+        CheckReload();
     }
     if ((hang && ignoreCleanup != 2) || exitRace || pendingSetup) {
         struct { IO_STATUS_BLOCK IoStatus; IO_STACK_LOCATION Stack; } shutdown = {0};
@@ -1000,6 +1033,43 @@ static void Record_for(UCHAR *bytes, unsigned points, ULONG revision, ULONG baud
     CHECK(rdch_cal_encode(bytes, RDCH_CAL_BYTES, &record));
 }
 
+/* Live data (record 0047), with a verified fit and the finger up. */
+static struct rdch_live_row LiveRow(void)
+{
+    struct rdch_live_row live;
+    struct rdch_st_row row = Row();
+
+    CHECK(NtLiveRows(&live, 0) == 0);
+    CHECK(NtLiveRows(&live, 1) == 1);
+    CHECK(live.id == row.id && live.generation == row.generation && live.kind == row.kind);
+    return live;
+}
+
+static void CheckLive(void)
+{
+    struct rdch_live_row live;
+    int movesNow = moves, downsNow = downs, upsNow = ups;
+
+    CHECK(!rdch_live.on);
+    Tap();
+    live = LiveRow();
+    CHECK(!live.touches && !live.events && !live.contacts && !(live.flags & RDCH_LV_S_DATA));
+    rdch_live_ask(&rdch_live, now, 1);
+    Elo(1); Elo(1);
+    live = LiveRow();
+    CHECK((live.flags & RDCH_LV_S_ENABLED) && live.touches == 1 && !live.lifts && live.contacts == 1 &&
+          (live.c[0].flags & RDCH_LV_C_TOUCH) && live.c[0].x == 32775 && live.c[0].screen_x == 32775);
+    Elo(0);
+    live = LiveRow();
+    CHECK(live.touches == 1 && live.lifts == 1 && !live.contacts);
+    rdch_live_ask(&rdch_live, now, 1);
+    Tap();
+    live = LiveRow();
+    CHECK(live.touches == 2 && live.presses[0]);
+    rdch_live.on = 0;
+    moves = movesNow, downs = downsNow, ups = upsNow;
+}
+
 static rdch_u32 lateToken;
 static void LateStart(void);
 static void LateBegin(void)
@@ -1092,6 +1162,16 @@ static void CheckAuto(void)
     CHECK(Row().cal_valid && !moves);
     Tap();
     CHECK(moves && downs == 1 && ups == 1);
+    CheckLive();
+    rdch_live_ask(&rdch_live, now, 1);
+    CHECK(Call(RDCHCTL_CAL_BEGIN, 1, 0, NULL, 0) == RDCH_CAP_OK);
+    {
+        struct rdch_live_row live = LiveRow();
+
+        CHECK((live.flags & RDCH_LV_S_BUSY) && !live.touches && !live.contacts);
+    }
+    CHECK(Call(RDCHCTL_CAL_END, 0, rdch_get32(cal + 16), NULL, 0) == RDCH_CAP_OK);
+    rdch_live.on = 0;
 
     /* A packet half received when a capture begins is no sample of it. */
     {

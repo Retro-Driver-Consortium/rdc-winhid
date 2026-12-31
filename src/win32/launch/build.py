@@ -94,6 +94,12 @@ def build(out):
     print("SETUP.EXE passed the NT 3.1 and Windows 95 import and manifest checks")
 
 
+def surroundings(**more):
+    """This environment without the file name the stand-in would write to."""
+    kept = {name: value for name, value in os.environ.items() if name.upper() != "RDC_STANDIN_SEEN"}
+    return dict(kept, **more)
+
+
 def start(program, arguments, cwd, env):
     """The command line exactly as given, behind the quoted program."""
     return subprocess.run('"%s"%s' % (program, arguments), cwd=cwd, env=env, timeout=TIMEOUT,
@@ -150,7 +156,7 @@ def host_test(out):
             print("FAIL " + what)
 
     def run(system, arguments, code=0):
-        env = dict(os.environ, RDC_LAUNCH_SYSTEM=system, RDC_STANDIN_EXIT=str(code))
+        env = surroundings(RDC_LAUNCH_SYSTEM=system, RDC_STANDIN_EXIT=str(code))
         return start(package / "SETUP.EXE", arguments, elsewhere, env)
 
     def started(what, system, arguments, folder, program="SETUP.EXE", code=0):
@@ -184,7 +190,7 @@ def host_test(out):
 
     # An empty program name stays one, which the Setup refuses.
     result = subprocess.run('"" /uninstall', executable=str(package / "SETUP.EXE"), cwd=elsewhere,
-                            env=dict(os.environ, RDC_LAUNCH_SYSTEM="2 5 0 0"), timeout=TIMEOUT,
+                            env=surroundings(RDC_LAUNCH_SYSTEM="2 5 0 0"), timeout=TIMEOUT,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     lines = result.stdout.decode("mbcs").split("\n")
@@ -194,7 +200,7 @@ def host_test(out):
 
     # So is a name whose quote is left open.
     result = subprocess.run('"setup /uninstall', executable=str(package / "SETUP.EXE"), cwd=elsewhere,
-                            env=dict(os.environ, RDC_LAUNCH_SYSTEM="2 5 0 0"), timeout=TIMEOUT,
+                            env=surroundings(RDC_LAUNCH_SYSTEM="2 5 0 0"), timeout=TIMEOUT,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     lines = result.stdout.decode("mbcs").split("\n")
@@ -204,7 +210,7 @@ def host_test(out):
     seen = out / "handles.txt"
     seen.unlink(missing_ok=True)
     subprocess.run([package / "SETUP.EXE", "/unattended"], cwd=elsewhere, timeout=TIMEOUT,
-                   env=dict(os.environ, RDC_LAUNCH_SYSTEM="2 5 0 0", RDC_LAUNCH_NO_ATTACH="1",
+                   env=surroundings(RDC_LAUNCH_SYSTEM="2 5 0 0", RDC_LAUNCH_NO_ATTACH="1",
                             RDC_STANDIN_SEEN=str(seen)),
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    creationflags=subprocess.CREATE_NO_WINDOW)
@@ -254,7 +260,7 @@ def host_test(out):
         shutil.copyfile(launcher, foreign / "SETUP.EXE")
         shutil.copyfile(standin, foreign / "nt-x86/SETUP.EXE")
         result = start(foreign / "SETUP.EXE", "", elsewhere,
-                       dict(os.environ, RDC_LAUNCH_SYSTEM="2 5 0 0"))
+                       surroundings(RDC_LAUNCH_SYSTEM="2 5 0 0"))
         check("a folder outside the code page", result.returncode == 1 and not result.stdout and
               result.stderr == b"Setup could not be started. Windows error 1113.")
 

@@ -3804,15 +3804,34 @@ extern u32 __cdecl vmm_reg_query(u32 key, const char *name, u32 *rsv, u32 *type,
 #define HKLM 0x80000002UL
 #define WINHID_REG_BINARY 3
 #define WINHID_REG_DWORD 4
+/* neither ERROR_FILE_NOT_FOUND nor ERROR_MORE_DATA, a longer value */
+#define HID_REG_FAILED(error) ((error) && (error) != 2 && (error) != 234)
 
 #ifdef PKG_HID
+static u8 hid_reg_broken;           /* a value could not be read; a Reload clears and checks it */
+
 /* A settings value: REG_DWORD or four bytes of REG_BINARY within min..max.
    Anything else is as if it were not there. */
+#if defined(WIN9X) && defined(HID_LIVE)
+static int hid_given_read(const char *name, u32 *value, int *found);
+#endif
+
 static int hid_reg_value(u32 key, const char *name, u32 min, u32 max, u32 *out)
 {
-    u32 type, value, length = sizeof(value);
+    u32 type, value, length = sizeof(value), error;
+#if defined(WIN9X) && defined(HID_LIVE)
+    int found;
 
-    if (vmm_reg_query(key, name, NULL, &type, &value, &length) ||
+    if (hid_given_read(name, &value, &found)) {
+        if (!found || value < min || value > max) return 0;
+        *out = value;
+        return 1;
+    }
+#endif
+
+    error = vmm_reg_query(key, name, NULL, &type, &value, &length);
+    if (HID_REG_FAILED(error)) hid_reg_broken = 1;
+    if (error ||
         (type != WINHID_REG_DWORD && type != WINHID_REG_BINARY) || length != sizeof(value) ||
         value < min || value > max) return 0;
     *out = value;
@@ -3820,46 +3839,70 @@ static int hid_reg_value(u32 key, const char *name, u32 min, u32 max, u32 *out)
 }
 
 /* The built-in touch pad's and stick's settings (src/include/rdchset.h). */
-static void hid_read_pad_settings(u32 key)
+static void hid_read_pad_settings(u32 key, struct ptp_cfg *cfg)
 {
     static const struct ptp_cfg defaults = PTP_CFG_DEFAULTS;
     u32 v;
 
     if (hid_reg_value(key, RDC_SET_TouchpadTap, RDC_SET_TouchpadTap_MIN, RDC_SET_TouchpadTap_MAX, &v))
-        ptp_cfg.tap = (u8)v;
-    else ptp_cfg.tap = defaults.tap;
+        cfg->tap = (u8)v;
+    else cfg->tap = defaults.tap;
     if (hid_reg_value(key, RDC_SET_TouchpadTapDrag, RDC_SET_TouchpadTapDrag_MIN, RDC_SET_TouchpadTapDrag_MAX, &v))
-        ptp_cfg.tapdrag = (u8)v;
-    else ptp_cfg.tapdrag = defaults.tapdrag;
+        cfg->tapdrag = (u8)v;
+    else cfg->tapdrag = defaults.tapdrag;
     if (hid_reg_value(key, RDC_SET_TouchpadSwipe, RDC_SET_TouchpadSwipe_MIN, RDC_SET_TouchpadSwipe_MAX, &v))
-        ptp_cfg.swipe = (u8)v;
-    else ptp_cfg.swipe = defaults.swipe;
+        cfg->swipe = (u8)v;
+    else cfg->swipe = defaults.swipe;
     if (hid_reg_value(key, RDC_SET_TouchpadTwoFingerRight, RDC_SET_TouchpadTwoFingerRight_MIN,
                       RDC_SET_TouchpadTwoFingerRight_MAX, &v))
-        ptp_cfg.two_right = (u8)v;
-    else ptp_cfg.two_right = defaults.two_right;
+        cfg->two_right = (u8)v;
+    else cfg->two_right = defaults.two_right;
     if (hid_reg_value(key, RDC_SET_TouchpadCornerRight, RDC_SET_TouchpadCornerRight_MIN,
                       RDC_SET_TouchpadCornerRight_MAX, &v))
-        ptp_cfg.corner_right = (u8)v;
-    else ptp_cfg.corner_right = defaults.corner_right;
+        cfg->corner_right = (u8)v;
+    else cfg->corner_right = defaults.corner_right;
     if (hid_reg_value(key, RDC_SET_TouchpadScroll, RDC_SET_TouchpadScroll_MIN, RDC_SET_TouchpadScroll_MAX, &v))
-        ptp_cfg.scroll = (u8)v;
-    else ptp_cfg.scroll = defaults.scroll;
+        cfg->scroll = (u8)v;
+    else cfg->scroll = defaults.scroll;
     /* 1, edge scrolling on every pad, is not there on 95 to Me */
-    ptp_cfg.edge = hid_reg_value(key, RDC_SET_TouchpadEdgeScroll, 0, 0, &v) ? 0 : defaults.edge;
+    cfg->edge = hid_reg_value(key, RDC_SET_TouchpadEdgeScroll, 0, 0, &v) ? 0 : defaults.edge;
     if (hid_reg_value(key, RDC_SET_TouchpadTapTime, RDC_SET_TouchpadTapTime_MIN, RDC_SET_TouchpadTapTime_MAX, &v))
-        ptp_cfg.tap_ms = ptp_cfg.drag_ms = (u16)v;
+        cfg->tap_ms = cfg->drag_ms = (u16)v;
     else {
-        ptp_cfg.tap_ms = defaults.tap_ms;
-        ptp_cfg.drag_ms = defaults.drag_ms;
+        cfg->tap_ms = defaults.tap_ms;
+        cfg->drag_ms = defaults.drag_ms;
     }
     if (hid_reg_value(key, RDC_SET_TouchpadSpeed, RDC_SET_TouchpadSpeed_MIN, RDC_SET_TouchpadSpeed_MAX, &v))
-        ptp_cfg.speed = (u16)v;
-    else ptp_cfg.speed = defaults.speed;
+        cfg->speed = (u16)v;
+    else cfg->speed = defaults.speed;
     if (hid_reg_value(key, RDC_SET_TouchpadScrollSpeed, RDC_SET_TouchpadScrollSpeed_MIN,
                       RDC_SET_TouchpadScrollSpeed_MAX, &v))
-        ptp_cfg.scroll_speed = (u16)v;
-    else ptp_cfg.scroll_speed = defaults.scroll_speed;
+        cfg->scroll_speed = (u16)v;
+    else cfg->scroll_speed = defaults.scroll_speed;
+    cfg->draglock = (u8)(hid_reg_value(key, RDC_SET_TouchpadDragLock, RDC_SET_TouchpadDragLock_MIN,
+                                       RDC_SET_TouchpadDragLock_MAX, &v) ? v : RDC_SET_TouchpadDragLock_DEFAULT);
+    cfg->pinch = (u8)(hid_reg_value(key, RDC_SET_TouchpadPinch, RDC_SET_TouchpadPinch_MIN,
+                                    RDC_SET_TouchpadPinch_MAX, &v) ? v : RDC_SET_TouchpadPinch_DEFAULT);
+    cfg->accel = (u8)(hid_reg_value(key, RDC_SET_TouchpadAccel, RDC_SET_TouchpadAccel_MIN,
+                                    RDC_SET_TouchpadAccel_MAX, &v) ? v : RDC_SET_TouchpadAccel_DEFAULT);
+}
+
+#ifdef WIN9X
+/* The left Ctrl key of a pinch, by the way the keys of an I2C keyboard take. */
+static int hid_pinch_key(int what)
+{
+    static const u8 make = 0x1D, up = 0x9D;
+
+    if (what == PTP_CTRL_WAITS) return keyq_tail != keyq_head;
+    return plat_key_admit(what == PTP_CTRL_DOWN ? &make : &up, 1);
+}
+#endif
+
+/* The built-in stick's, read when the driver starts. */
+static void hid_read_stick_settings(u32 key)
+{
+    u32 v;
+
     /* /NOSTICKSCROLL in Options turns it off too */
     if (hid_reg_value(key, RDC_SET_StickMiddleScroll, 0, 0, &v)) ps2tp_noscroll = 1;
     if (hid_reg_value(key, RDC_SET_StickResetCheck, 0, 0, &v)) ps2tp_noask = 1;
@@ -3868,6 +3911,25 @@ static void hid_read_pad_settings(u32 key)
     if (hid_reg_value(key, RDC_SET_StickSpeed, RDC_SET_StickSpeed_MIN, RDC_SET_StickSpeed_MAX, &v))
         TpSetting(&ps2tp_stick_cfg, TP_SET_SPEED, v, 0);
 }
+
+#if defined(WIN9X) && defined(HID_LIVE)
+/* The caller holds the pointer lock, as the event that serves the screen does. 0: no serial
+   screen is served, -1: its settings could not be read, -2: a suspension came first. */
+static int hid_serial_reload(void)
+{
+    u32 f = irq_save();
+    int result, ready = serial_ready && serial_exit == SERIAL_RUNNING, asleep = poll_suspended != 0;
+
+    if (ready && !asleep) sertouch_sample_work();
+    irq_restore(f);
+    if (!ready) return 0;
+    if (asleep) return -2;
+    result = sertouch_reload();
+    return result ? result : -2;
+}
+
+#include "vxdreload.inc"
+#endif
 
 static u32 hid_read_own_options(void)
 {
@@ -3879,6 +3941,10 @@ static u32 hid_read_own_options(void)
     ps2tp_noscroll = ps2tp_noask = 0;
     ps2tp_stick_cfg.Present = 0;
     ps2_set_poll(0);
+    ptp_cfg.accel = RDC_SET_TouchpadAccel_DEFAULT;
+#ifdef WIN9X
+    ptp_ctrl = hid_pinch_key;
+#endif
     if (!vmm_reg_open(HKLM, "Software\\RDC\\WinHid", &key)) {
         if (!vmm_reg_query(key, "Options", NULL, &type, options, &length) &&
             type == REG_SZ && length < sizeof(options)) {
@@ -3893,7 +3959,11 @@ static u32 hid_read_own_options(void)
         if (!vmm_reg_query(key, "Ps2Poll", NULL, &type, &poll, &length) &&
             (type == WINHID_REG_DWORD || type == WINHID_REG_BINARY) && length == sizeof(poll))
             ps2_set_poll(poll == 1);
-        hid_read_pad_settings(key);
+        hid_read_pad_settings(key, &ptp_cfg);
+        hid_read_stick_settings(key);
+#if defined(WIN9X) && defined(HID_LIVE)
+        hid_sets_start(key, options);
+#endif
         vmm_reg_close(key);
     }
 #ifdef RDCH_I2C_TRACE_DIAG
@@ -3922,6 +3992,9 @@ static u32 hid_read_own_options(void)
 long vxd_touch_config_key(u32 key, const char *name, long dflt, int *found)
 {
     u32 type, value, len = sizeof(value);
+#ifdef HID_LIVE
+    if (hid_given_read(name, &value, found)) return *found ? (long)value : dflt;
+#endif
     *found = key && !vmm_reg_query(key, name, NULL, &type, &value, &len) &&
              (type == WINHID_REG_DWORD || type == WINHID_REG_BINARY) && len == sizeof(value);
     return *found ? (long)value : dflt;
@@ -3937,6 +4010,9 @@ long vxd_touch_config(const char *name, long dflt, int *found)
     u32 key, type, value, len = sizeof(value);
 #endif
     *found = 0;
+#if defined(PKG_HID) && defined(HID_LIVE)
+    if (hid_given_read(name, &key, found)) return *found ? (long)key : dflt;
+#endif
     if (vmm_reg_open(HKLM, "Software\\RDC\\WinHid", &key)) return dflt;
 #ifdef PKG_HID
     value = vxd_touch_config_key(key, name, dflt, found);
@@ -4538,6 +4614,9 @@ u32 __cdecl hid_version_caps(u32 *driver, int dioc)
     /* DIOC Status describes the census even when it is empty. */
     if (dioc && !bss_pending && hid_status_available())
         caps |= RDCHCAP_STATUS
+#ifdef HID_LIVE
+                | RDCHCAP_LIVE | RDCHCAP_RELOAD
+#endif
 #ifdef WIN9X
                 | RDCHCAP_CALIB | RDCHCAP_STREAM_CHECK
 #endif

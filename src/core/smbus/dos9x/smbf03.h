@@ -18,6 +18,7 @@ typedef struct _SMBF03 {
     wh_u8 Present, Due;         /* found in the page table; the set-up is due */
     wh_u8 Pkt[3], N, Kept;      /* Kept: a button waits for the stick's word */
     wh_u8 PadButtons, StickButtons, NoScroll;
+    wh_u8 NextNoScroll;         /* 1 + a changed NoScroll: taken when the middle button is up */
     wh_u8 Keys, PacketButtons;  /* the buttons wired to the pad, and the last packet's */
     wh_u8 NextKeys;             /* the wired level as last read: releases wait for SmbF03Settle */
     wh_u8 Waits;                /* polls a middle release has waited for half a packet */
@@ -57,6 +58,9 @@ void SmbF03Settle(SMBF03 *S);
 /* The set-up ended: what the wired buttons drive follows the stick's state. */
 void SmbF03Refresh(SMBF03 *S);
 /* The pad's report: its buttons and the stick's drive one pointer. */
+#ifdef HID_LIVE
+extern struct rdch_live_data SmbF03Live;     /* the stick's, record 0047 */
+#endif
 void SmbF03Pad(SMBF03 *S, int dx, int dy, int dz, int dw, int Buttons);
 
 #endif

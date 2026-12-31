@@ -72,10 +72,30 @@ static BOOLEAN Ps2Refused;
 
 #ifdef RDC_NT_STATUS
 #include "rdchstat.h"
+#include "rdchreload.h"
 #include "rdchctl.h"
 #include "rdchctl_nt.h"
 
 ULONG NtPs2StatusRows(struct rdch_st_row *Rows, ULONG Max, BOOLEAN Stopped);
+ULONG NtPs2LiveRows(struct rdch_live_row *Rows, ULONG Max, BOOLEAN Stopped);
+BOOLEAN NtPs2StickHeld(void);
+
+/* The engines read again by themselves (rdchsetrd.h). */
+void NtReload(struct rdch_reload *R)
+{
+    if ((R->took & RDCH_RL_G_STICK) && NtPs2StickHeld()) R->flags |= RDCH_RL_F_LATER;
+}
+
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    ULONG count;
+
+    if (Ps2Refused) return 0;
+    LockAux();
+    count = NtPs2LiveRows(Rows, Max, Stopped);
+    UnlockAux();
+    return count;
+}
 
 ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
 {

@@ -1,0 +1,53 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; rdcutpad - Windows 95 under rdc-winwdm: USB precision touch pads (design record 0034),
+; bound to WINWDM.386 as rdctoucw.inf binds the touch driver. The model line and the settings
+; are those of rdcutp9x.inf; its header says what USB\RDCUTPAD_PICK is.
+; Copyright (C) 2026 Yeo Kheng Meng
+[Version]
+Signature="$CHICAGO$"
+Class=HIDClass
+ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider=%Provider%
+DriverVer = 12/31/2026,0.1.1.0
+
+[ClassInstall]
+AddReg=HidClass.AddReg
+
+[HidClass.AddReg]
+HKR,,,,%ClassName%
+
+[Manufacturer]
+%Provider%=Models
+
+[Models]
+%Pad%=RDCUTPAD,USB\RDCUTPAD_PICK
+
+[RDCUTPAD]
+; WinHID Setup has already placed RDCUTPAD.SYS in SYSTEM32\DRIVERS.
+AddReg=RDCUTPAD.AddReg
+
+[RDCUTPAD.AddReg]
+HKR,,DevLoader,,*WDMKIT
+HKR,,NTMPDriver,,rdcutpad.sys
+; The driver's settings at their defaults; 9x takes a DWORD as its four bytes.
+HKR,,TouchpadGestures,0x00000003,01,00,00,00
+HKR,,TouchpadTap,0x00000003,01,00,00,00
+HKR,,TouchpadTapTime,0x00000003,FA,00,00,00
+HKR,,TouchpadScroll,0x00000003,02,00,00,00
+HKR,,TouchpadEdgeScroll,0x00000003,02,00,00,00
+HKR,,TouchpadSpeed,0x00000003,64,00,00,00
+HKR,,TouchpadAccel,0x00000003,01,00,00,00
+HKR,,TouchpadScrollSpeed,0x00000003,64,00,00,00
+HKR,,TouchpadSwipe,0x00000003,01,00,00,00
+HKR,,TouchpadTwoFingerRight,0x00000003,01,00,00,00
+HKR,,TouchpadCornerRight,0x00000003,01,00,00,00
+HKR,,TouchpadTapDrag,0x00000003,01,00,00,00
+HKR,,TouchpadDragLock,0x00000003,00,00,00,00
+HKR,,TouchpadPinch,0x00000003,00,00,00,00
+; The HID class of Windows 95 passes no wheel on: the driver offers it to RDCHMON.EXE.
+HKR,,HostedWheel,0x00000003,01,00,00,00
+
+[Strings]
+Provider="Retro Driver Consortium"
+Pad="USB Touch Pad (RDC)"
+ClassName="Human Interface Devices"

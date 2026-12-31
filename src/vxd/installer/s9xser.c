@@ -150,6 +150,13 @@ int s9x_serial_port(struct s9x_eng *e)
     return current(e, v, sizeof(v)) > 0 && s9x_trim(v, s9x_len(v)).n != 0;
 }
 
+/* A port is set now, by whomever. */
+int s9x_serial_there(struct s9x_eng *e)
+{
+    char v[S9X_PATH];
+    return current(e, v, sizeof(v)) > 0;
+}
+
 /* The serial screen is part of what this run installs or keeps. */
 int s9x_serial_served(struct s9x_eng *e)
 {

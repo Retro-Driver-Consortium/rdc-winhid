@@ -371,11 +371,53 @@ int real_open(struct real_system *s, enum setup_family family)
         return 1;
     s->other_launch_image = lstrcmpiW(path + length, L"SETUP.EXE") != 0;
     path[length == 3 && path[1] == L':' ? length : length - 1] = 0;
-    return path_to_ansi(path, s->package_dir) &&
-           append(s->install_dir, SETUP_ROOT, s->system_root) &&
-           append(s->install_dir, SETUP_ROOT, "\\RDCHID") &&
-           append(s->record_dir, SETUP_ROOT, s->install_dir) &&
-           append(s->record_dir, SETUP_ROOT, "\\Record") ? 0 : 1;
+    if (!path_to_ansi(path, s->package_dir) ||
+        !append(s->record_dir, SETUP_ROOT, s->system_root) ||
+        !append(s->record_dir, SETUP_ROOT, "\\RDCHID") ||
+        !append(s->install_dir, SETUP_ROOT, s->record_dir) ||
+        !append(s->record_dir, SETUP_ROOT, "\\Record"))
+        return 1;
+    {
+        /* A chosen folder (record 0050). The record stays below SystemRoot. */
+        char folder[SETUP_FOLDER];
+        if (!real_folder_named(s, folder))
+            s->folder_named = -1;
+        else if (folder[0]) {
+            s->folder_named = 1;
+            lstrcpyA(s->install_dir, folder);
+        }
+    }
+    return 0;
+}
+
+int real_folder_named(const struct real_system *s, char folder[SETUP_FOLDER])
+{
+    char value[SETUP_FOLDER + 1];
+    DWORD type = 0, size = sizeof(value) - 1;
+    HKEY key;
+    LONG status;
+
+    folder[0] = 0;
+    /* 0x100: the native view, from a 32-bit Setup on 64-bit Windows. */
+    status = RegOpenKeyExA(HKEY_LOCAL_MACHINE, SETUP_FOLDER_KEY, 0,
+                           KEY_QUERY_VALUE | (s->arch == ARCH_AMD64 && s->os_major >= 5 ? 0x100 : 0), &key);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND)
+        return 1;
+    if (status != ERROR_SUCCESS)
+        return 0;
+    status = RegQueryValueExA(key, SETUP_FOLDER_VALUE, NULL, &type, (LPBYTE)value, &size);
+    RegCloseKey(key);
+    if (status == ERROR_FILE_NOT_FOUND)
+        return 1;
+    if (status != ERROR_SUCCESS)
+        return 0;
+    value[size] = 0;
+    /* Setup judges the rest of it (portdir.c). */
+    if (type != REG_SZ || lstrlenA(value) < 4 || lstrlenA(value) > SETUP_FOLDER_LONGEST || value[1] != ':' ||
+        value[2] != '\\')
+        return 0;
+    lstrcpyA(folder, value);
+    return 1;
 }
 
 

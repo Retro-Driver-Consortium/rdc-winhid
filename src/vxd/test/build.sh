@@ -400,7 +400,7 @@ n;n;n;n;/irq_restore(f);/d;
 done
 PLATFORMDIR=$platform
 export PLATFORMDIR
-for name in PLATFORMDIR/p WATCOM NASM; do
+for name in PLATFORMDIR/p WATCOM NASM RDCH_BUILD_ID_APART; do
     case ":${WSLENV:-}:" in
         *:"$name":*) ;;
         *) WSLENV="${WSLENV:+$WSLENV:}$name" ;;

@@ -295,6 +295,20 @@ START_MUTANTS = (
      'return start.Status;', 'return STATUS_SUCCESS;'),
     ('start-no-wait', "the start's own memory left while the thread uses it", 'rdcupbrk.c',
      'KeWaitForSingleObject(&start.Done, Executive, KernelMode, FALSE, NULL);', ''),
+    ('live-withheld', 'live data on Terminal Server', 'rdcupbrk.c', '    if (BrWithhold) {', '    if (0) {'),
+    ('live-absent', 'a row for an empty slot', 'rdcupbrk.c',
+     'if (!table.Pad[i].Present)', 'if (0)'),
+    ('live-axes', 'an axis the pad has not', 'rdcupbrk.c', '<< 2));', '<< 1));'),
+    ('live-level', 'live data asked for at a raised level', 'rdcupbrk.c',
+     'if (KeGetCurrentIrql() != PASSIVE_LEVEL) {', 'if (0) {'),
+    ('live-level-apc', 'live data asked for at APC_LEVEL', 'rdcupbrk.c',
+     'if (KeGetCurrentIrql() != PASSIVE_LEVEL) {', 'if (KeGetCurrentIrql() > PASSIVE_LEVEL + 1) {'),
+    ('live-level-late', 'the level looked at after the pads were read', 'rdcupbrk.c',
+     'if (KeGetCurrentIrql() != PASSIVE_LEVEL) {',
+     'if (BrLive((UCHAR *)irp->AssociatedIrp.SystemBuffer, s->Parameters.DeviceIoControl.OutputBufferLength), '
+     'KeGetCurrentIrql() != PASSIVE_LEVEL) {'),
+    ('live-size', 'an answer in a buffer without room', 'rdcupbrk.c',
+     'irp->IoStatus.Information ? STATUS_SUCCESS : STATUS_BUFFER_TOO_SMALL', 'STATUS_SUCCESS'),
     ('start-not-kept', 'a thread in an image that may be unloaded', 'rdcupbrk.c',
      'if (BrKept)\r\n        status', 'status'),
 )
@@ -349,9 +363,9 @@ def host_build(directory, front, optimization, replacement=None):
         altered.write_bytes(sources[0].read_bytes().replace(
             f'"../../{included}"'.encode("ascii"), f'"{replacement.as_posix()}"'.encode("ascii")))
         sources = [altered]
-    includes = [HOST / "padwdm", PAD, HOST] if front or start else [PAD, HOST]
+    includes = [HOST / "padwdm", PAD, HOST, PAD.parents[1] / "include"] if front or start else [PAD, HOST]
     names = (("rdcupdmd", *SOURCES) if front else ("rdcupbrc", "rdcupmrg", *SOURCES) if bridge
-             else ("rdcupbrc", *SOURCES) if start else SOURCES)
+             else ("rdcupbrc", "../../core/status/rdchlive", *SOURCES) if start else SOURCES)
     sources.extend(replacement if replacement and replacement.stem == stem
                    else PAD / (stem + ".c") for stem in names)
     if front:
@@ -527,7 +541,7 @@ def simulator(output, required):
     bin_dir = kit("WINDDK71DIR", "WinDDK71") / "bin/x86/amd64"
     compiler = bin_dir / "cl.exe"
     if not compiler.is_file():
-        print("simulator: NOT RUN, WDK 7.1 not found (set WINDDK71DIR)")
+        print("SKIP simulator: WDK 7.1 not found (set WINDDK71DIR)")
         return not required
     directory = output / "sim"
     directory.mkdir()

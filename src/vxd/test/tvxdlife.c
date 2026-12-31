@@ -2218,6 +2218,7 @@ int aux_cmd(u8 c)
     return c == 0xF4 && mock_f4_fail ? -1 : 0;
 }
 u8 ps2tp_noscroll, ps2tp_noask;
+int ps2tp_no_scroll(int middle) { (void)middle; return ps2tp_noscroll; }
 #include "../../core/ps2/tpoint.h"
 TP_SETTINGS ps2tp_stick_cfg;          /* ps2tp.c */
 int ps2tp_enable(void) { return !aux_cmd(0xF4); }
@@ -7698,6 +7699,11 @@ static int pad_cfg_is(int tap, int tapdrag, int swipe, int scroll, int edge, int
            ptp_cfg.drag_ms == drag_ms && ptp_cfg.speed == speed && ptp_cfg.scroll_speed == scroll_speed;
 }
 
+static int pad_cfg_more(int draglock, int pinch, int accel)
+{
+    return ptp_cfg.draglock == draglock && ptp_cfg.pinch == pinch && ptp_cfg.accel == accel;
+}
+
 /* The pad's and the stick's settings from the registry: in range they are taken, anything else is
    as if it were not there, and a later read without them goes back to what the driver always did. */
 static void test_pad_settings(void)
@@ -7706,36 +7712,48 @@ static void test_pad_settings(void)
         {"TouchpadTap", 4, 4, 0}, {"TouchpadTapDrag", 3, 4, 0}, {"TouchpadSwipe", 4, 4, 0},
         {"TouchpadScroll", 4, 4, 1}, {"TouchpadEdgeScroll", 4, 4, 0}, {"TouchpadTapTime", 4, 4, 80},
         {"TouchpadSpeed", 4, 4, 1000}, {"TouchpadScrollSpeed", 4, 4, 10}, {"StickMiddleScroll", 4, 4, 0},
-        {"StickSensitivity", 4, 4, 255}, {"StickSpeed", 4, 4, 0}, {"StickResetCheck", 4, 4, 0}, {NULL, 0, 0, 0}};
+        {"StickSensitivity", 4, 4, 255}, {"StickSpeed", 4, 4, 0}, {"StickResetCheck", 4, 4, 0},
+        {"TouchpadDragLock", 4, 4, 1}, {"TouchpadPinch", 3, 4, 1}, {"TouchpadAccel", 4, 4, 0}, {NULL, 0, 0, 0}};
     static const struct test_pad_value high[] = {
         {"TouchpadTap", 4, 4, 2}, {"TouchpadTapDrag", 4, 4, 2}, {"TouchpadSwipe", 4, 4, 2},
         {"TouchpadScroll", 4, 4, 3}, {"TouchpadEdgeScroll", 4, 4, 1}, {"TouchpadTapTime", 4, 4, 1001},
         {"TouchpadSpeed", 4, 4, 9}, {"TouchpadScrollSpeed", 4, 4, 1001}, {"StickMiddleScroll", 4, 4, 2},
-        {"StickSensitivity", 4, 4, 256}, {"StickSpeed", 4, 4, 0xFFFFFFFFUL}, {"StickResetCheck", 4, 4, 2}, {NULL, 0, 0, 0}};
+        {"StickSensitivity", 4, 4, 256}, {"StickSpeed", 4, 4, 0xFFFFFFFFUL}, {"StickResetCheck", 4, 4, 2},
+        {"TouchpadDragLock", 4, 4, 2}, {"TouchpadPinch", 4, 4, 2}, {"TouchpadAccel", 4, 4, 2}, {NULL, 0, 0, 0}};
     static const struct test_pad_value text[] = {
         {"TouchpadTap", 1, 4, 0}, {"TouchpadTapDrag", 4, 2, 0}, {"TouchpadSwipe", 1, 4, 0},
         {"TouchpadScroll", 1, 4, 0}, {"TouchpadEdgeScroll", 1, 4, 0}, {"TouchpadTapTime", 4, 2, 80},
         {"TouchpadSpeed", 1, 4, 200}, {"TouchpadScrollSpeed", 1, 4, 200}, {"StickMiddleScroll", 1, 4, 0},
-        {"StickSensitivity", 1, 4, 5}, {"StickSpeed", 4, 2, 5}, {"StickResetCheck", 1, 4, 0}, {NULL, 0, 0, 0}};
-    const struct test_pad_value *bad[] = {NULL, high, text};
+        {"StickSensitivity", 1, 4, 5}, {"StickSpeed", 4, 2, 5}, {"StickResetCheck", 1, 4, 0},
+        {"TouchpadDragLock", 1, 4, 1}, {"TouchpadPinch", 4, 2, 1}, {"TouchpadAccel", 1, 4, 0}, {NULL, 0, 0, 0}};
+    /* what RDCMOU.INF and RDCSMBD.INF write (hdrcheck.py holds the two together) */
+    static const struct test_pad_value inf[] = {
+        {"TouchpadTap", 3, 4, 1}, {"TouchpadTapDrag", 3, 4, 1}, {"TouchpadSwipe", 3, 4, 1},
+        {"TouchpadScroll", 3, 4, 2}, {"TouchpadEdgeScroll", 3, 4, 2}, {"TouchpadTapTime", 3, 4, 300},
+        {"TouchpadSpeed", 3, 4, 100}, {"TouchpadScrollSpeed", 3, 4, 100}, {"StickMiddleScroll", 3, 4, 1},
+        {"StickSensitivity", 3, 4, 0xFFFFFFFFUL}, {"StickSpeed", 3, 4, 0xFFFFFFFFUL}, {"StickResetCheck", 3, 4, 1},
+        {"TouchpadDragLock", 3, 4, 0}, {"TouchpadPinch", 3, 4, 0}, {"TouchpadAccel", 3, 4, 1},
+        {"TouchpadTwoFingerRight", 3, 4, 1}, {"TouchpadCornerRight", 3, 4, 1}, {NULL, 0, 0, 0}};
+    const struct test_pad_value *bad[] = {NULL, high, text, inf};
     unsigned i;
 
     aux_reset_fixture(0);
     hid_test_own_options = "/D";
     test_pad_values = set;
     hid_read_own_options();
-    check(pad_cfg_is(0, 0, 0, 1, 0, 80, 80, 1000, 10), "pad settings: every value in range is taken");
+    check(pad_cfg_is(0, 0, 0, 1, 0, 80, 80, 1000, 10) && pad_cfg_more(1, 1, 0), "pad settings: every value in range is taken");
     check(ps2tp_noscroll && ps2tp_noask && ps2tp_stick_cfg.Present ==
           (TP_PRESENT(TP_SET_SENSITIVITY) | TP_PRESENT(TP_SET_SPEED)) &&
           ps2tp_stick_cfg.Value[TP_SET_SENSITIVITY] == 255 && !ps2tp_stick_cfg.Value[TP_SET_SPEED],
           "pad settings: the stick's four are taken");
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         test_pad_values = bad[i];
         hid_read_own_options();
-        check(pad_cfg_is(1, 1, 1, 2, 2, 300, 300, 100, 100) && !ps2tp_noscroll && !ps2tp_noask && !ps2tp_stick_cfg.Present,
+        check(ptp_cfg.two_right && ptp_cfg.corner_right && pad_cfg_is(1, 1, 1, 2, 2, 300, 300, 100, 100) && pad_cfg_more(0, 0, 1) && !ps2tp_noscroll && !ps2tp_noask && !ps2tp_stick_cfg.Present,
               i == 0 ? "pad settings: none there, the driver's own behaviour" :
               i == 1 ? "pad settings: out of range counts as not there" :
-              "pad settings: a wrong type or size counts as not there");
+              i == 2 ? "pad settings: a wrong type or size counts as not there" :
+              "pad settings: what the INFs write is the driver's own behaviour");
         test_pad_values = set;
         hid_read_own_options();
     }
@@ -7749,6 +7767,16 @@ static void test_pad_settings(void)
     hid_test_own_options = "/D /NOSTICKSCROLL";
     hid_read_own_options();
     check(ps2tp_noscroll, "pad settings: the switch alone still turns middle scrolling off");
+#ifdef WIN9X
+    /* a pinch's Ctrl goes the way of the keys and is waited for */
+    keyq_tail = keyq_head;
+    check(ptp_ctrl && !ptp_ctrl(PTP_CTRL_WAITS) && ptp_ctrl(PTP_CTRL_DOWN) && ptp_ctrl(PTP_CTRL_WAITS) &&
+          keyq[(keyq_head + sizeof(keyq) - 1) % sizeof(keyq)] == 0x1D, "pad settings: Ctrl is queued");
+    keyq_tail = keyq_head;
+    check(ptp_ctrl(PTP_CTRL_UP) && keyq[(keyq_head + sizeof(keyq) - 1) % sizeof(keyq)] == 0x9D && !key_owed,
+          "pad settings: and let go");
+    keyq_tail = keyq_head;
+#endif
     hid_test_own_options = NULL;
     hid_read_own_options();
     aux_reset_fixture(0);

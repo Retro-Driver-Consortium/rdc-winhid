@@ -3,7 +3,7 @@
    row, the planner's uninstall plan, the application files and the
    Add/Remove entry, then the install directory. Also the post-install
    check and /verify (section 7). */
-#include "s9xeng.h"
+#include "s9xview.h"
 
 #define BACKUP_SECTION "RDCHID"
 #define OWN_LOADER "RDCHID.VXD"
@@ -238,12 +238,23 @@ static void still_to_do(struct s9x_eng *e, const char *what, const char *path)
     e->out.pending = 1;
 }
 
+static void still_unverified(struct s9x_eng *e, const char *path)
+{
+    char what[S9X_PATH + 80];
+    s9x_copy(what, sizeof(what), "Not handed back yet (run ");
+    s9x_copy(what + s9x_len(what), (unsigned)(sizeof(what) - s9x_len(what)), e->instdir);
+    s9x_copy(what + s9x_len(what), (unsigned)(sizeof(what) - s9x_len(what)),
+             "\\SETUP.EXE /verify, then remove again): ");
+    still_to_do(e, what, path);
+}
+
 /* The same for a device the user is asked to change: named in full, as two of
    one kind must be told apart. */
 static void still_used(struct s9x_eng *e, const char *path)
 {
     s9x_buf_str(&e->named, "Still used by a device; change its driver in Device Manager, then remove again: ");
     s9x_buf_line(&e->named, path);
+    s9x_view_note(e, "Still used by a device", path);
     e->out.pending = 1;
 }
 
@@ -368,8 +379,7 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
         /* The applied values a row had before its job are no proof now. */
         if (!adopt_job(e, o, &d) && !adopt_part(e, o, &d)) {
             s9x_dev_free(e->sys, &d);
-            still_to_do(e, "Not handed back yet (run RDCHID\\SETUP.EXE /verify, then remove again): ",
-                        o->path);
+            still_unverified(e, o->path);
             return -1;
         }
     } else if (!S9X_APPLIED_CLASS(o)) {
@@ -378,8 +388,7 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
         rc = on_prior(o, &d) ? 1 : 2;
         s9x_dev_free(e->sys, &d);
         if (!ours) return rc;
-        still_to_do(e, "Not handed back yet (run RDCHID\\SETUP.EXE /verify, then remove again): ",
-                    o->path);
+        still_unverified(e, o->path);
         return -1;
     }
     if (!ours || !applied_is(o, &d)) {
@@ -391,10 +400,12 @@ static int handback(struct s9x_eng *e, struct s9x_obj *o)
     }
     if (!e->helper_ok) {
         /* An instruction names the device in full: two of one kind must be
-           told apart. */
+           told apart. At a restart before the removal has gone on, Windows
+           would find the device again and take Setup's INF for it. */
         s9x_buf_str(&e->manual, "  ");
         s9x_buf_str(&e->manual, o->path);
-        s9x_buf_line(&e->manual, ": remove the device in Device Manager and restart Windows");
+        s9x_buf_line(&e->manual, ": remove the device in Device Manager");
+        e->take_out = 1;
         e->out.pending = 1;
         s9x_dev_free(e->sys, &d);
         return -1;
@@ -1298,8 +1309,9 @@ static int restore_smbus(struct s9x_eng *e)
         if (rebind && !e->helper_ok) {
             s9x_buf_str(&e->manual, "  ");
             s9x_buf_str(&e->manual, t->instance);
-            s9x_buf_str(&e->manual, ": its original driver could not be bound now; run RDCHID\\SETUP.EXE "
-                                    "/uninstall again, or in Device Manager choose Update Driver, Have "
+            s9x_buf_str(&e->manual, ": its original driver could not be bound now; run ");
+            s9x_buf_str(&e->manual, e->instdir);
+            s9x_buf_str(&e->manual, "\\SETUP.EXE /uninstall again, or in Device Manager choose Update Driver, Have "
                                     "Disk and give the folder of ");
             s9x_buf_line(&e->manual, inf);
             e->out.pending = 1;
@@ -1403,9 +1415,11 @@ static int remove_listed_files(struct s9x_eng *e, const char *const *files)
         if (!o) {
             /* An empty one is Setup's own, back after a power cut. */
             if (e->sys->file_size(e->sys->ctx, path, &sz) != S9X_OK) continue;
-            if (sz)
-                s9x_name(e, "Kept (not placed by Setup): ", path);
-            else if (!s9x_undo_file(e, path) || !s9x_delete_or_defer(e, path))
+            if (sz) {
+                /* In use at an earlier removal, it goes at the restart. */
+                if (s9x_wininit_has(e, "NUL", path) != 1)
+                    s9x_name(e, "Kept (not placed by Setup): ", path);
+            } else if (!s9x_undo_file(e, path) || !s9x_delete_or_defer(e, path))
                 return 0;
             continue;
         }
@@ -1621,6 +1635,11 @@ int s9x_uninstall(struct s9x_eng *e)
             s9x_copy(e->helper_dir, sizeof(e->helper_dir), e->instdir);
     }
     s9x_probe(e);
+    /* The helper of another version refuses this Setup: its own does it. */
+    if (!e->helper_ok && !e->helper_pending && !s9x_ieq(e->helper_dir, e->env->kitdir)) {
+        s9x_copy(e->helper_dir, sizeof(e->helper_dir), e->env->kitdir);
+        s9x_probe(e);
+    }
     if (e->helper_pending) return rem_left(e, 1);
     /* USB rows, then RDCHID.VXD with its bindings, then the I2C bus its
        client used (record 0019 section 4: the client first); a helper job
@@ -1644,6 +1663,7 @@ int s9x_uninstall(struct s9x_eng *e)
     }
     rc = s9x_remove_i2c(e);
     if (rc <= 0) return rem_left(e, !rc);
+    s9x_step(e, WZ_FILES, -1);
     if (!s9x_app_remove(e, "app") || !s9x_app_remove(e, "status")) return rem_fail(e, "application files");
     if (s9x_remove_component(e, "pointing") <= 0) return rem_fail(e, "pointing files");
     rc = e->sys->reg_delete_tree(e->sys->ctx, S9X_UNINSTALL_KEY);

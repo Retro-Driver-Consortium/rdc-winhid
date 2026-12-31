@@ -98,6 +98,8 @@ enum setup_exit { EXIT_DONE, EXIT_REFUSED, EXIT_FAILED, EXIT_RESTART,
 #define SETUP_TPAD_IMAGE "System32\\Drivers\\RDCUTPAD.SYS"
 #define SETUP_TPAD_IMAGE_B "System32\\Drivers\\RDCUTPAB.SYS"
 #define SETUP_DRIVERS32 "Software\\Microsoft\\Windows NT\\CurrentVersion\\Drivers32"
+/* The status program, which its Startup entry keeps running. */
+#define SETUP_AGENT "RDCHID\\RDCHMON.EXE"
 /* What Setup had rdc-winwdm's HOSTCTL do, kept until the last driver goes. */
 #define SETUP_HOST_NOTE_PARENT "Software\\RDC"
 #define SETUP_HOST_NOTE_LEAF "WinHidHost"

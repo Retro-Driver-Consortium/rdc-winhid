@@ -50,6 +50,8 @@ static struct w_state {
     HANDLE outstanding_process;
     HANDLE lock_file;
     char lock_path[S9X_PATH];
+    HANDLE one_setup;           /* the lock whatever the folder */
+    char folder[S9X_PATH];      /* the installation's (at_folder) */
 } w;
 
 /* ---- strings ---- */
@@ -664,6 +666,11 @@ static int w_disk_flush(void *ctx)
         /* A reset of every disk has the Windows volume in it. */
         ok = more == 2 ? 2 : more ? ok : 0;
     }
+    /* A folder chosen on another disk; w_cache_out has nothing to do for none. */
+    if (ok == 1 && (w.folder[0] | 0x20) != (windows[0] | 0x20) && (w.folder[0] | 0x20) != (kit[0] | 0x20)) {
+        more = w_cache_out(h, w.folder);
+        ok = more == 2 ? 2 : more ? ok : 0;
+    }
     CloseHandle(h);
     return ok ? S9X_OK : S9X_FAIL;
 }
@@ -1235,7 +1242,7 @@ static int w_helper_folder(char *out, unsigned size)
     DWORD n;
     unsigned m;
 
-    if (w_join(temp, sizeof temp, w.sysdrive, "RDCHID") && w_is_dir(temp)) {
+    if (w.folder[0] != '\0' && w_copy(temp, sizeof temp, w.folder) && w_is_dir(temp)) {
         n = w_len(temp);
     } else {
         n = GetTempPathA(sizeof temp, temp);
@@ -1386,8 +1393,18 @@ static BOOL CALLBACK w_box_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
     return FALSE;
 }
 
+static int w_window;
+
+void s9x_win_window(int shown)
+{
+    w_window = shown;
+}
+
 static void w_box_open(void)
 {
+    if (w_window) {
+        return;
+    }
     w_box = CreateDialogParamA(GetModuleHandleA(NULL),
                                MAKEINTRESOURCEA(DLG_WAIT), NULL, w_box_proc, 0);
     if (w_box != NULL) {
@@ -1950,6 +1967,20 @@ static int w_lock(void *ctx, const char *path, int take)
     if (w.lock_file != INVALID_HANDLE_VALUE) {
         return S9X_EXISTS;
     }
+    /* A Setup with another folder has another lock file: the name of an
+       event tells of it, and stays until the end of this process. */
+    if (w.one_setup == NULL) {
+        w.one_setup = CreateEventA(NULL, TRUE, FALSE, "RDCWinHidSetup");
+        e = GetLastError();
+        if (w.one_setup == NULL) {
+            return w_file_error(e);
+        }
+        if (e == ERROR_ALREADY_EXISTS) {
+            CloseHandle(w.one_setup);
+            w.one_setup = NULL;
+            return S9X_EXISTS;
+        }
+    }
     w_writable(path);
     h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, NULL);
@@ -1969,6 +2000,114 @@ static int w_lock(void *ctx, const char *path, int take)
     w.lock_file = h;
     w_copy(w.lock_path, sizeof w.lock_path, path);
     return S9X_OK;
+}
+
+static void w_log_path(void *ctx, char *path, unsigned size)
+{
+    (void)ctx;
+    s9x_win_log_state(path, size);
+}
+
+static void w_at_folder(void *ctx, const char *path)
+{
+    (void)ctx;
+    w_copy(w.folder, sizeof w.folder, path);
+}
+
+/* INT 21h AX=71AAh, BH=2: the drive is a folder of another (SUBST). */
+static int w_subst(char letter)
+{
+    struct { DWORD ebx, edx, ecx, eax, edi, esi, flags; } r;
+    char target[S9X_PATH];
+    DWORD got;
+    HANDLE vwin32 = CreateFileA("\\\\.\\VWIN32", 0, 0, NULL, 0, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    int is;
+
+    if (vwin32 == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    r.edi = r.esi = r.ecx = 0;
+    r.ebx = 0x200 | (DWORD)(w_upper(letter) - 'A' + 1);
+    r.edx = (DWORD)target;
+    r.eax = 0x71aa;
+    r.flags = 1;
+    is = DeviceIoControl(vwin32, 1, &r, sizeof r, &r, sizeof r, &got, NULL) &&
+         !(r.flags & 1) && (r.eax & 0xffffUL) != 0x7100;
+    CloseHandle(vwin32);
+    return is;
+}
+
+/* What is in the folder. Setup's own two folders are looked into: a power cut
+   can bring them back with what was in them, emptied. */
+static int w_look_files(const char *path, int inner)
+{
+    char next[S9X_PATH];
+    WIN32_FIND_DATAA found;
+    HANDLE find;
+    DWORD error;
+    int says = S9X_LOOK_EMPTY;
+
+    if (!w_join(next, sizeof next, path, "*.*")) {
+        return S9X_LOOK_FAIL;
+    }
+    find = FindFirstFileA(next, &found);
+    if (find == INVALID_HANDLE_VALUE) {
+        return GetLastError() == ERROR_FILE_NOT_FOUND ? S9X_LOOK_EMPTY : S9X_LOOK_FAIL;
+    }
+    do {
+        const char *name = found.cFileName;
+        if ((name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) ||
+            (!inner && s9x_ieq(name, S9X_LOCK))) {
+            continue;
+        }
+        if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            says = found.nFileSizeLow || found.nFileSizeHigh ? S9X_LOOK_HELD : S9X_LOOK_EMPTIED;
+        } else if (!inner && (s9x_ieq(name, "PKG") || s9x_ieq(name, "SAVE"))) {
+            says = w_join(next, sizeof next, path, name) ? w_look_files(next, 1) : S9X_LOOK_FAIL;
+            if (says == S9X_LOOK_EMPTY) {
+                says = S9X_LOOK_EMPTIED;
+            }
+        } else {
+            says = S9X_LOOK_HELD;
+        }
+    } while ((says == S9X_LOOK_EMPTY || says == S9X_LOOK_EMPTIED) && FindNextFileA(find, &found));
+    error = says == S9X_LOOK_EMPTY || says == S9X_LOOK_EMPTIED ? GetLastError() : ERROR_NO_MORE_FILES;
+    FindClose(find);
+    return error == ERROR_NO_MORE_FILES ? says : S9X_LOOK_FAIL;
+}
+
+static int w_look_folder(void *ctx, const char *path, unsigned long *longest)
+{
+    char root[4];
+    DWORD attributes, parts = 0, error;
+    UINT mode;
+    int known;
+
+    (void)ctx;
+    root[0] = path[0];
+    root[1] = ':';
+    root[2] = '\\';
+    root[3] = '\0';
+    if (GetDriveTypeA(root) != DRIVE_FIXED || w_subst(path[0])) {
+        return S9X_LOOK_NO_DISK;
+    }
+    /* No box for a disk that is not ready. */
+    mode = SetErrorMode(SEM_FAILCRITICALERRORS);
+    known = GetVolumeInformationA(root, NULL, 0, NULL, &parts, NULL, NULL, 0);
+    SetErrorMode(mode);
+    if (!known) {
+        return S9X_LOOK_FAIL;
+    }
+    *longest = parts;
+    attributes = GetFileAttributesA(path);
+    if (attributes == W_NONE) {
+        error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? S9X_LOOK_NONE : S9X_LOOK_FAIL;
+    }
+    if (!(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        return S9X_LOOK_HELD;
+    }
+    return w_look_files(path, 0);
 }
 
 static int w_short_path(void *ctx, const char *path, char *out, unsigned size)
@@ -2275,7 +2414,7 @@ void s9x_win_table(struct s9x_sys *sys, const char *sysdrive,
     w.frozen_noted = 0;
     w.outstanding_process = NULL;
     w.lock_file = INVALID_HANDLE_VALUE;
-    w.lock_path[0] = '\0';
+    w.lock_path[0] = w.folder[0] = '\0';
 
     sys->ctx = &w;
     sys->reg_subkey = w_reg_subkey;
@@ -2316,6 +2455,9 @@ void s9x_win_table(struct s9x_sys *sys, const char *sysdrive,
     sys->reg_flush = w_reg_flush;
     sys->disk_flush = w_disk_flush;
     sys->hid_pads = w_hid_pads;
+    sys->look_folder = w_look_folder;
+    sys->log_path = w_log_path;
+    sys->at_folder = w_at_folder;
 }
 
 int s9x_win_log_state(char *path, unsigned size)

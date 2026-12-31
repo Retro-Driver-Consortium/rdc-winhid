@@ -34,6 +34,10 @@ NTSYSAPI NTSTATUS NTAPI RtlSetGroupSecurityDescriptor(PSECURITY_DESCRIPTOR Sd, P
 #include "../include/rdchctl.h"
 #include "../include/rdchdiag.h"
 #include "../core/status/rdchstat.h"
+#include "../core/status/rdchlive.h"
+#include "../core/status/rdchreload.h"
+#include "../core/calib/calib.h"
+#include "../core/touch/core/twlive.h"
 #include "../core/diag/snapexport.h"
 #include "../core/store/rdchbind.h"
 #include "../core/calib/calibload.h"
@@ -298,6 +302,7 @@ typedef struct _DEVX {
     BOOLEAN FitSealVerified, CaptureNameVerified;
     char CalibrationId[RDCH_INI_ID_MAX + 1];
     UCHAR StatusKinds;
+    struct tw_live LiveTouch;           /* record 0047 */
     BOOLEAN BindingRefused;
 #ifndef RDCTOUCH_NT_CONTROL
     KEVENT LevelReadIdle;
@@ -308,6 +313,10 @@ typedef struct _DEVX {
     BOOLEAN CaptureClearPending;
     BOOLEAN HaltPending, RegistryClear, RefusalSeeded, SettingRefused, SettingSaved;
     KEVENT RefusalGate, ReloadGate;
+    struct tw_config Want;                      /* under g_ReloadGate: what a Reload has read */
+    BOOLEAN WantRead, WantEnabled;
+    ULONG ReloadPass;                           /* the last pass of a Reload that saw it */
+    ULONG SettingsTaken, WantAfter;             /* counts TakeSettings; a newer reading stays */
     UCHAR ReportOwner[QLEN], PendingOwner, PointerOwner[2], KeysOwner;
     BOOLEAN ResettingReports;
 #ifndef RDCTOUCH_NT_CONTROL
@@ -363,6 +372,10 @@ static ULONG g_ConsoleSession, g_ConsoleEpoch;
 #endif
 static PDEVICE_OBJECT g_Control;
 static KEVENT g_ControlGate;
+/* One Reload at a time. No calibration begins while g_Reloading is set; it is
+ * set under g_ControlGate, where the leases are looked at. */
+static KEVENT g_ReloadGate;
+static volatile BOOLEAN g_Reloading;
 static ULONG g_Devices, g_NextControlName;
 static BOOLEAN g_ControlFailed, g_SlotsFull;
 static const WCHAR g_ControlPrefix[] = L"\\Device\\RdcTouch";
@@ -2106,6 +2119,8 @@ static void Emit(void *Ctx, const struct tw_out *o)
     char line[96];
     ULONG slot;
     if (X->Native || !X->Enabled || X->ResettingReports) return;
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, tw_live_sent(&X->LiveTouch), NowMs(), o->buttons, 0, 0, o->wheel, o->hwheel);
     if (!X->Capture.lease.value && DiagnosticsEnabled()) {
         if (o->flags & TW_OUT_ABS)
             tw_fmt(line, sizeof(line), "pointer x=%u y=%u buttons=%u",
@@ -2631,6 +2646,12 @@ static BOOLEAN PassInput(DEVX *X, const UCHAR *R, ULONG N)
     return TRUE;
 }
 
+/* Under Lock, with a frame this session gets, before the engine has it. */
+static void LiveFrame(DEVX *X, const struct tw_frame *F)
+{
+    if (X->Enabled && RDCH_LIVE_ON(&rdch_live)) tw_live_frame(&X->LiveTouch, F, NowMs());
+}
+
 static void Input(DEVX *X, const UCHAR *R, ULONG N)
 {
     KIRQL irql;
@@ -2736,6 +2757,7 @@ static void Input(DEVX *X, const UCHAR *R, ULONG N)
         if (f.n) X->NativeContact |= bit;
         else X->NativeContact &= ~bit;
         X->NativePenTip = (X->NativePenTip & ~bit) | (X->NativeFrameTip & bit);
+        if (frameEpoch == epoch) LiveFrame(X, &f);
     }
     if (X->Native)
         QueueNative(X, R, expected, collection, number, continuation,
@@ -2779,6 +2801,7 @@ static void Input(DEVX *X, const UCHAR *R, ULONG N)
         tw_u32 now = NowMs();
         ExpirePenOwner(X, now);
         if (!GroupFrame(X, &f)) goto drain;
+        if (frameEpoch == epoch) LiveFrame(X, &f);
         if (f.app == TW_APP_MOUSE && !f.rel) {
             USHORT x = f.c[0].x, y = f.c[0].y;
             active = f.buttons || f.wheel ||
@@ -2804,6 +2827,7 @@ static void Input(DEVX *X, const UCHAR *R, ULONG N)
                 if (!X->Native && X->TransferSafe)
                     X->Transfers[RDCH_SN_XFER_DELIVERED / 4] += reports;
             }
+            if (RDCH_LIVE_ON(&rdch_live)) tw_live_tool(&X->LiveTouch, f.app, f.n || active);
             tw_engine_frame(&X->Eng, &f, now);
             if (X->Powered && (X->PenOwnerRepeats || tw_engine_busy(&X->Eng)) &&
                 !X->TimerOn) ArmTimer(X);
@@ -5478,10 +5502,27 @@ static NTSTATUS FillContacts(DEVX *X, struct tw_touch *t)
     return STATUS_SUCCESS;
 }
 
+/* X->Lock and X->RefusalGate held. */
+static void TakeSettings(DEVX *X, struct tw_config *Config, BOOLEAN Enabled)
+{
+    BOOLEAN changed = X->Enabled != Enabled;
+
+    ResetReports(X, TRUE);
+    X->Enabled = Enabled;
+    DropSuppressedNative(X);
+    /* Reload cannot change the descriptor hidclass already parsed. */
+    Config->flags &= ~TWF_NATIVE;
+    if (X->Native) Config->flags |= TWF_NATIVE;
+    tw_engine_config(&X->Eng, Config);
+    ++X->FitSequence;
+    ++X->SettingsTaken;
+    if (changed) EvidenceRunning(X);
+}
+
 static NTSTATUS RunCommand(DEVX *X, struct tw_cmd *c, BOOLEAN Get)
 {
     KIRQL irql;
-    BOOLEAN enabled = TRUE, changed;
+    BOOLEAN enabled = TRUE;
     NTSTATUS st = STATUS_SUCCESS;
     if (Get) {
         KeAcquireSpinLock(&X->Lock, &irql);
@@ -5518,16 +5559,7 @@ static NTSTATUS RunCommand(DEVX *X, struct tw_cmd *c, BOOLEAN Get)
         Log(RDCH_LEVEL_DIAG, X, "test window ready");
         break;
     case TWC_RELOAD:
-        ResetReports(X, TRUE);
-        changed = X->Enabled != enabled;
-        X->Enabled = enabled;
-        DropSuppressedNative(X);
-        /* Reload cannot change the descriptor hidclass already parsed. */
-        c->cfg.flags &= ~TWF_NATIVE;
-        if (X->Native) c->cfg.flags |= TWF_NATIVE;
-        tw_engine_config(&X->Eng, &c->cfg);
-        ++X->FitSequence;
-        if (changed) EvidenceRunning(X);
+        TakeSettings(X, &c->cfg, enabled);
         break;
     }
     KeReleaseSpinLock(&X->Lock, irql);
@@ -6239,6 +6271,239 @@ static NTSTATUS StatusIoctl(PDEVICE_OBJECT D, PIRP Irp, UCHAR *Buffer, ULONG Out
         Irp->IoStatus.Information = used;
     }
     KeSetEvent(&g_ControlGate, 0, FALSE);
+    return st;
+}
+
+/* Record 0047. The gate, the console rule and the rows are those of Status. A
+ * caller without the right starts no collection. */
+static NTSTATUS LiveIoctl(PDEVICE_OBJECT D, PIRP Irp, UCHAR *Buffer, ULONG Out)
+{
+    static struct rdch_live_row live[RDCH_LV_MAX_ROWS + 1];     /* under the gate */
+    struct rdch_st_row rows[2];
+    ULONG i, k, n, count = 0, used = 0, console, epoch;
+    tw_u32 now;
+    KIRQL irql, deviceIrql;
+    BOOLEAN active = TRUE;
+
+    if (KeGetCurrentIrql() != PASSIVE_LEVEL) return STATUS_INVALID_DEVICE_STATE;
+    if (Out < RDCH_LV_HEADER_SIZE) return STATUS_BUFFER_TOO_SMALL;
+    if (!Buffer) return STATUS_INVALID_PARAMETER;
+    KeWaitForSingleObject(&g_ControlGate, Executive, KernelMode, FALSE, NULL);
+    if (D != g_Control) {
+        KeSetEvent(&g_ControlGate, 0, FALSE);
+        return STATUS_NO_SUCH_DEVICE;
+    }
+#ifdef RDCTOUCH_NT_CONTROL
+    active = ConsoleNotificationsArmed();
+#endif
+    epoch = ConsoleEpoch(&console);
+#ifdef RDCTOUCH_NT_CONTROL
+    {
+        ULONG session;
+        active = active && console != MAXULONG &&
+                 NT_SUCCESS(IoGetRequestorSessionId(Irp, &session)) && session == console;
+    }
+#else
+    active = !g_StatusWithhold;
+#endif
+    if (active) {
+        now = NowMs();
+        rdch_live_ask(&rdch_live, now, epoch);
+        KeAcquireSpinLock(&g_SlotLock, &irql);
+        for (i = 0; i < RDCTCTL_SLOTS; i++) {
+            DEVX *x = g_Slots[i];
+            if (!x) continue;
+            KeAcquireSpinLock(&x->Lock, &deviceIrql);
+            TickCapture(x, epoch);
+            n = StatusRows(x, i + 1, epoch, rows);
+            for (k = 0; k < n && count <= RDCH_LV_MAX_ROWS; k++) {
+                const struct rdch_st_row *st = &rows[k];
+                struct rdch_live_row *row = &live[count];
+                if (st->kind != RDCH_ST_KIND_SCREEN && st->kind != RDCH_ST_KIND_PEN) continue;
+                ++count;
+                rdch_live_row(row, st->id, st->generation, st->kind, (st->state & RDCH_ST_S_ENABLED) != 0);
+                if (st->state & RDCH_ST_S_CALIBRATING) {
+                    row->flags |= RDCH_LV_S_BUSY;
+                    continue;
+                }
+                row->max_contacts = (rdch_u16)(st->kind == RDCH_ST_KIND_PEN ? 1 : x->Maxc);
+                tw_live_row(row, &x->LiveTouch, now,
+                            (st->state & (RDCH_ST_S_TOUCHING | RDCH_ST_S_PEN_IN_RANGE)) != 0,
+                            x->Native ? NULL : &x->Eng, &x->Hid);
+            }
+            KeReleaseSpinLock(&x->Lock, deviceIrql);
+        }
+        KeReleaseSpinLock(&g_SlotLock, irql);
+        /* The console may have gone to another session meanwhile. */
+        if (epoch == ConsoleEpoch(NULL))
+            used = rdch_live_answer(live, count, &rdch_live, now, Buffer, Out);
+    }
+    if (!used) used = rdch_live_withheld(Buffer, Out);
+    Irp->IoStatus.Information = used;
+    KeSetEvent(&g_ControlGate, 0, FALSE);
+    return STATUS_SUCCESS;
+}
+
+/* The stored level again, as SetDebugLevel reads it. TRUE: another one works now. */
+static BOOLEAN ReloadLevel(PDEVICE_OBJECT D)
+{
+    ULONG level;
+    KIRQL irql;
+    BOOLEAN changed;
+
+    KeWaitForSingleObject(&g_DebugLevelGate, Executive, KernelMode, FALSE, NULL);
+#ifndef RDCTOUCH_NT_CONTROL
+    if (g_DeviceParameters || g_Hosted95) level = ReadFirstDeviceLevel(D);
+    else
+#else
+    (void)D;
+#endif
+    level = ReadDebugLevel(NULL);
+    KeAcquireSpinLock(&g_DiagLock, &irql);
+    changed = level != g_Head.level_read;
+    if (changed) {
+        g_Head.level_read = level;
+        if (level > RDCH_LEVEL_MAX) level = RDCH_LEVEL_NORMAL;
+        if (g_Head.level != level) g_CaptureEpoch++;
+        rdch_log_set_level(&g_Head, level);
+    }
+    KeReleaseSpinLock(&g_DiagLock, irql);
+    KeSetEvent(&g_DebugLevelGate, 0, FALSE);
+    return changed;
+}
+
+/* Record 0048: no calibration has the lease, and none begins before the end. */
+static NTSTATUS ReloadBegins(PDEVICE_OBJECT D)
+{
+    NTSTATUS st = STATUS_SUCCESS;
+    PLIST_ENTRY entry;
+    KIRQL irql, deviceIrql;
+    ULONG i;
+
+    KeWaitForSingleObject(&g_ControlGate, Executive, KernelMode, FALSE, NULL);
+    KeAcquireSpinLock(&g_SlotLock, &irql);
+    if (D != g_Control) st = STATUS_NO_SUCH_DEVICE;
+    for (i = 0; NT_SUCCESS(st) && i < RDCTCTL_SLOTS; i++) {
+        DEVX *x = g_Slots[i];
+        if (!x) continue;
+        KeAcquireSpinLock(&x->Lock, &deviceIrql);
+        if (x->Capture.lease.value) st = STATUS_DEVICE_BUSY;
+        KeReleaseSpinLock(&x->Lock, deviceIrql);
+    }
+    for (entry = g_SnapshotDevices.Flink; entry != &g_SnapshotDevices; entry = entry->Flink)
+        CONTAINING_RECORD(entry, DEVX, SnapshotLink)->WantRead = FALSE;
+    KeReleaseSpinLock(&g_SlotLock, irql);
+    if (NT_SUCCESS(st)) g_Reloading = TRUE;
+    KeSetEvent(&g_ControlGate, 0, FALSE);
+    return st;
+}
+
+/* A sleeping device keeps its settings over the wake, so it takes new ones too. */
+static BOOLEAN ReloadReady(const DEVX *X)
+{
+    return (BOOLEAN)(X->Started && !X->Stopping && !X->SurpriseRemoved && !X->ReadGone);
+}
+
+/* A device this pass has not seen: others may come and go meanwhile, and one
+ * without a slot counts too. */
+static DEVX *ReloadDevice(PDEVICE_OBJECT D, ULONG Pass, NTSTATUS *Status)
+{
+    DEVX *found = NULL;
+    PLIST_ENTRY entry;
+    KIRQL irql, deviceIrql;
+
+    KeAcquireSpinLock(&g_SlotLock, &irql);
+    if (D != g_Control) *Status = STATUS_NO_SUCH_DEVICE;
+    else for (entry = g_SnapshotDevices.Flink; entry != &g_SnapshotDevices && !found; entry = entry->Flink) {
+        DEVX *x = CONTAINING_RECORD(entry, DEVX, SnapshotLink);
+        if (x->ReloadPass == Pass) continue;
+        x->ReloadPass = Pass;
+        KeAcquireSpinLock(&x->Lock, &deviceIrql);
+        if (ReloadReady(x)) {
+            HoldRequest(x);
+            found = x;
+        }
+        KeReleaseSpinLock(&x->Lock, deviceIrql);
+    }
+    KeReleaseSpinLock(&g_SlotLock, irql);
+    return found;
+}
+
+/* Each device reads its settings again, as TWC_RELOAD does. First all are only
+ * read: when one device's values cannot be read, nothing changes. The driver
+ * has no copy of a device that is not running: its next start reads. */
+static NTSTATUS ReloadDevices(PDEVICE_OBJECT D, struct rdch_reload *Reload)
+{
+    UCHAR differs[RTL_NUMBER_OF(g_Settings)];
+    UCHAR enable = 0, native = 0, apply;
+    static ULONG pass;                          /* under g_ReloadGate */
+    ULONG k;
+    KIRQL irql;
+    NTSTATUS st = STATUS_SUCCESS;
+    DEVX *x;
+
+    RtlZeroMemory(differs, sizeof(differs));
+    for (apply = 0; apply < 2; apply++)
+    for (++pass; (x = ReloadDevice(D, pass, &st)) != NULL || !NT_SUCCESS(st); ) {
+        BOOLEAN differ;
+
+        if (!NT_SUCCESS(st)) return st;
+        if (!apply) {
+            x->WantAfter = x->SettingsTaken;
+            st = LoadConfig(x, &x->Want, &x->WantEnabled);
+            x->WantRead = (BOOLEAN)NT_SUCCESS(st);
+            ReleaseRequest(x);
+            if (!NT_SUCCESS(st)) return st;
+            continue;
+        }
+        KeWaitForSingleObject(&x->RefusalGate, Executive, KernelMode, FALSE, NULL);
+        KeAcquireSpinLock(&x->Lock, &irql);
+        differ = FALSE;
+        /* One that started or read its settings since has the stored ones. */
+        if (x->WantRead && x->WantAfter == x->SettingsTaken && ReloadReady(x)) {
+            differ = x->Enabled != x->WantEnabled;
+            if (differ) enable = 1;
+            if (((x->Want.flags & TWF_NATIVE) != 0) != (x->Native != 0)) native = 1;
+            for (k = 0; k < RTL_NUMBER_OF(g_Settings); k++)
+                if (tw_config_get(&x->Want, g_Settings[k].Core) != tw_config_get(&x->Eng.cfg, g_Settings[k].Core))
+                    differs[k] = 1, differ = TRUE;
+            /* A device whose settings stay as they are keeps its touch. */
+            if (differ) TakeSettings(x, &x->Want, x->WantEnabled);
+        }
+        KeReleaseSpinLock(&x->Lock, irql);
+        if (differ) UpdateSettingRefusal(x);
+        KeSetEvent(&x->RefusalGate, 0, FALSE);
+        if (differ) {
+            Drain(x);
+            Log(RDCH_LEVEL_NORMAL, x, "settings changed");
+        }
+        ReleaseRequest(x);
+    }
+    for (k = 0; k < RTL_NUMBER_OF(g_Settings); k++) Reload->changed = (rdch_u16)(Reload->changed + differs[k]);
+    Reload->changed = (rdch_u16)(Reload->changed + enable);
+    if (native) rdch_reload_wait(Reload, "TouchNative", 0, RDCH_RL_WAIT_DEVICE);
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS ReloadIoctl(PDEVICE_OBJECT D, PIRP Irp, UCHAR *Buffer, ULONG In, ULONG Out)
+{
+    struct rdch_reload reload;
+    NTSTATUS st;
+
+    if (KeGetCurrentIrql() != PASSIVE_LEVEL) return STATUS_INVALID_DEVICE_STATE;
+    if (In) return STATUS_INVALID_PARAMETER;
+    if (Out < RDCH_RL_HEADER_SIZE) return STATUS_BUFFER_TOO_SMALL;
+    if (!Buffer) return STATUS_INVALID_PARAMETER;
+    rdch_reload_init(&reload, RDCH_RL_G_TOUCH | RDCH_RL_G_DIRECTION | RDCH_RL_G_START);
+    KeWaitForSingleObject(&g_ReloadGate, Executive, KernelMode, FALSE, NULL);
+    st = ReloadBegins(D);
+    if (NT_SUCCESS(st)) {
+        st = ReloadDevices(D, &reload);
+        g_Reloading = FALSE;
+    }
+    if (NT_SUCCESS(st) && ReloadLevel(D)) ++reload.changed;
+    KeSetEvent(&g_ReloadGate, 0, FALSE);
+    if (NT_SUCCESS(st)) Irp->IoStatus.Information = rdch_reload_answer(&reload, Buffer, Out);
     return st;
 }
 
@@ -7029,6 +7294,10 @@ static NTSTATUS CaptureIoctl(PDEVICE_OBJECT D, PIRP Irp, PIO_STACK_LOCATION Sp,
     (void)Sp;
     epoch = ConsoleEpoch(NULL);
 #endif
+    if (Code == RDCHCTL_CAL_BEGIN && g_Reloading) {
+        KeSetEvent(&g_ControlGate, 0, FALSE);
+        return STATUS_DEVICE_BUSY;
+    }
     x = id && id <= RDCTCTL_SLOTS ? g_Slots[id - 1] : NULL;
     if (x && Buffer && In >= 24 && rdch_get16(Buffer) == 1 && !rdch_get32(Buffer + 20)) {
         BOOLEAN apply = Code == RDCHCTL_CAL_APPLY && In == 24 && Out >= 24 &&
@@ -7301,7 +7570,7 @@ static NTSTATUS DiagnosticIoctl(PDEVICE_OBJECT D, ULONG Code, UCHAR *Buffer,
         rdch_put32(Buffer, 0x0100);
         rdch_put32(Buffer + 4, RDCHCAP_VALID | RDCHCAP_USB_TOUCH | RDCHCAP_GET_LOG |
                    RDCHCAP_GET_DIAGNOSTICS | RDCHCAP_LIST_DEVICES | RDCHCAP_SET_LEVEL |
-                   RDCHCAP_TOUCH_FUNCTIONS | RDCHCAP_STATUS | RDCHCAP_GET_SNAPSHOT |
+                   RDCHCAP_TOUCH_FUNCTIONS | RDCHCAP_STATUS | RDCHCAP_LIVE | RDCHCAP_RELOAD | RDCHCAP_GET_SNAPSHOT |
                    RDCHCAP_SNAPSHOT_DETAIL | RDCHCAP_CALIB
 #ifndef RDCTOUCH_NT_CONTROL
                    | (Hosted() ? RDCH_WHEEL_CAPS : 0)
@@ -7364,7 +7633,7 @@ static NTSTATUS ControlIoctl(PDEVICE_OBJECT D, PIRP Irp, PIO_STACK_LOCATION Sp)
     UCHAR count;
     NTSTATUS st;
 #ifdef RDCTOUCH_NT_CONTROL
-    if ((code == RDCHCTL_SET_LEVEL || code == IOCTL_RDCTCTL_COMMAND) &&
+    if ((code == RDCHCTL_SET_LEVEL || code == RDCHCTL_RELOAD || code == IOCTL_RDCTCTL_COMMAND) &&
         (!Sp->FileObject || Sp->FileObject->FsContext != &g_WriteOpen))
         return STATUS_ACCESS_DENIED;
 #endif
@@ -7384,6 +7653,10 @@ static NTSTATUS ControlIoctl(PDEVICE_OBJECT D, PIRP Irp, PIO_STACK_LOCATION Sp)
         return CaptureIoctl(D, Irp, Sp, code, (UCHAR *)h, in, out);
     case RDCHCTL_STATUS:
         return StatusIoctl(D, Irp, (UCHAR *)h, out);
+    case RDCHCTL_LIVE:
+        return LiveIoctl(D, Irp, (UCHAR *)h, out);
+    case RDCHCTL_RELOAD:
+        return ReloadIoctl(D, Irp, (UCHAR *)h, in, out);
     case RDCHCTL_GET_SNAPSHOT:
         return SnapshotIoctl(D, (UCHAR *)h, in, out, &Irp->IoStatus.Information);
     }
@@ -7955,6 +8228,7 @@ NTSTATUS NTAPI DriverEntry(PDRIVER_OBJECT Drv, PUNICODE_STRING Path)
     g_LastRefusedOwner = g_LastRefusedBytes = g_CaptureEpoch = 0;
     LoadDebugLevel();
     KeInitializeEvent(&g_ControlGate, SynchronizationEvent, TRUE);
+    KeInitializeEvent(&g_ReloadGate, SynchronizationEvent, TRUE);
 #ifdef RDCTOUCH_NT_CONTROL
     {
         UNICODE_STRING name;

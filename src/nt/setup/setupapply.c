@@ -2272,22 +2272,37 @@ static struct setup_snapshot inverse_queue_image(const struct setup_step *s)
     return queue;
 }
 
+/* The status program's file as a first installation places it. */
+static int placed_agent(const struct setup_step *s)
+{
+    return s->action == STEP_WRITE && s->object.kind == OBJ_FILE &&
+           s->inverse.presence == STATE_ABSENT && same_text(s->object.name, SETUP_AGENT);
+}
+
 /* The status program runs again from its Startup entry after a restart, so a
  * run that goes on with a change, or undoes it, finds it holding its file
  * although its stop step is done. It is stopped again before that file is
  * written, as the first run did; a stop that does not end leaves the file to
- * a later run. */
-static void stop_agent_again(const struct setup_apply_port *p, const struct setup_step *steps,
-                             unsigned at)
+ * a later run. A first installation has no stop step: its undo stops the
+ * program too before it takes the file back. 1 where it ended without saying
+ * that it let go of the keys it held: Windows has to restart. */
+static int stop_agent_again(const struct setup_apply_port *p, const struct setup_step *steps,
+                             unsigned at, int undo)
 {
     struct setup_snapshot now;
-    const struct setup_step *stop;
-    if (!at || !p->targets->agent_state || steps[at].object.kind != OBJ_FILE)
-        return;
-    stop = &steps[at - 1];
-    if (stop->action == STEP_STOP_AGENT && same_text(stop->object.name, steps[at].object.name) &&
-        read_target(p, &steps[at].object, &now) == PORT_OK && now.presence == STATE_PRESENT)
-        (void)p->targets->agent_state(p->targets->context, &stop->object, &now, &now, &absent);
+    struct setup_object agent = steps[at].object;
+    int stopped = at && steps[at - 1].action == STEP_STOP_AGENT &&
+                  same_text(steps[at - 1].object.name, agent.name);
+    if (!p->targets->agent_state || agent.kind != OBJ_FILE ||
+        (!stopped && !(undo && placed_agent(&steps[at]))) ||
+        read_target(p, &steps[at].object, &now) != PORT_OK || now.presence != STATE_PRESENT)
+        return 0;
+    /* Another program in its place is not Setup's to stop. */
+    if (!stopped && !same(&now, &steps[at].intended))
+        return 0;
+    agent.kind = OBJ_PROCESS;
+    return p->targets->agent_state(p->targets->context, &agent, &now, &now, &absent) ==
+           PORT_DEFERRED;
 }
 
 static enum outcome inverse_write(const struct setup_apply_port *p,
@@ -3583,7 +3598,7 @@ static struct setup_result execute(const struct setup_apply_port *p, struct setu
     enum boot_check checked;
     unsigned boundary, i;
     enum setup_reason inverse_denial = REASON_NONE;
-    int reverse = 0, prompt = 0, given = 0;
+    int reverse = 0, prompt = 0, given = 0, owed = 0;
     /* A boot that is not known counts as one that has loaded nothing. */
     int loaded = j.boot && w->facts.boot && j.boot != w->facts.boot;
     struct setup_result notices = result(EXIT_DONE, REASON_NONE);
@@ -4103,7 +4118,7 @@ static struct setup_result execute(const struct setup_apply_port *p, struct setu
                     goto failed;
                 continue;
             }
-            stop_agent_again(p, a.steps, j.cursor);
+            (void)stop_agent_again(p, a.steps, j.cursor, 0);
             effect = precheck(p, s, &denied);
             if (denied != REASON_NONE)
                 return guard_result(p, w, &j, denied, 1);
@@ -4349,7 +4364,8 @@ recover:
             (!p->arm_retirement ||
              p->arm_retirement(p->context, a.provider.owner, w->saved.transaction) != PORT_OK))
             return guard_result(p, w, &j, REASON_UNQUALIFIED, 1);
-        stop_agent_again(p, a.steps, j.cursor - 1);
+        if (stop_agent_again(p, a.steps, j.cursor - 1, 1))
+            owed = 1;
         vanished = lkg_undone(p, w, s);
         if (vanished)
             effect = NOT_WRITTEN;
@@ -4385,7 +4401,7 @@ recover:
         if (effect == WAITING) {
             struct setup_result r = reverse_pending(w, &j);
             /* The ports given back are loaded at the next start. */
-            r.restart = given;
+            r.restart = given || owed;
             return serial_key_held(p, s, 1) ? name_serial_key(p, r) : r;
         }
         if (effect == DRAIN) {
@@ -4431,8 +4447,11 @@ recover:
             goto failed;
     }
     effect = settle_reverse_shell(p, w, &j);
-    if (effect == WAITING)
-        return reverse_pending(w, &j);
+    if (effect == WAITING) {
+        struct setup_result r = reverse_pending(w, &j);
+        r.restart = owed;
+        return r;
+    }
     if (effect != GOOD)
         goto failed;
     /* An interrupted first publication may have left only an invalid
@@ -4459,6 +4478,7 @@ recover:
         struct setup_result done = denied == REASON_NONE ? recovery_result(w, &j, 0) :
                                    guard_result(p, w, &j, denied, 0);
         done.undone = 1;
+        done.restart = done.restart || owed;
         done.kept_components = kept_components(w, &j);
         return done;
     }
@@ -5005,6 +5025,7 @@ static struct setup_result continue_locked(const struct setup_apply_port *p,
 {
     enum setup_reason reason = inspect_local(p, w);
     const struct setup_progress *j;
+    struct setup_result undone;
     char owner[SETUP_PROVIDER_ID];
     enum setup_status peer;
     if (reason != REASON_NONE)
@@ -5027,7 +5048,10 @@ static struct setup_result continue_locked(const struct setup_apply_port *p,
     if (w->prepared_bootstrap && r->cancel) {
         if (!ok(p->erase(p->context, STORE_PLAN)) || !ok(p->flush(p->context, STORE_PLAN)))
             return result(EXIT_FAILED, REASON_RECOVERY);
-        return recovery_result(w, j, 0);
+        /* Nothing of the plan was on the computer yet. */
+        undone = recovery_result(w, j, 0);
+        undone.undone = 2;
+        return undone;
     }
     if (!r->cancel && w->facts.dependency_owner[0])
         return guard_result(p, w, j, REASON_OWNER, 1);

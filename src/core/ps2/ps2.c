@@ -39,6 +39,18 @@
  */
 #include "ps2priv.h"
 #include "mouse.h"
+#if defined(RDC_NT_STATUS) && !defined(PS2_DOS9X)
+#include "rdchlive.h"
+
+struct rdch_live_data Ps2StickLive = { 0 };
+UCHAR Ps2InStick = 0;
+BOOLEAN Ps2LiveEpochs = FALSE;
+
+BOOLEAN Ps2LiveCounts(const PS2PAD *P)
+{
+    return (BOOLEAN)(RDCH_LIVE_ON(&rdch_live) && (!Ps2LiveEpochs || P->PacketEpoch == rdch_live.epoch));
+}
+#endif
 
 /* Record 0027 section 3.1: the instance stays within its recorded limit. */
 extern char Ps2PadSizeWithinLimit[sizeof(PS2PAD) <= PS2PAD_SIZE_LIMIT ? 1 : -1];
@@ -170,8 +182,30 @@ static void PadOut(void *Ctx, UCHAR Buttons, LONG Dx, LONG Dy, SHORT Wheel, SHOR
 #define WH_PROFILE_D_PS_40_STICK_MIDDLE 1
 #endif
 
+#if defined(RDC_NT_STATUS) && !defined(PS2_DOS9X)
+static void StickStep(PS2PAD *P, UCHAR Buttons, LONG Dx, LONG Dy);
+
+/* The families whose decoder has the pressure at hand. */
+BOOLEAN Ps2PadHasPressure(const PS2PAD *P)
+{
+    return (BOOLEAN)(P->Proto == PS2PAD_SYNAPTICS ||
+                     (P->Proto == PS2PAD_ALPS && (P->Ver == 1 || P->Ver == 2 || P->Ver == 6)));
+}
+
+void Ps2Stick(PS2PAD *P, UCHAR Buttons, LONG Dx, LONG Dy)
+{
+    Ps2InStick = 1;
+    StickStep(P, Buttons, Dx, Dy);
+    Ps2InStick = 0;
+    if (Ps2LiveCounts(P))
+        rdch_live_pointer(&rdch_live, &Ps2StickLive, OsTimeMs(), Buttons, Dx, Dy, 0, 0);
+}
+
+static void StickStep(PS2PAD *P, UCHAR Buttons, LONG Dx, LONG Dy)
+#else
 /* trackpoint: Buttons bit 0 left, 1 right, 2 middle; Dy grows downwards */
 void Ps2Stick(PS2PAD *P, UCHAR Buttons, LONG Dx, LONG Dy)
+#endif
 {
 #ifdef PS2_DOS9X
     Ps2DosStick(P, Dx, Dy, Buttons);

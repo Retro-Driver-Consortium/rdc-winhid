@@ -27,6 +27,7 @@
 BOOLEAN RdcF03Quiet(void) { return FALSE; }
 BOOLEAN RdcF03Arm(void) { return TRUE; }
 void RdcF03Finish(BOOLEAN Interrupted) { (void)Interrupted; }
+volatile ULONG RdcSetSerial;
 ULONG RdcGetConfig(const char *Name, ULONG Default) { (void)Name; return Default; }
 
 /* ------------------------------------------------------------------ */

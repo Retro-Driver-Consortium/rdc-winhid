@@ -779,6 +779,16 @@ static int box(const char *message, UINT style)
     return MessageBoxA(NULL, message, CAL_TITLE, style | MB_SETFOREGROUND);
 }
 
+/* On Windows 7 a screen can be Windows' own to read, with its own calibration. */
+static const char *no_calibration(void)
+{
+    DWORD v = GetVersion();
+    return LOBYTE(LOWORD(v)) == 6 && HIBYTE(LOWORD(v)) >= 1 ?
+           "Calibration is unavailable for this touch screen. If Windows reads it as a touch screen, calibrate it in "
+           "Control Panel, Tablet PC Settings." :
+           "Calibration is unavailable for this touch screen.";
+}
+
 static void pointer_census(struct cal_run *run, const struct cal_choice *rows, unsigned count)
 {
     unsigned i;
@@ -1481,8 +1491,7 @@ static int run_command(struct cal_args args, HANDLE *child,
             /* A refusal after the chooser would otherwise end without a word. */
             if (result == CAL_UNAVAILABLE_EXIT ||
                 (result == CAL_SKIP && ((!scope && !args.setup) || shown)))
-                box(run->result == CAL_UNAUTHORIZED ? "Access denied" :
-                    "Calibration is unavailable for this touch screen.", MB_OK);
+                box(run->result == CAL_UNAUTHORIZED ? "Access denied" : no_calibration(), MB_OK);
             break;
         }
         run->root = scope ? setup_root(run->selected.source, &run->session.identity) :

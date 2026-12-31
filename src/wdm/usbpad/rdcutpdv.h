@@ -70,6 +70,7 @@ typedef struct UT_DEV {
     UT_XFER In;
 
     UPAD *Pad;
+    BOOLEAN Gestures;           /* the setting it was started with */
     const struct ufam *Family;  /* NULL: by the report descriptor */
     void *FamState;
 
@@ -104,6 +105,8 @@ typedef struct UT_DEV {
 /* rdcutpos.c */
 void UtSettingsInit(PUNICODE_STRING path);
 void UtLoadSettings(PDEVICE_OBJECT pdo);
+struct rdch_reload;
+BOOLEAN UtReadAgain(PDEVICE_OBJECT pdo, struct rdch_reload *r, BOOLEAN *pinch);
 BOOLEAN UtOnNt(void);
 BOOLEAN UtHosted(void);
 BOOLEAN UtHostedNt(void);
@@ -123,6 +126,13 @@ VOID UtUsbActivate(UT_DEV *dev, BOOLEAN active);
 /* rdcutpmd.c */
 VOID UtDeliver(UT_DEV *dev);
 VOID UtFailReads(UT_DEV *dev, NTSTATUS status);
+
+/* rdcutplv.c */
+VOID UtLiveInit(PDRIVER_OBJECT driver);
+VOID UtLiveAdded(UT_DEV *dev);
+VOID UtLiveRemoved(UT_DEV *dev);
+VOID UtLiveReport(VOID);
+VOID UtWheelMode(VOID);         /* rdcutpch.c: the setting changed */
 
 /* rdcutpch.c */
 VOID UtWheelInit(PDRIVER_OBJECT driver);

@@ -4,7 +4,11 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
+import guard    # noqa: E402  keeps the program away from this PC
 
 
 def main():
@@ -22,8 +26,8 @@ def main():
     includes = (client, src / "include", core / "calib", core / "diag",
                 core / "status", core / "store")
     source = (client / "calui.c").read_text(encoding="ascii")
-    guard = "if (!registered) {"
-    if source.count(guard) != 1:
+    once = "if (!registered) {"
+    if source.count(once) != 1:
         raise SystemExit("Expected one calibration class registration guard")
 
     with TemporaryDirectory(prefix="calwindow-", dir=args.temp_root.resolve()) as folder:
@@ -34,6 +38,8 @@ def main():
                    PATH=str(compiler.parent) + os.pathsep + os.environ["PATH"])
         exe = work / "fixture.exe"
 
+        stand_ins = guard.build(watcom, work)
+
         def build(code):
             (work / "calui-under-test.c").write_text(code, encoding="ascii")
             subprocess.run(
@@ -42,8 +48,9 @@ def main():
                  client / "test/tcalwindow.c", client / "calui_logic.c",
                  core / "calib/calib.c", core / "store/inifmt.c",
                  core / "store/rdchcrc.c", core / "diag/rdchdiag.c",
-                 "user32.lib", "gdi32.lib"],
+                 stand_ins, "user32.lib", "gdi32.lib"],
                 cwd=work, env=env, check=True)
+            guard.check(exe)
 
         build(source)
         subprocess.run([exe], cwd=work, env=env, check=True)
@@ -59,7 +66,7 @@ def main():
                                  + result.stdout + result.stderr)
             print("Rejected " + defect + " at " + assertion)
 
-        reject(guard, "if (!registered || view != NULL) {",
+        reject(once, "if (!registered || view != NULL) {",
                "cal_window_open(&view, &ui, &clock)", "registration on every open")
         reject("if (notified(view, lp) || changed(view))", "if (notified(view, lp) || view != NULL)",
                "!view.changed && !ui.display_changed(ui.ctx)", "unconditional display abort")

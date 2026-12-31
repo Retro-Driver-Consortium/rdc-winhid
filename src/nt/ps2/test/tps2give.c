@@ -285,9 +285,12 @@ void  UsbMemSet(void *d, int v, ULONG n) { memset(d, v, n); }
 void  UsbMemCpy(void *d, const void *s, ULONG n) { memcpy(d, s, n); }
 int   UsbMemCmp(const void *a, const void *b, ULONG n) { return memcmp(a, b, n); }
 ULONG OsGetConfig(const char *n, ULONG d) { (void)n; return d; }
+volatile ULONG RdcSetSerial;
+static int g_noscroll;
 ULONG RdcGetConfig(const char *n, ULONG d)
 {
     if (g_byd && !strcmp(n, "Ps2Byd")) return 1;
+    if (g_noscroll && !strcmp(n, "StickMiddleScroll")) return 0;
     return g_stick && !strcmp(n, "StickSensitivity") ? 0x55 : d;
 }
 ULONG OsTimeMs(void) { return g_sleeps + g_stall_us / 10000; }
@@ -339,7 +342,7 @@ int Ps2PadDetect(PS2PAD *p, const PS2PAD_IO *io, PTP_OUT out, void *ctx)
 UCHAR Ps2PadGate(PS2PAD *p, ULONG port) { (void)p; (void)port; return PS2_GATE_OPEN; }
 UCHAR Ps2BareStart(PS2PAD *p, const PS2PAD_IO *io) { (void)p; (void)io; return PS2_BARE_NO_RESET; }
 void Ps2PadStarted(PS2PAD *p, const PS2PAD_IO *io) { (void)io; g_pad_stick = p->Stick; }
-BOOLEAN Ps2StickSetup(const PS2PAD *p, const PS2PAD_IO *io, const TP_SETTINGS *s, TP_INFO *guest)
+BOOLEAN Ps2StickSetup(PS2PAD *p, const PS2PAD_IO *io, const TP_SETTINGS *s, TP_INFO *guest)
 { (void)p; (void)io; (void)s; guest->Variant = 0; return (BOOLEAN)!g_stick_guest_lost; }
 int Ps2PadChooseCompanion(const PS2PAD *p, ULONG port, UCHAR *route)
 {
@@ -375,7 +378,7 @@ int UsbFormat(char *buffer, int size, const char *format, ...)
     return 0;
 }
 
-#define PS2_NT_CLOCK_TEST
+#define PS2_NT_CLOCK_TEST 5000
 #include "ntps2.c"
 
 /* feed a standard 3 byte mouse packet through the ring and DPC */
@@ -614,6 +617,30 @@ static void KeyboardCommandTests(void)
     TypedDuringCommand("keyboard command: FCh is a key code, not a reply", 0,
                        fc_ack, 2, ack, 1, code7c, 1);
     g_key_max = 2;
+}
+
+/* Record 0048: a changed StickMiddleScroll waits for the middle button. */
+static void StickReloadTests(void)
+{
+    static UCHAR copy[sizeof(Ps)];
+
+    memcpy(copy, &Ps, sizeof(Ps));
+    Ps.Buttons = Ps.PadPrev = Ps.Pad.StickButtons = 0;
+    Ps.Pad.StickMid = 0;
+    Ps.Pad.StickNoScroll = 0;
+    Ps.Scroll.Held = 1;
+    g_noscroll = 1;
+    RdcSetSerial += 2;
+    StickSettingsAgain();
+    chk(!Ps.Pad.StickNoScroll && NtPs2StickHeld(), "stick reload: a held middle button keeps its meaning");
+    Ps.Scroll.Held = 0;
+    StickSettingsAgain();
+    chk(Ps.Pad.StickNoScroll && !NtPs2StickHeld(), "stick reload: then the new value is there");
+    g_noscroll = 0;
+    RdcSetSerial += 2;
+    StickSettingsAgain();
+    chk(!Ps.Pad.StickNoScroll, "stick reload: and back");
+    memcpy(&Ps, copy, sizeof(Ps));
 }
 
 int main(void)
@@ -909,11 +936,13 @@ int main(void)
         chk(!Ps.AuxReset && Ps.Mouse.rx.count == 1,
             "D-PS-45 delayed overflow must not turn AA 00 into BAT");
     }
+    chk(Ps2ProbeTimeMs() == Ps2NtWireMs(), "stick clock: the wait for the stick behind a pad starts and ends on one clock");
     LivePad();
     TestStartupLog();
     LostStickTests();
     BydSettingTests();
     KeyboardCommandTests();
+    StickReloadTests();
     printf("RESULT tps2give %s\n", fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }

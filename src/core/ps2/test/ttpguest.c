@@ -157,7 +157,7 @@ int main(void)
     pad.Reg[TP_TOGGLE_SOURCE_TAG] = TP_MASK_SOURCE_TAG;
     pad.Reports = TRUE;
     Check(Ps2StickSetup(&p, &io, &s, &guest) && guest.Variant == TP_VARIANT_IBM && guest.Applied == 1 &&
-          pad.Reg[TP_REG_SPEED] == 0x77 && pad.Reg[TP_TOGGLE_SOURCE_TAG] == 0,
+          pad.Reg[TP_REG_SPEED] == 0x77 && pad.Reg[TP_TOGGLE_SOURCE_TAG] == 0 && p.GuestNamed,
           "the guest is set up between the pad's own reports");
 
     memset(&pad, 0, sizeof(pad));
@@ -166,11 +166,13 @@ int main(void)
           "a guest that stops answering gets no Enable");
     memset(&pad, 0, sizeof(pad));
     pad.CutFrom = 1;
-    Check(Ps2StickSetup(&p, &io, &s, &guest) && guest.Variant == 0, "no TrackPoint behind the port");
+    Check(Ps2StickSetup(&p, &io, &s, &guest) && guest.Variant == 0 && !p.GuestNamed,
+          "no TrackPoint behind the port");
 
     p.Stick = 0;
+    p.GuestNamed = 1;
     memset(&pad, 0, sizeof(pad));
-    Check(Ps2StickSetup(&p, &io, &s, &guest) && pad.Sent == 0 && guest.Variant == 0,
+    Check(Ps2StickSetup(&p, &io, &s, &guest) && pad.Sent == 0 && guest.Variant == 0 && !p.GuestNamed,
           "a pad without the port gets no byte");
     p.Proto = PS2PAD_ALPS;
     p.Ver = 2;

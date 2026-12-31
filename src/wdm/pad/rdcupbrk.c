@@ -9,6 +9,9 @@
 #include "rdcupbrk.h"
 #include "rdcuplat.h"
 #include "rdcupv95.h"
+#include "../../include/rdchctl.h"
+#include "../../include/rdchproduct.h"
+#include "../../core/status/rdchlive.h"
 
 static KSPIN_LOCK BrLock;
 static XP_BRIDGE BrTable;
@@ -19,6 +22,7 @@ static ULONG BrDevices, BrNames;
 /* Plug and Play serialises one device stack, not two: the count and the
  * control device change under this. */
 static KEVENT BrGate;
+static BOOLEAN BrWithhold;       /* Terminal Server 4.0: who has the console is not known */
 static BOOLEAN BrKept;           /* NT: the image cannot be unloaded */
 static KTIMER BrTimer;
 static KDPC BrDpc;
@@ -106,6 +110,48 @@ static NTSTATUS BrStart(PDEVICE_OBJECT device, PIRP irp)
     return start.Status;
 }
 
+/* Live data (record 0047): the table as it is. Nothing is collected. */
+static ULONG BrLive(UCHAR *out, ULONG room)
+{
+    static struct rdch_live_row rows[XP_BR_SLOTS];      /* under BrGate: too much for the stack */
+    static XP_BRIDGE table;
+    struct rdch_live_arm arm = { 0, 0, 1, 1 };
+    ULONG i, count = 0, bytes;
+    KIRQL irql;
+
+    KeWaitForSingleObject(&BrGate, Executive, KernelMode, FALSE, NULL);
+    if (BrWithhold) {
+        bytes = rdch_live_withheld(out, room);
+    } else {
+        KeAcquireSpinLock(&BrLock, &irql);
+        table = BrTable;
+        KeReleaseSpinLock(&BrLock, irql);
+        for (i = 0; i < XP_BR_SLOTS; i++) {
+            const XP_JOY *joy = &table.Pad[i].Joy;
+            struct rdch_live_row *row = &rows[count];
+
+            if (!table.Pad[i].Present)
+                continue;
+            count++;
+            rdch_live_row(row, i + 1, 1, RDCH_LV_KIND_GAMEPAD, 1);
+            row->flags |= RDCH_LV_S_HW_BUTTONS;
+            row->hw_buttons = joy->Buttons;
+            row->axes[0] = (rdch_u16)joy->X;
+            row->axes[1] = (rdch_u16)joy->Y;
+            row->axes[2] = (rdch_u16)joy->Z;
+            row->axes[3] = (rdch_u16)joy->R;
+            row->axes[4] = (rdch_u16)joy->U;
+            row->axes[5] = (rdch_u16)joy->V;
+            /* X and Y, then the bridge's own bits from Z on */
+            row->axis_mask = (rdch_u16)(3 | ((joy->Axes & (XP_JOY_HASZ | XP_JOY_HASR | XP_JOY_HASU | XP_JOY_HASV)) << 2));
+            row->pov = (rdch_u16)joy->Pov;
+        }
+        bytes = rdch_live_answer(rows, count, &arm, 0, out, room);
+    }
+    KeSetEvent(&BrGate, IO_NO_INCREMENT, FALSE);
+    return bytes;
+}
+
 static NTSTATUS BrDispatch(PDEVICE_OBJECT device, PIRP irp)
 {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(irp);
@@ -127,6 +173,29 @@ static NTSTATUS BrDispatch(PDEVICE_OBJECT device, PIRP irp)
         status = STATUS_SUCCESS;
         break;
     case IRP_MJ_DEVICE_CONTROL:
+        if (s->Parameters.DeviceIoControl.IoControlCode == RDCHCTL_GET_VERSION) {
+            ULONG *version = (ULONG *)irp->AssociatedIrp.SystemBuffer;
+
+            if (s->Parameters.DeviceIoControl.OutputBufferLength < 2 * sizeof(ULONG)) {
+                status = STATUS_BUFFER_TOO_SMALL;
+                break;
+            }
+            version[0] = 0x100;
+            version[1] = RDCHCAP_VALID | RDCHCAP_LIVE;
+            irp->IoStatus.Information = 2 * sizeof(ULONG);
+            status = STATUS_SUCCESS;
+            break;
+        }
+        if (s->Parameters.DeviceIoControl.IoControlCode == RDCHCTL_LIVE) {
+            if (KeGetCurrentIrql() != PASSIVE_LEVEL) {
+                status = STATUS_INVALID_DEVICE_STATE;
+                break;
+            }
+            irp->IoStatus.Information = BrLive((UCHAR *)irp->AssociatedIrp.SystemBuffer,
+                                               s->Parameters.DeviceIoControl.OutputBufferLength);
+            status = irp->IoStatus.Information ? STATUS_SUCCESS : STATUS_BUFFER_TOO_SMALL;
+            break;
+        }
         if (s->Parameters.DeviceIoControl.IoControlCode != IOCTL_RDCUPAD_BRIDGE)
             break;
         if (s->Parameters.DeviceIoControl.OutputBufferLength < sizeof(XP_BRIDGE)) {
@@ -227,6 +296,7 @@ static VOID BrAdded(PDRIVER_OBJECT driver)
         IoDeleteDevice(device);
         return;
     }
+    BrWithhold = (BOOLEAN)(RdcuPlatIsNt() && RdcLegacyWithholdStatus());
     device->Flags |= DO_BUFFERED_IO;
     device->Flags &= ~DO_DEVICE_INITIALIZING;
     BrControl = device;

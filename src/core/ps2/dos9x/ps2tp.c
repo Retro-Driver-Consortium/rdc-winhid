@@ -24,6 +24,11 @@
 #include "mouse.h"
 #include "tpoint.h"
 #include "ptpcfg.h"
+#ifdef HID_LIVE
+#include "vxdlive.h"
+static struct rdch_live_data stick_live;
+static u8 stick_variant;
+#endif
 #ifdef PKG_HID
 #include "vxddiag.h"
 #include "ps2aux.h"
@@ -106,7 +111,9 @@ static u8 syn_onefinger, syn_edge, syn_down;
 static s32 syn_edge_pos, syn_edge_rem;
 #endif
 static int stick_scroll, stick_moved, stick_mid;
+static struct ptp_cfg edge_cfg;     /* the settings an edge's finger began with */
 u8 ps2tp_noscroll;                  /* /NOSTICKSCROLL (hostopt.c) or StickMiddleScroll 0 */
+u8 ps2tp_noscroll_next;             /* changed (record 0048): 1 it scrolls, 2 it does not */
 u8 ps2tp_noask;                     /* StickResetCheck 0 (smbtp.c) */
 TP_SETTINGS ps2tp_stick_cfg;        /* a stick's settings; none present: its own values */
 #ifdef RDCH_DOS_RESIDENT
@@ -248,9 +255,40 @@ static void alps_pad_out(int dx, int dy, int dz, int dw, int b)
 /* Keep the DOS/9x pad stick's any-motion cancellation and 8-count
    vertical scroll until S2. The direct VxD stick has its own route. */
 #define WH_PROFILE_D_PS_40_STICK_MIDDLE 1
+/* Changed only while the middle button is up. */
+int ps2tp_no_scroll(int middle)
+{
+    if (ps2tp_noscroll_next && !middle) {
+        ps2tp_noscroll = (u8)(ps2tp_noscroll_next - 1);
+        ps2tp_noscroll_next = 0;
+    }
+    return ps2tp_noscroll;
+}
+
+int ps2tp_scroll_waits(void)
+{
+    return ps2tp_noscroll_next &&
+           (stick_mid || (stickbtn & 4) ||
+            (pad && pad_state.Stick && pad_state.Proto == T_ALPS && pad_state.Ver == 2 && (ptp_physical_buttons(pad) & 4)));
+}
+
+/* A finger scrolls at the edge with the settings it began with. */
+int ps2tp_edge_held(void)
+{
+#ifdef PKG_HID
+    return syn_edge || alps_edge;
+#else
+    return 0;
+#endif
+}
+
 static void stick_out(int dx, int dy, int b)
 {
     int dz = 0;
+#ifdef HID_LIVE
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, &stick_live, plat_ms(), (rdch_u32)(b & 7), dx, dy, 0, 0);
+#endif
 #ifdef RDCH_DOS_RESIDENT
     doubt_buttons = 0;                  /* the stick's own buttons */
 #endif
@@ -268,7 +306,7 @@ static void stick_out(int dx, int dy, int b)
         ptp_relative(pad, b, dx, dy, 0);
         return;
     }
-    if (ps2tp_noscroll) {
+    if (ps2tp_no_scroll(stick_mid || (stickbtn & 4))) {
         if (pad_state.Proto == T_ALPS && pad_state.Ver == 2) {
             ptp_relative(pad, b & 7, dx, dy, 0);
         } else {
@@ -329,6 +367,7 @@ static void syn_edge_scroll(int n, int was_touching, int dragging, s32 x, s32 y,
         return;
     }
     if (!was_touching) {
+        edge_cfg = ptp_cfg;
         if (x >= xmax - (xmax - xmin) * 8 / 100) syn_edge = 1;
         else if (!pad_state.ClickPad && y <= ymin + (ymax - ymin) * 10 / 100) syn_edge = 2;
         syn_edge_pos = syn_edge == 1 ? y : x;
@@ -341,11 +380,11 @@ static void syn_edge_scroll(int n, int was_touching, int dragging, s32 x, s32 y,
     step = (ymax - ymin) / 24;
     if (step < 1) step = 1;
     step *= 100;
-    syn_edge_rem += (pos - syn_edge_pos) * (s32)ptp_cfg.scroll_speed;
+    syn_edge_rem += (pos - syn_edge_pos) * (s32)edge_cfg.scroll_speed;
     syn_edge_pos = pos;
     detents = (int)(syn_edge_rem / step);
     syn_edge_rem %= step;
-    if (ptp_cfg.scroll != 2) detents = -detents;    /* as the NT engine's edge */
+    if (edge_cfg.scroll != 2) detents = -detents;    /* as the NT engine's edge */
     if (syn_edge == 1) *dz = detents;       /* raw Y grows upwards */
     else *dw = detents;
 }
@@ -577,7 +616,7 @@ void Ps2DosFrame(PS2PAD *p, const PTP_TOUCH *t, ULONG n, UCHAR buttons)
 #ifdef WIN9X
     hid_status_pad_activity(HID_PS2_DIAG, n != 0);
 #endif
-    if (WH_PROFILE_D_PS_16 && p->Proto == PS2PAD_SYNAPTICS && syn_onefinger && ptp_cfg.edge)
+    if (WH_PROFILE_D_PS_16 && p->Proto == PS2PAD_SYNAPTICS && syn_onefinger && (ptp_cfg.edge || syn_edge))
         syn_edge_scroll((int)n, syn_down, buttons || padbtn, n ? t[0].X : 0, n ? ymax + ymin - t[0].Y : 0, &dz, &dw);
     syn_down = n != 0;
     if (dz || dw) {
@@ -631,6 +670,7 @@ void Ps2AlpsFrame(PS2PAD *p, PTP_TOUCH *t, UCHAR btn, UCHAR extra, SHORT wheel)
     p->Packets++;
 
     if (touching && !alps_touch) {
+        edge_cfg = ptp_cfg;
         alps_edge = WH_PROFILE_D_PS_30_V2_EDGE && ptp_cfg.edge && t->X >= 896;
         alps_edge_y = t->Y;
         alps_edge_rem = 0;
@@ -640,12 +680,12 @@ void Ps2AlpsFrame(PS2PAD *p, PTP_TOUCH *t, UCHAR btn, UCHAR extra, SHORT wheel)
     alps_touch = touching;
     if (alps_edge) {
         /* travel times the scroll speed in percent: 32 units a detent at 100 */
-        alps_edge_rem += (t->Y - alps_edge_y) * (int)ptp_cfg.scroll_speed;
+        alps_edge_rem += (t->Y - alps_edge_y) * (int)edge_cfg.scroll_speed;
         alps_edge_y = t->Y;
         {
             int detents = alps_edge_rem / 3200;
 
-            wheel -= ptp_cfg.scroll != 2 ? -detents : detents;
+            wheel -= edge_cfg.scroll != 2 ? -detents : detents;
             alps_edge_rem %= 3200;
         }
     }
@@ -1021,6 +1061,9 @@ int ps2tp_enable(void)
     /* ALPS DualPoint and the Elantech trackpoint bit name the stick; a
        Synaptics pass-through port needs its guest (record 0013, s14.3). */
     stick_found = (u8)(pad_state.Stick && pad_state.Proto != T_SYN);
+#ifdef HID_LIVE
+    stick_variant = 0;
+#endif
 #ifdef RDCH_DOS_RESIDENT
     if (lone_stick) return Ps2Cmd(&wire, 0xF4);
 #endif
@@ -1061,6 +1104,9 @@ int ps2tp_enable(void)
         identified = TpDetectRoute(TP_SYNAPTICS_PASS, NULL, &transport, 0, &guest);
         if (identified) {
             TpDescribe(&guest, pad_state.Info, sizeof(pad_state.Info));
+#ifdef HID_LIVE
+            stick_variant = guest.Variant;
+#endif
             enabled = ps2_guest_start(&transport, &guest);
         }
         enabled = enabled && syn_guest_send(&rx, 0xF4);
@@ -1319,4 +1365,25 @@ u32 ps2tp_stats(u32 *bad)
 #define syn_clickpad (pad_state.ClickPad)
 #define syn_caps (pad_state.Caps)
 #define syn_ext0c (pad_state.Ext0C)
+#endif
+
+#ifdef HID_LIVE
+void ps2tp_live(struct rdch_live_row *row, int active, rdch_u32 now)
+{
+    if (row->kind == RDCH_LV_KIND_STICK) {
+        rdch_live_fill(row, &rdch_live, &stick_live, now);
+        row->hw_buttons = (rdch_u32)(stickbtn | (stick_mid ? 4 : 0));
+        row->flags |= RDCH_LV_S_HW_BUTTONS;
+        if (stick_variant == TP_VARIANT_IBM) row->flags |= RDCH_LV_S_IBM_STICK;
+        return;
+    }
+    if (!pad) return;
+    ptp_live(pad, row, active, now);
+    if (pad_state.Proto == PS2PAD_SYNAPTICS ||
+        (pad_state.Proto == T_ALPS && (pad_state.Ver == 1 || pad_state.Ver == 2 || pad_state.Ver == 6))) {
+        row->flags |= RDCH_LV_S_PRESSURE;
+        row->pressure_max = pad_state.Proto == PS2PAD_SYNAPTICS ? 255 : 127;
+        if (row->contacts) row->c[0].pressure = pad_state.Pressure;
+    }
+}
 #endif

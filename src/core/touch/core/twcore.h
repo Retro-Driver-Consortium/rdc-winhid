@@ -80,7 +80,7 @@ struct tw_digi {
 struct tw_contact {
     tw_u16 id;
     tw_u8  flags;                   /* TW_CF_* */
-    tw_u8  rsv;
+    tw_u8  press;                   /* pressure 0 - 255, 0 unknown too */
     tw_u16 x, y;                    /* 0 - 65535 across the digitizer */
     tw_u16 w, h;                    /* contact size, 0 unknown (0 - 65535 too) */
 };

@@ -18,7 +18,7 @@ if echo 'int main(void){return 0;}' | gcc -x c -fsanitize=address,undefined -o "
     "$OUT/telantest_san" > "$OUT/telantest_san.log" 2>&1 || { cat "$OUT/telantest_san.log"; echo "FAIL the tests under the sanitizers"; exit 1; }
     echo "PASS the tests under the sanitizers"
 else
-    echo "PASS the sanitizers are not available here: skipped"
+    echo "SKIP the sanitizers are not available here"
 fi
 
 # planted <name> <sed expression> <the FAIL line that must appear>

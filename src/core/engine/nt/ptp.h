@@ -82,6 +82,7 @@ typedef struct _PTP_STATE {
     UCHAR   Tap, ScrollMode, ButtonDown, ClickButtons, TapButtons, LastButtons, TapPossible, TapMax;
     UCHAR   Flags, EdgeScroll, Accel, Edge, PhysButtons, Swipe, SwDone, PinchRoute;
     ULONG   Speed, ScrollSpeed;
+    ULONG   SettingsSerial;             /* of the settings above (rdchsetrd.h) */
     LONG    MinX, MaxX, MinY, MaxY;
     LONG    RangeX, RangeY;
     ULONG   WidthMm10, HeightMm10;
@@ -141,6 +142,12 @@ void    PtpReport(PTP_STATE *S, const UCHAR *Rep, ULONG Len, void *Mouse);
 void    PtpInitPad(PTP_STATE *S, LONG MinX, LONG MaxX, LONG MinY, LONG MaxY, ULONG Flags, PTP_OUT Out, void *Ctx);
 void    PtpRelative(PTP_STATE *S, UCHAR Buttons, LONG Dx, LONG Dy, SHORT Wheel);
 void    PtpFrame(PTP_STATE *S, const PTP_TOUCH *T, ULONG N, UCHAR Buttons);
+
+/* The pad's part of a live data row (record 0047): what the engine keeps of the
+   last frame. Touched: Status shows the row touched. In images
+   that define RDC_NT_STATUS or PTP_LIVE. */
+struct rdch_live_row;
+void    PtpLive(const PTP_STATE *S, struct rdch_live_row *Row, BOOLEAN Touched);
 
 void    PtpPadResolution(PTP_STATE *S, LONG XRes, LONG YRes);
 

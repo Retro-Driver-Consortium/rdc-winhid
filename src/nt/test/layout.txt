@@ -15,24 +15,24 @@ src/host/nt/platimg.h src/nt/src/platimg.h f45a8e96d8ef709c511ba8820262f9efa262b
 
 # host sources (staged so the HID test links them)
 src/core/hid/nt/hidparse.c src/nt/src/hidparse.c 25cba2c22de551797e8ca9e5abb4b4f7f44e3becff36c9f01e06f00ee4ac06e6 pinned-sha256=53338d1dc05b757fc60af03cf8656f1e9a913336786e3741e88dd5d456c7e4b4 # NT I2C touch host, parse the Pad Type feature
-src/core/hid/nt/hidin.c src/nt/src/hidin.c 0b455169e4f630f597bf3e49b1e850cc9ea582d23dec7e145e4bc6f95b392bfb pinned-sha256=2c2566621c4c248af02e8167a674a7c69d31583ea272f548558d94cc8e703727 # NT I2C touch
+src/core/hid/nt/hidin.c src/nt/src/hidin.c 0b455169e4f630f597bf3e49b1e850cc9ea582d23dec7e145e4bc6f95b392bfb pinned-sha256=b2181c1f0ecf7113107c05019398df6758334c31ad514ae2090136d2e20b850b # NT I2C touch
 src/core/hid/hidwalk.c src/nt/src/hidwalk.c 452996e40c03d9880ce52b40179553dd6e5fd3e0d33554894ab096cc4d1a7ccc # K1 HID split
 src/core/hid/hidwalk.h src/nt/src/hidwalk.h ff387270cd04f894355eb4e5d74b89ce81fd0c57050c30a1bf85fc36fb041274 # K1 HID split
 src/core/hid/hidkeyboard.c src/nt/src/hidkeyboard.c 4c730ed83fb064db69d3c8f5f81cd0da2156c4437b3fc82cc1fbde4db8c9895b # K1 HID split
 src/core/hid/hidkeyboard.h src/nt/src/hidkeyboard.h 3ef390dea5783ffc73c5a55cbd90f2aabba7024934696c1e74f6c99539366ba1 # K1 HID split
-src/nt/img_hidi.c src/nt/src/img_hidi.c d8782840d7c65a0bcbf699cf67f53a724cd754940f658cdc72b75f246545fa91 pinned-sha256=ea62bf6228a0b1ad375a99c97dccaeba2111f19cd0ee999e1f55e394f033d4ac # record 0004 I2C split
+src/nt/img_hidi.c src/nt/src/img_hidi.c d8782840d7c65a0bcbf699cf67f53a724cd754940f658cdc72b75f246545fa91 pinned-sha256=95842748a5e814154c17cd9c06a3f4dfd7548b0e22b00eee804a70e73e6a2b38 # record 0004 I2C split
 src/host/nt/i2cif.h src/nt/src/i2cif.h 9197ae28f9dcc44b340923f065a64296735a0567c66c1a47d90727ca0793512a # record 0004 I2C split
 src/host/nt/i2cif.c src/nt/src/i2cif.c 5c1cfbcf8feea4fd7717ce7a3943a3ad155ec2eb35293535edf39037a0fe2d5d # record 0004 I2C split
 src/host/nt/platpm.h src/nt/src/platpm.h 131e84b59f3bc395eb3d22fe80cc3cc61e48852d14fdcbb5ed97f24a96ee41d5 # new: the power management and PCI inventory entries
 
 # modules: the touch pad engine and its inputs
-src/core/engine/nt/ptp.c src/nt/src/ptp.c 3b87008f9e7b4564f0ff447bd190431c08b0b8a4790dedb70ef3f7ab0ea59f04 pinned-sha256=46ce240232c9a7847f5f5e729c11f3f812203f3011e811ce6e35fc7753c37164 # differs from WINUSB 1.4: traditional scroll default and edge scroll direction, guard pinch, clamp ranges and use Pad Type for button 1, time a touch by the clock of a USB pad, end a contact whose lift was lost
-src/core/engine/nt/ptp.h src/nt/src/ptp.h 893a7f60f5d55cfcbef2972e9c39e79dc3a2d85f95547f8e21ed0c2cfe60471e pinned-sha256=bd4ed7ebd1e0f7f53a5ec88400b5ea5d325525b44bb59ea7889385aa3d34843c # NT engine host query and HID button features
+src/core/engine/nt/ptp.c src/nt/src/ptp.c 3b87008f9e7b4564f0ff447bd190431c08b0b8a4790dedb70ef3f7ab0ea59f04 pinned-sha256=053351f99ddfb82e6b892635b47abaa2b8bfed1576df8e86d8e1120da63728f5 # differs from WINUSB 1.4: traditional scroll default and edge scroll direction, guard pinch, clamp ranges and use Pad Type for button 1, time a touch by the clock of a USB pad, end a contact whose lift was lost
+src/core/engine/nt/ptp.h src/nt/src/ptp.h 893a7f60f5d55cfcbef2972e9c39e79dc3a2d85f95547f8e21ed0c2cfe60471e pinned-sha256=e7ffef3d62c6e6907c1413bc8b45e8b4f3d506f88ad90c55000ea76a6ebb0b2b # NT engine host query and HID button features
 src/common/winusbnt/acpi.h src/nt/src/acpi.h 3c5cbf927893ff139a1d0953d6fda0b727048f6c1878c6cbac7a33bc6eb9fb7f # adapted for I2C and HID WDM
 src/common/winusbnt/aml.h src/nt/src/aml.h 052a07f5c4055e3a9a7c2aa6671785f3b1ed9f1f1f45bd971bdc236dcd960189 # differs from WINUSB 1.4: bounded namespace paths, PCI namespace routing and initialized AML restriction scopes
 
 # modules: HID over I2C (src/i2c/i2chidnt)
-src/core/i2chid/nt/i2chid.c src/nt/src/i2chid.c 5797421400b1e98906f6d8effddb20fe1244067e37dbe95d51a1a671c4c959a2 pinned-sha256=5887b5d3a203d5494e5db227c311f2cc7e254a267554277338900510ed93f844 # NT I2C touch, read the Pad Type feature
+src/core/i2chid/nt/i2chid.c src/nt/src/i2chid.c 5797421400b1e98906f6d8effddb20fe1244067e37dbe95d51a1a671c4c959a2 pinned-sha256=cc5b879fe4ff3d3dc54f53200c5ad0c5b842290fa2f0464e2947dc68b9ce1964 # NT I2C touch, read the Pad Type feature
 src/i2c/i2chidnt/i2clegacy.c src/nt/src/i2clegacy.c 7e144e27622c7f1933082d168d9c2604d5cdea7f8ccc994132c2579a48bf4835 # record 0004 I2C split
 src/i2c/i2chidnt/i2cctrl.c src/nt/src/i2cctrl.c 6faf8134a26b17273c11054d022b9aad38d50c772a2fd26d6a3cfb922680b096 # record 0004 I2C split; the controller and AML locks are synchronization events, which NT 3.1 accepts
 src/core/i2chid/nt/i2chid.h src/nt/src/i2chid.h 575af69642ec1a6848deebadf8c73921386274f9e2006677cd1c3ea2528988b7 pinned-sha256=050c86090b9846982274c6f0eae3dc93eb520d7e848c5ac955eb3d54e6de5e3e # NT I2C touch
@@ -41,24 +41,24 @@ src/i2c/i2chidnt/i2cbus.h src/nt/src/i2cbus.h 118b6a88a0a70050a5dc504b7e57ee2b97
 src/i2c/i2chidnt/gpio.h src/nt/src/gpio.h c6fa85c1118a6d0f1261443e9d3d4e0f045a9e3b914436800328961e17e7893b # differs from WINUSB 1.4: declare the default GPIO memory policy and NT claim callback
 
 # modules: SMBus touch pads
-src/core/smbus/nt/smbtp.c src/nt/src/smbtp.c bd3bf7f11d91e398ee1fdd6e812d88477cf99926da0c2dce8b99cb369a6d44c4 pinned-sha256=596121d899d888b8658cebdc53b815674fd142b72601aecc964a4284526a02ac # differs from WINUSB 1.4: suspend, resume, ownership, split pad failure return, WDM mouse PnP IDs and pinch
+src/core/smbus/nt/smbtp.c src/nt/src/smbtp.c bd3bf7f11d91e398ee1fdd6e812d88477cf99926da0c2dce8b99cb369a6d44c4 pinned-sha256=955fabc310adf87225f1eea86150d104084e07a20c7e680549c118716fddf8f5 # differs from WINUSB 1.4: suspend, resume, ownership, split pad failure return, WDM mouse PnP IDs and pinch
 src/core/smbus/nt/smbus.c src/nt/src/smbus.c 07e259ceea6813b1ccb73db2bd7efc33fa6a03a7a5dfe8c06f2caf3d6dc4fd27 # differs from WINUSB 1.4: resume, transfer cleanup and split host resource claims
-src/core/smbus/nt/smbtp.h src/nt/src/smbtp.h 4da085940c8e1b694c76c1c440144ff09007b073e64f7c7818f749d507258a49 pinned-sha256=97ccaa92d99893125d712c144caa36339fe87be8e504607bceeba4df7b269388 # differs from WINUSB 1.4: power, resource claim and pad callbacks and WDM mouse PnP IDs
-src/core/smbus/nt/smbtpdec.c src/nt/src/smbtpdec.c f4ad441a443b2273758f4a9fbf3018d76941ee04c0f5211ec47d7efeda33477a
+src/core/smbus/nt/smbtp.h src/nt/src/smbtp.h 4da085940c8e1b694c76c1c440144ff09007b073e64f7c7818f749d507258a49 pinned-sha256=77f39d32d6935a07c9ac4c58f52dcf70366d0c88ab3ce71a95579c38aeab6867 # differs from WINUSB 1.4: power, resource claim and pad callbacks and WDM mouse PnP IDs
+src/core/smbus/nt/smbtpdec.c src/nt/src/smbtpdec.c f4ad441a443b2273758f4a9fbf3018d76941ee04c0f5211ec47d7efeda33477a pinned-sha256=e383f70732d1ddbf9f426d9dcc8ba483a49936b20e2f7394e814c799436b6820
 
 # modules: PS/2 touch pads
-src/core/ps2/ps2.c src/nt/src/ps2.c 56a24775d1f5fb4e707fecc04b8d7125451614ed7d0503cd77ce6a51b35da44d pinned-sha256=899a21b65c5b13ab7c448d5dced7949d7ef7163342f72a41f6566a785ab95c83 # NT pad decoder split; the Status stick row (record 0013, section 14)
-src/core/ps2/synaptics.c src/nt/src/synaptics.c 178af9344bc6819e27b5d4b0fe2c966b9078eebe103d4b458566b024753e8c3d pinned-sha256=1223fc35b71201b05faf13de4742f0641ff4fa99c3f50fdc14e984511ede2c78 # split from src/core/ps2/ps2.c; the Status stick row (record 0013, section 14)
+src/core/ps2/ps2.c src/nt/src/ps2.c 56a24775d1f5fb4e707fecc04b8d7125451614ed7d0503cd77ce6a51b35da44d pinned-sha256=84031412a1ddeb325741b2facda60383f37857cbfdbc93cc0878a49121ba5e3b # NT pad decoder split; the Status stick row (record 0013, section 14)
+src/core/ps2/synaptics.c src/nt/src/synaptics.c 178af9344bc6819e27b5d4b0fe2c966b9078eebe103d4b458566b024753e8c3d pinned-sha256=76b3a736865c0629d92043c78c07cefa5874471ce48e725fdf6dc86e6416ef36 # split from src/core/ps2/ps2.c; the Status stick row (record 0013, section 14)
 src/core/ps2/elan.c src/nt/src/elan.c 8c6e443a74c59fa14efee9e8c6ca4fc28743162f84e6825139271c40bfb00113 pinned-sha256=77c4e4d20e96032c0fa022d98128d0260305ae691013958a9fe43e35b72215c9 # split from src/core/ps2/ps2.c
 src/core/ps2/elan-stick.h src/nt/src/elan-stick.h e3026f966b5f1df7470added34fb41a177c0aeb60030accb79744972b627dc52 # shared ELAN stick packet decoder
-src/core/ps2/alps.c src/nt/src/alps.c a3b0857d7db166468053cc43ca712deb5444ab6fd7b3eac3d2e26b13cdadd9b3 # split from src/core/ps2/ps2.c
+src/core/ps2/alps.c src/nt/src/alps.c a3b0857d7db166468053cc43ca712deb5444ab6fd7b3eac3d2e26b13cdadd9b3 pinned-sha256=ccbbbb65b40809fd564a2a62561270c5f358b94c36dc2d52eed3cac027a5bc10 # split from src/core/ps2/ps2.c
 src/core/ps2/alps_v3.c src/nt/src/alps_v3.c 2686e4b3e609e3851655359a8ecf6576f254af1594bb0c177b41e42cc58296bb # split from src/core/ps2/ps2.c
 src/core/ps2/alps_v7.c src/nt/src/alps_v7.c e38464b879b4232d579c84b98d9c4aa28f9417557f3108ba14408c3d74865715 # split from src/core/ps2/ps2.c
-src/core/ps2/alps_v1.c src/nt/src/alps_v1.c a7b3815d3a511dbeade65c534ccd41c3417d4f19927dd3a462cc6cfc49e881aa # record 0027 family entry points
+src/core/ps2/alps_v1.c src/nt/src/alps_v1.c a7b3815d3a511dbeade65c534ccd41c3417d4f19927dd3a462cc6cfc49e881aa pinned-sha256=bae0803f83a7c66fabcd603ebadfa3848d641f97c561bf6e00d2b320f9aeaa4b # record 0027 family entry points
 src/core/ps2/alps_v4.c src/nt/src/alps_v4.c 681da3c8c386d0c0a731407b7fd60e8591ac42415fd38f8c3be8f4622fe1c4b1 # record 0027 family entry points
-src/core/ps2/alps_v6.c src/nt/src/alps_v6.c ab642e637337b514a3b69c280c44ca0d09737bda26d969c2c4872abc35ecb296 # record 0027 family entry points
+src/core/ps2/alps_v6.c src/nt/src/alps_v6.c ab642e637337b514a3b69c280c44ca0d09737bda26d969c2c4872abc35ecb296 pinned-sha256=f8ef1c56c895125c5e400afd14ae62a7a405c200b9904374cc8c527bd77dfd35 # record 0027 family entry points
 src/core/ps2/alps_v8.c src/nt/src/alps_v8.c a2fd5e8283938d3859821792b2cade48d0df5aa91df6db2c131f2e4fe39498db # record 0027 family entry points
-src/core/ps2/synold.c src/nt/src/synold.c c149c51888964ac974fa0603e4995040ce510d432a24dbae6a904732a297a33e # record 0027 family entry points
+src/core/ps2/synold.c src/nt/src/synold.c c149c51888964ac974fa0603e4995040ce510d432a24dbae6a904732a297a33e pinned-sha256=f77766f5624375d57580ddca4a2ab520b62bdb02038db94e272f5af9ba248b4b # record 0027 family entry points
 src/core/ps2/elan_v1.c src/nt/src/elan_v1.c e7c730b52dade88e727f01fd97cb3d761d606bffb5d69bad16b947126bdacbc0 # record 0027 family entry points
 src/core/ps2/focaltech.c src/nt/src/focaltech.c 5b39bdb43d4043e0f00471b6ae528aaa4f5af91e7c8efb060f22a642c1608e6c # record 0027 family entry points
 src/core/ps2/cypress.c src/nt/src/cypress.c d46184a0274f88e7ddffdd0e3aac868598e4b43c47de2c95946188c83c17db8e # record 0027 family entry points
@@ -68,23 +68,23 @@ src/core/ps2/byd.c src/nt/src/byd.c 120ec9126a67a9a575aa71a535a42d5880dddc01f434
 src/core/ps2/vmmouse.c src/nt/src/vmmouse.c f05c183e9dcc72bb4b4d7c2ca249bc9be22ab82be9becb06f5b67c31bdf5fc13 # record 0027 family entry points
 src/core/ps2/ps2opt.c src/nt/src/ps2opt.c 6306956827acb746b85987ad37bba70762a495c8b01f20360f271bfd377d0870 # record 0027 family entry points
 src/core/ps2/ps2priv.h src/nt/src/ps2priv.h 992a3e853284294da61da8004f6f2ba28ec59eac249e004df3010b4ea0f5b471 # split from src/core/ps2/ps2.c
-src/core/ps2/ps2.h src/nt/src/ps2.h e71850562958a0d3a1c3cdab1a8ae291971c75959edda432735a7a3a81c14593 pinned-sha256=8641b73ad87760e92e98ba9f2f3211d3f01e73fa323f7432b42f2208435863e6 # PS/2 core path; the Status stick row (record 0013, section 14)
-src/nt/ps2/ntps2.c src/nt/src/ntps2.c 221d8d5efae36a821983e565f9dda8922df4a326d96e1dc4088a0cde841d1023 pinned-sha256=240a1bd2a77bfa6061a0c4f024040f9bc265ee78dc92d6ea991c9df4436f12cb # differs from WINUSB 1.4: passive AUX commands and live pad hand-off and PS/2 core paths; the Status stick row (record 0013, section 14)
+src/core/ps2/ps2.h src/nt/src/ps2.h e71850562958a0d3a1c3cdab1a8ae291971c75959edda432735a7a3a81c14593 pinned-sha256=42135a9e04e250ec390f4c3862eac14f61077b7dcec1f3d15630cbb0637919bb # PS/2 core path; the Status stick row (record 0013, section 14)
+src/nt/ps2/ntps2.c src/nt/src/ntps2.c 221d8d5efae36a821983e565f9dda8922df4a326d96e1dc4088a0cde841d1023 pinned-sha256=a35643c22c43a1a35878b7f4197dd6aaaacf6edd413fe2c26ffda98b28b1e917 # differs from WINUSB 1.4: passive AUX commands and live pad hand-off and PS/2 core paths; the Status stick row (record 0013, section 14)
 src/nt/ps2/test/ntdrv.h src/nt/test/host/ntdrv.h d6a08271de34c9abd30c87126cd9f5812a897fdd1eef795d7031cc93eae23930 # test stub for tps2give.c
 
 # host tests (staged under src/nt/test/host)
-src/core/engine/nt/test/tptp.c src/nt/test/host/tptp.c 87c3bc5a3e0dc34933105d0fe857524f28edffcb566fcb53fa2a594b964e7ecd pinned-sha256=c181c8d63dac1b03cd26e4d4876f66bacac50f3ad914d549317577a589a94e4f # NT engine host fixtures
-src/core/ps2/nt/test/tps2pad.c src/nt/test/host/tps2pad.c 458b12896130c56d78a0bfaae98823ca93ab7a2ffc68cecd5fb1f19e0fc33f1a pinned-sha256=5354eaa0580aa4c94f8f0e5b8db354f4084785507a7046673a25be4b7666c40c # NT engine host fixtures and PS/2 core paths
+src/core/engine/nt/test/tptp.c src/nt/test/host/tptp.c 87c3bc5a3e0dc34933105d0fe857524f28edffcb566fcb53fa2a594b964e7ecd pinned-sha256=4b92c1aa0f68d233db4b694814d2982bb370b9d139e303e5d1773fa2a73d3adc # NT engine host fixtures
+src/core/ps2/nt/test/tps2pad.c src/nt/test/host/tps2pad.c 458b12896130c56d78a0bfaae98823ca93ab7a2ffc68cecd5fb1f19e0fc33f1a pinned-sha256=71a30e008971a8b59f420e7936c076ec9809613ca21771f690f33ec505548a96 # NT engine host fixtures and PS/2 core paths
 src/core/smbus/nt/test/tsmbtp.c src/nt/test/host/tsmbtp.c d76288829e7220bafe110a69ff6d89c1fac59bfb1dab1a673e30d0d3fcf9e3c6 pinned-sha256=d76288829e7220bafe110a69ff6d89c1fac59bfb1dab1a673e30d0d3fcf9e3c6
-src/core/smbus/nt/test/tsmbpm.c src/nt/test/host/tsmbpm.c a9990107e933a8565043dd4f1a8f88a539236a3b5f9342a8917dff484c4c88fa pinned-sha256=8ac0cb5caae647c7423cdf23da54ae9d1287991e97adb49c0fa07fa91c3455de # new: host tests for resume and split failure hand-back
-src/core/smbus/nt/test/tsmbown.c src/nt/test/host/tsmbown.c e004285a8834bcb303124ab07f5706d3bd19cbc60ae76646282c301692edc3ba # new: host test for record 0002 section 5
-src/core/i2chid/nt/test/ti2cpm.c src/nt/test/host/ti2cpm.c 4e97f96933c49861eaa23fe6042bda54f1319487693e824972e407e9dbb48021 pinned-sha256=3e3ef4d20da9538658b1fd21b43db84977e5aed10021660971341a97862a72e3 # NT I2C touch
-src/nt/ps2/test/tps2give.c src/nt/test/host/tps2give.c a3be12b64b8929c62bc5398d6bf0a86a0b00498c2f142fe7a91614a92076802d pinned-sha256=486476cf1cdcb2e97b5c33417c435d117e67c6cbdfffdda32d3820b86e7aa7fb # host checks of boot give-back and live AUX hand-off and PS/2 core paths
+src/core/smbus/nt/test/tsmbpm.c src/nt/test/host/tsmbpm.c a9990107e933a8565043dd4f1a8f88a539236a3b5f9342a8917dff484c4c88fa pinned-sha256=4fa53d8e1e092c8f77b5155188bdf25a64ff21882f0583d6402f29ca80f121a1 # new: host tests for resume and split failure hand-back
+src/core/smbus/nt/test/tsmbown.c src/nt/test/host/tsmbown.c e004285a8834bcb303124ab07f5706d3bd19cbc60ae76646282c301692edc3ba pinned-sha256=cd948f748197ae576f8dc9232ae370bf35c5c5be72bf4d84bc154e44ab616041 # new: host test for record 0002 section 5
+src/core/i2chid/nt/test/ti2cpm.c src/nt/test/host/ti2cpm.c 4e97f96933c49861eaa23fe6042bda54f1319487693e824972e407e9dbb48021 pinned-sha256=5b76b21af657937cf8156f74abd584596fd5bd80e6a52313d05678249d124dd9 # NT I2C touch
+src/nt/ps2/test/tps2give.c src/nt/test/host/tps2give.c a3be12b64b8929c62bc5398d6bf0a86a0b00498c2f142fe7a91614a92076802d pinned-sha256=121851878128d29d222a08c18adb7430ae49f80443bcf3d83a0843ee3236dca2 # host checks of boot give-back and live AUX hand-off and PS/2 core paths
 src/common/winusbnt/pcibar.h src/nt/src/pcibar.h 26d267581c65e1e5602e01445bab639dd6bfd21087df4e8187dbb781aaf1132e # helper for PCI resume
-src/core/hid/nt/test/thidin.c src/nt/test/host/thidin.c 277cacfb2628fbcd756506b95bde3ce575ab5f5bd516c8b4ec10accef6c9b582 pinned-sha256=d7f4e0648a766a614be768e1461dc5258d87c7e5fbd105057a92fe25d8165c2a # NT I2C touch host
+src/core/hid/nt/test/thidin.c src/nt/test/host/thidin.c 277cacfb2628fbcd756506b95bde3ce575ab5f5bd516c8b4ec10accef6c9b582 pinned-sha256=153bb10261ac8df2a563a0c6aacc4243df8ace9af9c1ce6d737e1c6ab4441d32 # NT I2C touch host
 src/nt/padif.h src/nt/src/padif.h 0bf44407d280075bbca96f7348b7bb2adace1ba352f39f8b87e99194f9fe97d6 pinned-sha256=0bf44407d280075bbca96f7348b7bb2adace1ba352f39f8b87e99194f9fe97d6 # new: versioned pad interface and state table contract
 src/host/nt/platsmb.h src/nt/src/platsmb.h ea5e9fc9912d73747ab2a2dd58d8bc9394a8731632e251bc27e383e02db4b81b # new: SMBus claim initialization
-src/nt/test/tpadif.c src/nt/src/test/tpadif.c 6891ced8690ab4baef4c772b6aa501642c25adc226310bfb88a0fac9c4d1dd3d pinned-sha256=8cd5864b3a2613e6d7e3b90cda456705e881962df47665d9be9319f8e356eba2 # new: split pad interface fixture
+src/nt/test/tpadif.c src/nt/src/test/tpadif.c 6891ced8690ab4baef4c772b6aa501642c25adc226310bfb88a0fac9c4d1dd3d pinned-sha256=d0f5e454f1b562e2b6a261ad6df6d05a45a603e698414618759d8b58a8833426 # new: split pad interface fixture
 
 # Additional input fixture files
 src/core/smbus/nt/smbpci.h src/nt/src/smbpci.h b4d317e5514fef10af7b0fc2c2eb75e7412040e3c29b2a334f8a5fb570d39ff9 # new for RDCSMB WDM
@@ -92,13 +92,13 @@ src/i2c/i2chidnt/lpssids.h src/nt/src/lpssids.h 0ed1d2e4817776ebc847e652ed95240c
 src/i2c/i2chidnt/dwi2cids.h src/nt/src/dwi2cids.h 073d23a63e9febde5b5bbb39427019b6d3b0c9a5ebbbd155b13f335b50f149e5 # new: DesignWare and HID WDM
 src/core/i2chid/nt/test/ti2cstart.c src/nt/test/host/ti2cstart.c ebbbc3361958d6be71e3d92e486fcf571a1dbbd46bed3951a15ac4e25a426c10 pinned-sha256=5dfaf79d776f8206980dbdcdd33c8136a6eab5d55b681bd1e624182dc71e633d # NT I2C touch host
 src/host/nt/ntdrv.h src/nt/src/ntdrv.h 59ca8ffc0c1dc7e6d191f2969d773651e36409962fee34e820304b760b237e94 # input fixture dependency at the move
-src/nt/img_ps2.c src/nt/src/img_ps2.c 8dfb659c9dc89b0795e804d63940df9e7172d1545770e772940d81d0e3b423e3 pinned-sha256=d8dc6bdf351d6190d960731efa95bd4714c20f9ec67f57fe39c5bceb98fe8ea5 # input fixture dependency at the move
-src/nt/img_smb.c src/nt/src/img_smb.c 1a1dc6a7787b0594438401289d781d4a70991e1ad356e90ed4e68f02e4d9ccce pinned-sha256=353606761c7186cebafb27bcb96c80940f3c0725e75bc14bb4484715ac001c16 # input fixture dependency at the move
+src/nt/img_ps2.c src/nt/src/img_ps2.c 8dfb659c9dc89b0795e804d63940df9e7172d1545770e772940d81d0e3b423e3 pinned-sha256=92c228f7a9bf0549b542c4826df9a0a7f02f50082d2a303d54844ff4e9bc62c4 # input fixture dependency at the move
+src/nt/img_smb.c src/nt/src/img_smb.c 1a1dc6a7787b0594438401289d781d4a70991e1ad356e90ed4e68f02e4d9ccce pinned-sha256=0727d5eaf4471db3118bf24bebd61718e2f9ee363efae6637ec83c53c1f9b7ee # input fixture dependency at the move
 src/nt/ntservice.c src/nt/src/ntservice.c e43d8eb2f83a6bbb3d8c111a53ae98c46c4b9674e9f496ca2c7ade13a94118cf # input fixture dependency at the move
-src/nt/ntinput.c src/nt/src/ntinput.c 4d3861991665084754e9a3445dfd436413a4b80ab40a5494610ccf1684f1aa87 pinned-sha256=d69dd2e4d372a9068a09479f08d94941f2479f3b2fa99e4e5e89d625f38a7bc2 # keyboard route query and RDCTSER port lifetime
+src/nt/ntinput.c src/nt/src/ntinput.c 4d3861991665084754e9a3445dfd436413a4b80ab40a5494610ccf1684f1aa87 pinned-sha256=51d251d4216396bed584c31f17d1c755a9e3d1e0c060b33ac4b4db43d314cb5c # keyboard route query and RDCTSER port lifetime
 src/nt/padif.c src/nt/src/padif.c 7819f138ce69730ed3cb24b0de593645a9b5a03f813b05abcfa81e91545832e2 # input fixture dependency at the move
-src/nt/test/tinputops.c src/nt/src/test/tinputops.c fb8ee73b01b619ca4935a60288f3179a080d48e26f13024ae3fca16879fd7c40 pinned-sha256=da1da275d74ff7ad55b4171c032c685a88b1b16de73dff861f8e0cdd984fdfd3 # input fixture dependency at the move; mouse-only class settings fixture
-src/nt/test/thidiimg.c src/nt/src/test/thidiimg.c 156e197258307aade406cf497b5416f183852f55297e8d9359678dfaaffd6da1 pinned-sha256=df9fbd9a3db4968685e30585c1230c1434a3242d10d2f487e18dd0d7724dab21 # input fixture dependency at the move
+src/nt/test/tinputops.c src/nt/src/test/tinputops.c fb8ee73b01b619ca4935a60288f3179a080d48e26f13024ae3fca16879fd7c40 pinned-sha256=d93eb4a630920f829cc08a8042f0c2b9c719d21c3a408161c96940e3ee5d9ee2 # input fixture dependency at the move; mouse-only class settings fixture
+src/nt/test/thidiimg.c src/nt/src/test/thidiimg.c 156e197258307aade406cf497b5416f183852f55297e8d9359678dfaaffd6da1 pinned-sha256=73505e5f62bb64b6cca85b9d78e58d173687f1b381dd874227dc55c1686b0d96 # input fixture dependency at the move
 
 # Entry, relocation boot, driver reference and WDM lifecycle fixture inputs
 src/host/nt/ntos.c src/nt/src/ntos.c 601b9a5cd1673978e7b66b689deb37b7a6c8cdddf16df72f80b2609f7eecba49 # platform configuration table
@@ -114,22 +114,22 @@ src/host/nt/wdm/wdmids.c src/nt/src/wdm/wdmids.c c0c3c309daed2030ef5c5ab53fea0c6
 src/host/nt/wdm/wdmmain.c src/nt/src/wdm/wdmmain.c 1cd8bd19547b5f6125c0877b6bc856f72ec51a6f1bb6d290707d8cb09f0cd40f # move host fixture input
 src/i2c/i2chidnt/gpio.c src/nt/src/gpio.c 8259f24e33b0e77aa172c6be251bed1e8287f3bc9fe2027750cd5513ac4f00dc # move host fixture input
 src/i2c/i2chidnt/gpiotab.h src/nt/src/gpiotab.h 4dd19c9c789ef76bb18bf032c0fed8f4bf0ef2b27fd20ab67fe79c786c7ba423 # move host fixture input
-src/nt/wdm/wdmhidi.c src/nt/src/wdm/wdmhidi.c 42e4bde21002f3553908abd098068e965e1ddfde91cdec6ca49f600ce2319b80 pinned-sha256=0b0f36f7c504f64dedbc68f5a943b15d9c6190101c13b58050062b1479271de2 # move host fixture input
-src/nt/wdm/wdmps2.c src/nt/src/wdm/wdmps2.c 60e3ccad7be719c3acd3bcc82439e52243af3bcb4cbb81413e4cf7188e409af8 pinned-sha256=a67c932e7fbafab319aa0de4570875e4e0ce48dcdec35ce656f1989778a0ef14 # move host fixture input and PS/2 core paths; the Status stick row (record 0013, section 14)
-src/nt/wdm/wdmsmb.c src/nt/src/wdm/wdmsmb.c a13c1e47b0f024879b2ea626ef0e53b1d7c83978a0ba285ee911b15e1fcbf634 pinned-sha256=ef803bdecafdecb185cb0e5b633f177d82a8d720aa48a75c88bb858b5e66da54 # move host fixture input with mouse PnP notification and keyboard child
-src/nt/test/twdm.c src/nt/src/test/twdm.c 5d258a113cbd9fe0150fbe258df631ed356e0f0ff31b04248446436ee9d6fe9c pinned-sha256=bd3a163e218268a8518c0f950ca68051571daf44b881cee2e2f94fd81ecc39d1 # move host fixture input with mouse notification and pinch tests; the Status stick row (record 0013, section 14)
+src/nt/wdm/wdmhidi.c src/nt/src/wdm/wdmhidi.c 42e4bde21002f3553908abd098068e965e1ddfde91cdec6ca49f600ce2319b80 pinned-sha256=51594dd803fde6c1f1f1497ef0239a23a5311fa3251124e4bd90941c28863158 # move host fixture input
+src/nt/wdm/wdmps2.c src/nt/src/wdm/wdmps2.c 60e3ccad7be719c3acd3bcc82439e52243af3bcb4cbb81413e4cf7188e409af8 pinned-sha256=5faf9583f01e4fcc86407f749efd7d9b0cfe4f0e9e223ab8298286ed1769126a # move host fixture input and PS/2 core paths; the Status stick row (record 0013, section 14)
+src/nt/wdm/wdmsmb.c src/nt/src/wdm/wdmsmb.c a13c1e47b0f024879b2ea626ef0e53b1d7c83978a0ba285ee911b15e1fcbf634 pinned-sha256=6d19021e2827cd6007edf73f1a5c9366ea6f21df074a9fbfee572224d64a9975 # move host fixture input with mouse PnP notification and keyboard child
+src/nt/test/twdm.c src/nt/src/test/twdm.c 5d258a113cbd9fe0150fbe258df631ed356e0f0ff31b04248446436ee9d6fe9c pinned-sha256=11201dc7b9ee18459833ac7bd8b8951a4bb9b204191228b93a36a83feaa71043 # move host fixture input with mouse notification and pinch tests; the Status stick row (record 0013, section 14)
 src/nt/test/twdmi2c.inc src/nt/src/test/twdmi2c.inc 87187692a03a2b4ba9ff8029031f4dc403d00faef3d3a9ac6efc144b49163a03 pinned-sha256=301afd7febe3596af3a9bc0c3885e9c6ddf97e7374315838a6dc6166a394dfba # move host fixture input
 src/nt/test/tentry.c src/nt/src/test/tentry.c 3ddb7d881269775492710dcc791327edd7c94ba31b4e72f943e383f4168c8096 # move host fixture input
 src/nt/test/tbootimg.c src/nt/src/test/tbootimg.c de59744f5d2594308bf711e750e9f35e389bc9644f9634e0593c388181c3717f # move host fixture input
 src/nt/test/trefdriver.c src/nt/src/test/trefdriver.c 9124827ca2cee7514f9a033343c2ec7c1eef32f252dbe817c18973aabf95c0a2 # move host fixture input
 
 # I2C touch host and portable core (preserve their include paths).
-src/core/touch/host/touchhost.c src/core/touch/host/touchhost.c cb28f3acfe916d0736ebaa439e0fc4998bb924fe2052579e696ff37c9b597fa7 pinned-sha256=bf104389ddd7c4a85c9494d2a8023596a2e10fdd379929e1fac24dee184be373 # I2C touch
-src/core/touch/host/touchhost.h src/core/touch/host/touchhost.h 37d230769ddb25b69a31c50cce3dc8b4db2777b730d3f26d73c7a4b736f3b460 pinned-sha256=21a6c5c746520c1048575d4128994000132db5b55de9a6e7fc33ecc56a9cce26 # I2C touch
-src/core/touch/core/twhid.c src/core/touch/core/twhid.c d6d60d4212e57b3a5893926433edafb365d27ce62e94607bd6076fc1e37089ff # I2C touch host
+src/core/touch/host/touchhost.c src/core/touch/host/touchhost.c cb28f3acfe916d0736ebaa439e0fc4998bb924fe2052579e696ff37c9b597fa7 pinned-sha256=78c9bc2d3a98fda3d9696e5ef3567822624950cc2488cfd81a49fb0dfec4f256 # I2C touch
+src/core/touch/host/touchhost.h src/core/touch/host/touchhost.h 37d230769ddb25b69a31c50cce3dc8b4db2777b730d3f26d73c7a4b736f3b460 pinned-sha256=97d301732393bf32ca777986ccb078341cdb09f02e8243bbd2a37203fb8d09f9 # I2C touch
+src/core/touch/core/twhid.c src/core/touch/core/twhid.c d6d60d4212e57b3a5893926433edafb365d27ce62e94607bd6076fc1e37089ff pinned-sha256=c5cc4e0d4eb5ff436e089e246d8cc09870cbec1ad72a4862d07e0bab1a21cee3 # I2C touch host
 src/core/touch/core/twgest.c src/core/touch/core/twgest.c 70a19c0e7cc9ae60ae04d2d885468b8237b1bb69191d478899d9c480e9aa6ad2 # I2C touch host
 src/core/touch/core/twcfg.c src/core/touch/core/twcfg.c 982eb4be4c1ebcecf331540d1a359e5e93716c2555de735caad63d3a84b5c3c4 # I2C touch host
-src/core/touch/core/twcore.h src/core/touch/core/twcore.h 75b06be872579c69cac06603a59205819d2e5934302498710b5db9bdcb8a2d06 pinned-sha256=c66dd0be9c073489dcea1cf5f357f8ebb1df64d97004d190c962b35e8e0d4096 # I2C touch host
+src/core/touch/core/twcore.h src/core/touch/core/twcore.h 75b06be872579c69cac06603a59205819d2e5934302498710b5db9bdcb8a2d06 pinned-sha256=d99d77d05d078d7e83643758f338258f760981fdc0010ea876ee2da64fb4fdb0 # I2C touch host
 src/core/touch/core/twproto.h src/core/touch/core/twproto.h 70dd707c668ec82f9c0d373ef2dd29e0904e700ad70f078319d2b78aa44c1eab # I2C touch host
 src/core/calib/calib.c src/core/calib/calib.c b614e00a0d21c0d92685f67c972c2bc2ea90d90ec2abbb4412e201401aa2f304 # I2C touch calibration
 src/core/calib/calib.h src/core/calib/calib.h d9b8e03d2393a62685de514e8889a0dc54540dde3d6bdb60926fb1db3a32e1cd # I2C touch calibration
@@ -154,9 +154,9 @@ src/core/ps2/tpoint.h src/nt/src/tpoint.h 40dab8fb9a9cb53111a9ae40b9f3cd219ada7f
 src/core/smbus/rmif03.h src/nt/src/rmif03.h fb0c59a55f40da5aa1a06341d5e5529737e5f5e10d2093f879d0e2d69f2f962d # local SMBus source
 src/core/smbus/rmif03.c src/nt/src/rmif03.c 6b6ee165a9429c0899aeccfedb0d4b37dbc3bf68ab0a6c51e3eaca69694e4906 # local SMBus source
 src/core/ps2/stickscroll.h src/nt/src/stickscroll.h ad5399289c4d72d4ec551aabb004aaecbc92041fd43c291fb54a036aad114af1 # local PS/2 source
-src/core/ps2/tpguest.h src/nt/src/tpguest.h a1a2618916e88f0e217d265a80e73efcd5d42a52ecc019545c3e9b1ae81d6c22 # local PS/2 source
-src/core/ps2/tpguest.c src/nt/src/tpguest.c 3d9826f733a07912c1949cab7e0913735bc56d98a0c8b005fea0cab3d975d55b # local PS/2 source
-src/core/ps2/ntwireclock.h src/nt/src/ntwireclock.h 1f2229d4622f4f654f97a1b398f00491bf48cc187b5a60cd347ffbffecec953e # arrival clock for PS/2 adapters
+src/core/ps2/tpguest.h src/nt/src/tpguest.h a03c8c94cf7601320105b353720aeb1e3db731407467a0d434c598302ef9c2e7 # local PS/2 source
+src/core/ps2/tpguest.c src/nt/src/tpguest.c 8f157e8cf98cc61ac1e398a1b8487322850edff7606f8e83edf560860be74049 # local PS/2 source
+src/core/ps2/ntwireclock.h src/nt/src/ntwireclock.h 1d00874a259bdbd7c2abd2c445bdb0a81e5669a86556293fff38839123d9305d # arrival clock for PS/2 adapters
 
 # Headers used by the pinned NT interfaces
 include/plat_types.h src/nt/src/plat_types.h d97d4ed56f3ef0d5e8994a06538c6fb1f7f23814c08e4da5ec03c1f0a7246e2e # platform interface
@@ -172,12 +172,12 @@ include/i2c/nt/i2copen.c src/nt/src/i2c/nt/i2copen.c 0178f103c24296729547dc4a3ad
 include/i2c/9x/acpi_ident.h src/nt/src/i2c/9x/acpi_ident.h 75a0be028c1115c9b4fbf28c9a1cac6b7945f4c80ff4365b2fc48886a162f79f # platform I2C identity reply declarations
 
 # Legacy NT serial touch
-src/nt/img_tser.c src/nt/src/img_tser.c 527a91783a19933892ff5635ecd4ee09eab8710c8878779c5824ff4cd0ac67c6 pinned-sha256=7c3f05433d8fb40dcfab244897f92b8b240df8cee78595815d3c30ea0b08864b # RDCTSER
+src/nt/img_tser.c src/nt/src/img_tser.c 527a91783a19933892ff5635ecd4ee09eab8710c8878779c5824ff4cd0ac67c6 pinned-sha256=e9626f0bb5a24c98129fc74b8124c32dd0f869a38c2b194a7d5c677f419e083f # RDCTSER
 src/nt/rdctser.h src/nt/src/rdctser.h 5227b00d363d5745bd486daf12c9d97042fd8c27da801f995875796d1f9f7b32 pinned-sha256=1693aad8b4c31eef60938aa890fdeefa7ab2fbf489ee2e3ba0a59a915f0dd63f # RDCTSER
 src/nt/twntser.c src/nt/src/twntser.c f1bce2a08b7947445972fc42b2856ce7dbd2cf5fa3bc32f41e6d88287525951e pinned-sha256=ae08876d8c7c59726557953ce14816c1b140c056e765f0eb1c1287664e929126 # RDCTSER
 src/core/touch/core/twser.c src/nt/src/touch/twser.c aa5f3a6f852c240f987e3c80d5876f6e51408167009c15e03d4deca213b429a5 # RDCTSER; differs from TOUCHWIN 1.0: the ELO legacy and PenMount 6000 / 3000 formats (task 8.18)
-src/nt/test/ttser.c src/nt/src/test/ttser.c 8f4d64df8d04d15582e72047e966d857e4ce60edee02fb84b74e3a277c5edf4c pinned-sha256=2ceef148becf12246b4be378d24e47ce6aa82f1a9c169918658291e1ee073b5e # RDCTSER
-src/nt/test/tserstub.h src/nt/src/test/tserstub.h 5505fdc93e3d643efb39a6f83a5ec5a75e6f82a881e0859ee8ef3cacdef3e4d7 pinned-sha256=ca119449db4a5120bc0ff32c014c2788807b98f1f705110327ac9a6afbfa2176 # RDCTSER
+src/nt/test/ttser.c src/nt/src/test/ttser.c 8f4d64df8d04d15582e72047e966d857e4ce60edee02fb84b74e3a277c5edf4c pinned-sha256=6150933026543291df9f6f07ce60001bbf77f5c4c1e98f0bb0eb286757af5abc # RDCTSER
+src/nt/test/tserstub.h src/nt/src/test/tserstub.h 5505fdc93e3d643efb39a6f83a5ec5a75e6f82a881e0859ee8ef3cacdef3e4d7 pinned-sha256=54f9a12e2f95b70dfd81bf4bd42a81f1049a97958e3ac184015568a5dc5e996e # RDCTSER
 src/nt/rdcrefuse.h src/nt/src/rdcrefuse.h 81514454fe56d513b002cb0e7964d39407cd797bbd8b2f0c19f796dd25ff0a8a # RDCTSER
 src/nt/rdcrefuse.c src/nt/src/rdcrefuse.c ec1b2d0a276843f2e5fd9d7f85ce12a2791b35efef5cb24c3ab080d9ccc89321 # RDCTSER
 src/core/diag/rdchdiag.c src/nt/src/diag/rdchdiag.c 2b1f522e7ad7c8e1317da0450e852440bb17aaaf336f6b289ad55eaefc59aa2a # RDCTSER
@@ -185,12 +185,15 @@ src/core/diag/hidlog.c src/nt/src/diag/hidlog.c c837ad28c4712a2d4a147bf74bb4e318
 src/include/rdchdiag.h src/nt/src/rdchdiag.h 4e65b96f88c194acfa8c5bfd3268340e5df39e4a7f7ceaaae7438a78f14bb48f # RDCTSER
 src/core/status/rdchstat.c src/nt/src/status/rdchstat.c 08dbd74fa6501a59065bbe954d42c80bf36870319f40e7bcbbf1c6549e6d44be # RDCTSER
 src/core/status/rdchstat.h src/nt/src/status/rdchstat.h 2a3478a3c4d6433e769f090f81976650cb2d7582f11dd8056a8074136c3b973f # RDCTSER
-src/nt/test/tser.py src/nt/src/test/tser.py c0551bfab7a78bb6729c5e4262acb034c3ad2be3615cf7d969ac97d20ba2f28e pinned-sha256=1a61709bb0ce53038bb519ba1f2f5ebad73944c34ca3036e480cdcdb22a0104b # RDCTSER
+src/nt/test/tser.py src/nt/src/test/tser.py c0551bfab7a78bb6729c5e4262acb034c3ad2be3615cf7d969ac97d20ba2f28e pinned-sha256=532afc44c3b682e9b10404f8cefd4f0c608cf150a41a020961449245878e8ec6 # RDCTSER
 src/nt/tserhost.h src/nt/src/tserhost.h b5d00215909aa908693a72322a37eae54b0f19521b4de2708e010fc42f70a585 # RDCTSER host registry query override
 src/core/i2chid/quirks/i2cquirk.c src/core/i2chid/quirks/i2cquirk.c 1b6cb9e7bff3866299c89c7f9f2cbca639e06ab19670ad9850444f67dc6c6db2 # record 0031 I2C HID quirks
 src/core/i2chid/quirks/i2cquirk.h src/core/i2chid/quirks/i2cquirk.h 427e87e88bdea203eae16e4b72959f2d362e71e353c5422fcf74fbecbc3996d6 # record 0031 I2C HID quirks
 src/core/i2chid/quirks/i2cseq.h src/core/i2chid/quirks/i2cseq.h 0deefbeead322f8d182b990d99a4aed320105538803ad2aeb55d9c87115b66b6 # record 0031 I2C HID quirks
 src/core/i2chid/nt/test/ti2cquirk.c src/nt/test/host/ti2cquirk.c a2755734936d5595a32bad0a479d6e4fea736a7b301621b54835a4e054d17fbf # record 0031 I2C HID quirks
 src/core/i2chid/nt/test/ti2cquirk-plain.inc src/nt/test/host/ti2cquirk-plain.inc c1ba857b0468c0a78053a7c722de9846c2df430ee498b37ce657a12ec0941a52 # record 0031 I2C HID quirks
-src/core/touch/elants/telan.c src/core/touch/elants/telan.c e63fb003dc465eb47ad8897096b9c1e11808fbd3edfb5f305fd73f55ffa0092e # record 0031 I2C HID quirks
+src/core/touch/elants/telan.c src/core/touch/elants/telan.c e63fb003dc465eb47ad8897096b9c1e11808fbd3edfb5f305fd73f55ffa0092e pinned-sha256=de2369aa8a9a113d4d5195536bc41a6e07815098f677d0c14af69719e7b9c597 # record 0031 I2C HID quirks
 src/core/touch/elants/telan.h src/core/touch/elants/telan.h 76927c8db32f34395fb80716263f86c3e1efdd76dd5f4b9975d2c0dad034b91a # record 0031 I2C HID quirks
+src/core/hid/hidlive.h src/nt/src/hidlive.h 75e4bfa47f3c849f8a65ed2e45c42e3768f167a93b7be85ffa7f9df6cd227084 pinned-sha256=c52623f0dc500563b3e6a4f3f11efbec979026b95b639e078144b835f1a19ff1 # live data
+src/core/touch/core/twlive.h src/nt/src/twlive.h 92626c8bd8c33f8a95221417a83fdf0f3764937a663b24a8ed62d735dbb13161 pinned-sha256=43b998579485bb7ab8961fbce26aa2fb85bedf6f212c9a39483dce4d33f8ffb8 # live data
+src/core/status/test/livestub.h src/status/test/livestub.h 928802e5d47ce739de414a2e54f950d5c72ed3077ed629103bbf0495cbf88e2e pinned-sha256=2098597501db7333c1f2b7076e8a12b560fbc16bd047d3ffc4cbf16f021f6336 # live data

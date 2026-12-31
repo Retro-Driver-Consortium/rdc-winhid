@@ -162,28 +162,11 @@ void hid_status_i2c_activity(unsigned slot, u32 pad, u32 screen, u32 pen)
     s->activity[RDCH_ST_KIND_PEN] = pen;
 }
 
-static u32 hid_status_answer(u8 *out, u32 capacity, u32 *written)
+/* With interrupts off. */
+static unsigned hid_status_rows(struct rdch_st_row *rows, u32 now)
 {
-    static struct rdch_st_row rows[HID_STATUS_ROWS];
-    static u8 block[RDCH_ST_HEADER_SIZE + HID_STATUS_ROWS * RDCH_ST_ENTRY_SIZE];
-    static int copying;
     unsigned i, kind, count = 0;
-    u32 f, used, now = plat_ms();
 
-    if (written) *written = 0;
-    f = irq_save();
-    if (hid_snap_closed) {
-        irq_restore(f);
-        return ERROR_NOT_SUPPORTED;
-    }
-    if (!out || capacity < RDCH_ST_HEADER_SIZE) {
-        irq_restore(f);
-        return ERROR_INSUFFICIENT_BUFFER;
-    }
-    if (copying) {
-        irq_restore(f);
-        return ERROR_BUSY;
-    }
     for (i = 0; i < HID_STATUS_SLOTS; ++i) {
         struct hid_status_slot *s = &hid_status_slots[i];
         /* A frame can land after the clock read; an expired stamp is
@@ -215,6 +198,32 @@ static u32 hid_status_answer(u8 *out, u32 capacity, u32 *written)
             vxdcal_status(i, row);
         }
     }
+    return count;
+}
+
+static u32 hid_status_answer(u8 *out, u32 capacity, u32 *written)
+{
+    static struct rdch_st_row rows[HID_STATUS_ROWS];
+    static u8 block[RDCH_ST_HEADER_SIZE + HID_STATUS_ROWS * RDCH_ST_ENTRY_SIZE];
+    static int copying;
+    unsigned count;
+    u32 f, used, now = plat_ms();
+
+    if (written) *written = 0;
+    f = irq_save();
+    if (hid_snap_closed) {
+        irq_restore(f);
+        return ERROR_NOT_SUPPORTED;
+    }
+    if (!out || capacity < RDCH_ST_HEADER_SIZE) {
+        irq_restore(f);
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+    if (copying) {
+        irq_restore(f);
+        return ERROR_BUSY;
+    }
+    count = hid_status_rows(rows, now);
     /* A client offers capture, Save and Reset only when the reply says this
      * image has them: the serial client asks nothing else. */
     if (!hid_status.revision) rdch_st_init(&hid_status, RDCH_ST_F_CAPTURE_ABI);

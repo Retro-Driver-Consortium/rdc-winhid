@@ -6,7 +6,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
+import guard    # noqa: E402  keeps the program away from this PC
 
 
 def main():
@@ -36,6 +40,7 @@ def main():
                        source, re.M | re.S).group().rsplit('\n', 1)[0]
     command = re.search(r'^int cal_command_line\(.*?^\}', source, re.M | re.S).group()
     no_screen = re.search(r'^static int no_touch_screen\(.*?^\}', source, re.M | re.S).group()
+    unavailable = re.search(r'^static const char \*no_calibration\(.*?^\}', source, re.M | re.S).group()
     chooser = re.search(r'^    if \(selected < 0\) \{\n.*?^    \}', source, re.M | re.S).group().replace('goto done;', 'break;')
     first = re.search(r'^            choice = cal_window_choose\(.*?^        \}', source, re.M | re.S).group().rsplit('\n', 1)[0]
     scoped = re.search(r'^        if \(scope && \(!run->root .*?^        \}', source, re.M | re.S).group()
@@ -58,6 +63,9 @@ enum { MB_OK };
 static unsigned dialogs;
 static const char *message;
 static unsigned shown;
+static DWORD windows_version = 5;
+#define GetVersion() windows_version
+UNAVAILABLE_FUNCTION
 void box(const char *text, int flags)
 {
     (void)flags;
@@ -526,6 +534,11 @@ int main(int argc, char **argv)
                 "Calibration is unavailable for this touch screen.");
     ok &= check("Identity refused", initial_identity(CAL_REFUSED), CAL_SKIP,
                 "Calibration is unavailable for this touch screen.");
+    windows_version = 0x1DB10106UL;
+    ok &= check("Identity refused on Windows 7", initial_identity(CAL_REFUSED), CAL_SKIP,
+                "Calibration is unavailable for this touch screen. If Windows reads it as a touch screen, "
+                "calibrate it in Control Panel, Tablet PC Settings.");
+    windows_version = 5;
     identity_scope = "";
     ok &= check("Identity refused in Setup's run", initial_identity(CAL_REFUSED), CAL_SKIP, NULL);
     identity_shown = 1;
@@ -563,6 +576,7 @@ int main(int argc, char **argv)
     harness = harness.replace('BINDING_FUNCTION', binding).replace('SAME_OWNER', same_owner)
     harness = harness.replace('RETRY_BRANCH', retry).replace('SAVE_FINISH', finish)
     harness = harness.replace('CAPTURE_FUNCTION', capture).replace('COMMAND_FUNCTION', command).replace('NO_SCREEN_FUNCTION', no_screen)
+    harness = harness.replace('UNAVAILABLE_FUNCTION', unavailable)
     harness = harness.replace('CHOOSER_BRANCH', chooser).replace('FIRST_BRANCH', first)
     harness = harness.replace('SCOPE_BRANCH', scoped.replace('run->session.identity', 'run->session.identity'))
     watcom = args.watcom.resolve()
@@ -572,10 +586,13 @@ int main(int argc, char **argv)
         env = dict(os.environ, WATCOM=str(watcom), INCLUDE=os.pathsep.join(str(watcom / p) for p in ('h/nt', 'h')),
                    TEMP=folder, TMP=folder, TMPDIR=folder)
         env['PATH'] = str(compiler.parent) + os.pathsep + env['PATH']
+        stand_ins = guard.build(watcom, work)
+
         def compile_fixture(code):
             (work / 'fixture.c').write_text(code, encoding='ascii')
             subprocess.run([str(compiler), '-bt=nt', '-q', '-wx', '-we', '-fe=fixture.exe',
-                            'fixture.c'], cwd=work, env=env, check=True)
+                            'fixture.c', str(stand_ins)], cwd=work, env=env, check=True)
+            guard.check(work / 'fixture.exe')
 
         exe = str(work / 'fixture.exe')
         compile_fixture(harness)

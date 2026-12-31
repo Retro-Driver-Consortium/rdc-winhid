@@ -99,7 +99,7 @@ ULONG RdcGetConfig(const char *N, ULONG D)
     if (strcmp(N, "TouchpadPinch") == 0) return CfgPinch;
     if (strcmp(N, "TouchpadTwoFingerRight") == 0) return CfgTwoRight;
     if (strcmp(N, "TouchpadCornerRight") == 0) return CfgCornerRight;
-    return D;
+    return OsGetConfig(N, D);
 }
 
 static int HasScrollConfig;
@@ -125,10 +125,19 @@ static void chk(int c, const char *what)
 static LONG SumX, SumY, SumW, SumP, MovedHeld;
 static UCHAR Btn, Seq[64];
 static int NSeq;
+#define TRAIL 200
+static LONG Trail[TRAIL][4], Plain[TRAIL][4];   /* everything sent, for Reload */
+static int NTrail;
 
 static void Out(void *Ctx, UCHAR B, LONG Dx, LONG Dy, SHORT W, SHORT P)
 {
     (void)Ctx;
+    if (NTrail < TRAIL) {
+        Trail[NTrail][0] = B;
+        Trail[NTrail][1] = Dx;
+        Trail[NTrail][2] = Dy;
+        Trail[NTrail++][3] = W;
+    }
     SumX += Dx; SumY += Dy; SumP += P;
     SumW += W;
     if ((B & 1) && (Dx || Dy)) MovedHeld += (Dx < 0 ? -Dx : Dx) + (Dy < 0 ? -Dy : Dy);
@@ -797,6 +806,105 @@ static void DetentTime(void)
     chk(clock() - start < CLOCKS_PER_SEC / 2, "arithmetic: large detents take bounded time");
 }
 
+/* Record 0048, section 5: settings changed in the middle of a touch: what is
+   sent up to its end is what it would have been, and the next one has them. */
+static void Reload(void)
+{
+    static const char *const names[] = { "a tap", "a drag", "a scroll", "a pinch", "a held button", "a tap's click" };
+    int kind, run, i, n = 0, zoom = 0;
+    BOOLEAN path = (BOOLEAN)KbdPath;
+    char what[80];
+
+    for (kind = 0; kind < 6; kind++) {
+        for (run = 0; run < 2; run++) {
+            CfgTap = 1;
+            CfgSpeed = 100;
+            CfgAccel = 0;
+            CfgPinch = kind == 3;
+            KbdPath = TRUE;
+            RdcSetSerial += 2;
+            Init(kind == 4 ? PTP_PAD_CLICKPAD : 0);
+            Clear();
+            NTrail = 0;
+            ZoomWheel = 0;
+            memset(Trail, 0, sizeof(Trail));
+#define CHANGE if (run) (CfgTap = 0, CfgSpeed = 400, CfgPinch = 0, CfgAccel = 1, RdcSetSerial += 2)
+            if (kind == 0) {
+                F(1, 1500, 1000, 0, 0, 0);
+                CHANGE;
+                F(1, 1500, 1000, 0, 0, 0);
+                F(0, 0, 0, 0, 0, 0);
+            } else if (kind == 1) {
+                F(1, 1500, 1000, 0, 0, 0);
+                F(0, 0, 0, 0, 0, 0);
+                F(1, 1500, 1000, 0, 0, 0);
+                for (i = 1; i < 30; i++) {
+                    if (i == 15) CHANGE;
+                    F(1, 1500 + 20 * i, 1000 + 9 * i, 0, 0, 0);
+                }
+                F(0, 0, 0, 0, 0, 0);
+            } else if (kind == 2 || kind == 3) {
+                for (i = 0; i < 40; i++) {
+                    if (i == 20) CHANGE;
+                    if (kind == 2) F(2, 1000, 500 + 20 * i, 1600, 500 + 20 * i, 0);
+                    else F(2, 1400 - 20 * i, 1000, 1600 + 20 * i, 1000, 0);
+                }
+                F(0, 0, 0, 0, 0, 0);
+            } else if (kind == 4) {
+                F(1, 1000, 500, 0, 0, 1);
+                for (i = 1; i < 30; i++) {
+                    if (i == 15) CHANGE;
+                    F(1, 1000 + 25 * i, 500 + 7 * i, 0, 0, 1);
+                }
+                F(1, 1725, 703, 0, 0, 0);
+                F(0, 0, 0, 0, 0, 0);
+            } else {
+                F(1, 1500, 1000, 0, 0, 0);
+                F(0, 0, 0, 0, 0, 0);
+                CHANGE;
+                /* within the click: it is a drag still */
+                F(1, 1500, 1000, 0, 0, 0);
+                for (i = 1; i < 10; i++) F(1, 1500 + 30 * i, 1000, 0, 0, 0);
+                F(0, 0, 0, 0, 0, 0);
+            }
+            Idle(600);
+            if (!run) {
+                memcpy(Plain, Trail, sizeof(Trail));
+                n = NTrail;
+                zoom = ZoomWheel;
+            } else {
+                sprintf(what, "reload in %s changes nothing of it", names[kind]);
+                chk((n > 0 || kind == 3) && NTrail == n && !memcmp(Plain, Trail, sizeof(Trail)) && ZoomWheel == zoom &&
+                    (kind != 3 || zoom), what);
+                Clear();
+                F(1, 1000, 1000, 0, 0, 0);
+                sprintf(what, "reload after %s: the next touch has the new settings", names[kind]);
+                chk(S.Speed == 400 && S.Tap == 0 && S.Accel == 1 && S.Pinch == 0, what);
+                F(0, 0, 0, 0, 0, 0);
+                Idle(600);
+                sprintf(what, "reload after %s: and no tap any more", names[kind]);
+                chk(NSeq == 0 && Btn == 0, what);
+            }
+        }
+    }
+    CfgTap = CfgAccel = 1;
+    CfgSpeed = 100;
+    KbdPath = path;
+    /* the first frame behind a change presses the pad's corner */
+    Init(PTP_PAD_CLICKPAD);
+    F(1, 1000, 500, 0, 0, 0);
+    F(0, 0, 0, 0, 0, 0);
+    Idle(600);
+    CfgCornerRight = 0;
+    RdcSetSerial += 2;
+    F(1, 2900, 1950, 0, 0, 1);
+    chk(Btn == 1, "reload before a press: the press has the new settings");
+    F(0, 0, 0, 0, 0, 0);
+    Idle(600);
+    CfgCornerRight = 1;
+    RdcSetSerial += 2;
+}
+
 int main(int argc, char **argv)
 {
     int i;
@@ -911,6 +1019,7 @@ int main(int argc, char **argv)
     ExtremeDetents();
     DetentTime();
 
+    Reload();
     printf("RESULT tptp %s\n", fails ? "FAIL" : "PASS");
     return fails != 0;
 }

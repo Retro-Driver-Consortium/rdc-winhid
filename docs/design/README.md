@@ -49,3 +49,10 @@ record); a record changes nothing until it is agreed.
 | [0039](0039-vmouse-stale-cancel.md) | Windows 98 and Me: VMOUSE.VXD must not cancel an event that is no longer its own (issue 0010) | Proposed |
 | [0040](0040-windows-95-usb-touch-pointer.md) | Windows 95: winhid moves the pointer for USB touch screens | Proposed |
 | [0046](0046-winhid-without-dos.md) | DOS and Windows 1.x to 3.x are out of rdc-winhid | Accepted |
+| [0047](0047-live-input-data.md) | Live input data for the settings window: one read-only call beside Status with the contacts, buttons, motion and counters of each device, collected only while a program asks | Proposed |
+| [0048](0048-settings-without-restart.md) | Settings that take effect without a restart: the request to read them again, the answer that names what still waits, and what each setting needs | Proposed |
+| [0049](0049-settings-window.md) | The RDC WinHID Settings window: a list of devices and pages, live input, settings with pictures, one Apply, drawn by the program on every Windows | Proposed |
+| [0050](0050-install-folder.md) | The folder RDC WinHID is installed in: which can be chosen, how Setup finds it again, and what follows it | Proposed |
+| [0051](0051-repair.md) | Repair: the update of an installation to the version it has, and missing menu items | Proposed |
+| [0052](0052-setup-window.md) | The window of the three Setups: the look of the settings window, its pages, and how each Setup fills it | Proposed |
+| [0053](0053-pad-settings-9x.md) | Drag lock, pinch and pointer acceleration on Windows 95, 98 and Me: the settings of the NT drivers, with the same limits and defaults, and how a pinch presses Ctrl | Proposed |

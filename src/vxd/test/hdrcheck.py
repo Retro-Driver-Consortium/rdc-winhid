@@ -2,9 +2,12 @@
 # core/usb.h lines 293-345 (the HID mouse, gesture engine, ps2tp, kbc and smbtp
 # declarations) with the same text, so the modules include it unchanged.
 # The snapshot path is given on the command line; line endings are ignored.
+import contextlib
+import io
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -28,9 +31,9 @@ def raw_inf_sections(path):
     return sections
 
 
-def touch_defaults():
-    host = (ROOT / "src/core/touch/host/touchhost.c").read_text(encoding="ascii")
-    table = (ROOT / "src/include/touch-settings.tsv").read_text(encoding="ascii")
+def touch_defaults(root=ROOT):
+    host = (root / "src/core/touch/host/touchhost.c").read_text(encoding="ascii")
+    table = (root / "src/include/touch-settings.tsv").read_text(encoding="ascii")
     defaults = {}
     for line in table.splitlines():
         fields = line.split("\t")
@@ -44,15 +47,32 @@ def touch_defaults():
     return {name: defaults.get(name) for name in expected}
 
 
-def check_rdchid_options():
-    host = (ROOT / "src/vxd/platvxd.c").read_text(encoding="ascii")
-    using = (ROOT / "docs/using/rdchid-options.md").read_text(encoding="ascii")
-    path = VXD_INF / "PLATDEV.INF"
+def pad_defaults(root, host):
+    """What the driver works with for a pad's or stick's value that is not there."""
+    table = (root / "src/include/rdchset.tsv").read_text(encoding="ascii")
+    shared = {fields[0]: fields[2] for fields in (line.split("\t") for line in table.splitlines())
+              if len(fields) > 3 and fields[1] == "dword"}
+    reload = (root / "src/vxd/vxdreload.inc").read_text(encoding="ascii")
+    rows = reload.split("hid_sets[] = {", 1)[1].split("};", 1)[0]
+    names = [(name, shared.get(name)) for name in re.findall(r"HID_SET\((\w+),", rows)]
+    names += re.findall(r"\{ RDC_SET_(\w+), [^{}]*, (\w+), HID_SET_\w+ \}", rows)
+    defaults = {name: 0xFFFFFFFF if value == "unset" else int(value, 0) for name, value in names
+                if name.startswith(("Touchpad", "Stick"))}
+    read = set(re.findall(r"\bhid_reg_value\(key, RDC_SET_((?:Touchpad|Stick)\w+),", host))
+    if read != set(defaults):
+        raise ValueError("the driver reads other pad and stick values than its Reload")
+    return defaults
+
+
+def check_rdchid_options(root=ROOT):
+    path = root / "src/vxd/inf/PLATDEV.INF"
     try:
+        host = (root / "src/vxd/platvxd.c").read_text(encoding="ascii")
+        using = (root / "docs/using/rdchid-options.md").read_text(encoding="ascii")
         key = r'hklm,"software\rdc\winhid",'
-        documented = (ROOT / "docs/using/winhid-touch-i2c.md").read_text(encoding="ascii")
+        documented = (root / "docs/using/winhid-touch-i2c.md").read_text(encoding="ascii")
         values = {}
-        for name, default in touch_defaults().items():
+        for name, default in touch_defaults(root).items():
             if default is None or ("\x60%s\x60" % name) not in documented:
                 raise ValueError("missing touch default or documentation for " + name)
             values[name.lower()] = default
@@ -69,6 +89,12 @@ def check_rdchid_options():
                        if name != "winhid.touch.addreg" for row in rows)):
             raise ValueError("move-check INF must write exactly the touch defaults")
         values.update(debuglevel=1, ps2poll=0)
+        for name, default in pad_defaults(root, host).items():
+            said = "unset" if default == 0xFFFFFFFF else str(default)
+            entry = re.search(r"^- [^\n]*\x60%s\x60[^\n]*(?:\n  [^\n]*)*" % name, using, re.M)
+            if not entry or not re.search(r"\x60%s\x60 %s\b|\x60%s\x60[^.:]*, %s\)" % (name, said, name, said), entry[0]):
+                raise ValueError("missing or wrong default in the documentation of " + name)
+            values[name.lower()] = default
         for setting in ("Options", "DebugLevel", "Ps2Poll"):
             if ('vmm_reg_query(key, "%s"' % setting not in host
                     or "\x60%s\x60" % setting not in using):
@@ -85,7 +111,7 @@ def check_rdchid_options():
             ("RDCSMBD.INF", "system", (r"pci\cc_0c05",), "smbus touch pad controller (rdc)"),
         ]
         for filename, device_class, ids, description in packages:
-            path = VXD_INF / filename
+            path = root / "src/vxd/inf" / filename
             sections = raw_inf_sections(path)
             files = ["rdchid.vxd"]
             install_rows = ["copyfiles=rdc.copy", "addreg=rdc.device,winhid.settings"]
@@ -137,6 +163,45 @@ def check_rdchid_options():
     print("RDCHID INF check: 2 device bindings and %d no-clobber defaults passed"
           % (len(packages) * len(expected)))
     return 0
+
+
+def altered():
+    """Copies of the files with one fault each: every one must be refused."""
+    files = ("src/vxd/platvxd.c", "src/vxd/vxdreload.inc", "src/vxd/inf/PLATDEV.INF", "src/vxd/inf/RDCMOU.INF",
+             "src/vxd/inf/RDCSMBD.INF", "src/core/touch/host/touchhost.c", "src/include/touch-settings.tsv",
+             "src/include/rdchset.tsv", "docs/using/rdchid-options.md", "docs/using/winhid-touch-i2c.md")
+    row = 'HKLM,"Software\\RDC\\WinHid",'
+    faults = [
+        (inf, old, new) for inf in files[3:5] for old, new in (
+            (row + "TouchpadAccel,3,01,00,00,00\n", ""),
+            (row + "TouchpadTapTime,3,2C,01,00,00", row + "TouchpadTapTime,3,FA,00,00,00"),
+            (row + "StickSpeed,3,FF,FF,FF,FF", row + "StickSpeed,3,00,00,00,00"),
+            (row + "TouchpadTap,3,", row + "TouchpadTap,1,"))
+    ] + [
+        (files[1], "HID_SET(TouchpadPinch, HID_SET_NOW),", ""),
+        (files[1], "RDC_SET_TouchpadTapTime_MAX, 300,", "RDC_SET_TouchpadTapTime_MAX, 250,"),
+        (files[7], "StickResetCheck\tdword\t1", "StickResetCheck\tdword\t0"),
+        (files[8], "\x60TouchpadSwipe\x60 1", "\x60TouchpadSwipe\x60 0"),
+    ]
+    texts = {name: (ROOT / name).read_text(encoding="ascii") for name in files}
+    missed = 0
+    with tempfile.TemporaryDirectory(prefix="rdchid-inf-") as folder:
+        root = Path(folder)
+        for name, text in texts.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="ascii")
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            if check_rdchid_options(root):
+                raise ValueError("the copies do not pass unchanged")
+            for name, old, new in faults:
+                if texts[name].count(old) != 1:
+                    raise ValueError("%s: expected once: %s" % (name, old))
+                (root / name).write_text(texts[name].replace(old, new), encoding="ascii")
+                if not check_rdchid_options(root):
+                    missed += 1
+                (root / name).write_text(texts[name], encoding="ascii")
+    print("RDCHID INF check: %d of %d altered copies refused" % (len(faults) - missed, len(faults)))
+    return missed
 
 
 def inf_logical_lines(inf):
@@ -242,7 +307,7 @@ def check_serial_setting():
             elif directive in directives:
                 directives[directive].extend(inf_fields(value))
     key = r"software\rdc\winhid"
-    defaults = {name.lower(): (name, default) for name, default in touch_defaults().items()}
+    defaults = {name.lower(): (name, default) for name, default in touch_defaults(ROOT).items()}
     for name in directives["delreg"]:
         for row in sections.get(name, ()):
             fields = inf_fields(row)
@@ -277,7 +342,8 @@ def check_serial_setting():
         print("SerialTouch settings check: RDCSMBD.INF StaticInstall must write empty "
               "Options without overwriting (AddReg flag 2)", file=sys.stderr)
         return 1
-    touch_rows = {name for name in values if name.startswith("touch")}
+    # the pads' and sticks' rows are check_rdchid_options'
+    touch_rows = {name for name in values if name.startswith("touch") and not name.startswith("touchpad")}
     failed = False
     for name in sorted(defaults.keys() | touch_rows):
         display, default = defaults.get(name, (name, None))
@@ -333,6 +399,8 @@ def check_infs():
 
 
 def main(argv):
+    if argv[1:] == ["--altered"]:
+        return altered()
     if len(argv) < 2:
         return check_infs()
     host = ROOT / "src" / "dos" / "core" / "usb.h"

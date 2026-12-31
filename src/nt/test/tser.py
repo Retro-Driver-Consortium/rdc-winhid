@@ -101,6 +101,18 @@ MUTATIONS = (
     ("error run forgotten", "twntser.c",
      "++badRun >= SERIAL_LOST_ERRORS && RdcSerialLost()) {",
      "++badRun >= SERIAL_LOST_ERRORS && (RdcSerialLost() || (badRun = 0))) {"),
+    ("live touches not counted", "img_tser.c",
+     "TouchHostSetSeen(Engine, Seen, NULL);", ""),
+    ("live data in a capture", "img_tser.c",
+     "    if (st.state & RDCH_ST_S_CALIBRATING) {\r\n        Rows->flags", "    if (!Max) {\r\n        Rows->flags"),
+    ("live buttons not counted", "img_tser.c",
+     "        if (RDCH_LIVE_ON(&rdch_live))\r\n            rdch_live_pointer", "        if (Event == NULL)\r\n            rdch_live_pointer"),
+    ("live reload: another port not named", "img_tser.c",
+     "if (!SameText(text, PortText))", "if (0)"),
+    ("live reload: another device not named", "img_tser.c",
+     "if (!SameText(path, PortPath))", "if (0)"),
+    ("live reload: the touch stays held", "img_tser.c",
+     "        TouchHostRelease(Engine);\r\n        (void)ReloadTouch();", "        (void)ReloadTouch();"),
     ("contacts read in a capture", "img_tser.c",
      "return STATUS_DEVICE_BUSY;\r\n    if (Code == RDCHCTL_TOUCH_810)", "(void)0;\r\n    if (Code == RDCHCTL_TOUCH_810)"),
 )
@@ -174,7 +186,8 @@ def main():
                tree / "core/calib/calibcap.c", tree / "core/calib/calibload.c",
                tree / "core/calib/calibfeed.c", tree / "core/store/rdchbind.c",
                tree / "core/diag/rdchdiag.c", tree / "core/diag/hidlog.c",
-               tree / "core/status/rdchstat.c"]
+               tree / "core/status/rdchstat.c", tree / "core/status/rdchlive.c",
+               tree / "core/status/rdchreload.c"]
     environment = build.env()
     environment["INCLUDE"] = str(Path(build.vc98) / "Include")
     environment["LIB"] = str(Path(build.vc98) / "Lib")

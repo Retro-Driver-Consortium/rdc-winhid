@@ -235,7 +235,7 @@ static const struct { size_t at, size; enum how how; const char *name; } fields[
     FIELD(untried_apple, NUMBER), FIELD(untried_elan, NUMBER), FIELD(console, NUMBER),
     FIELD(nopause, NUMBER), FIELD(recover, NUMBER), FIELD(resume, NEVER), FIELD(verify, NEVER),
     FIELD(shellitems, NEVER), FIELD(detached, NEVER), FIELD(restore, NUMBER), FIELD(retry, NEVER),
-    FIELD(log_path, TEXT)
+    FIELD(log_path, TEXT), FIELD(folder, TEXT)
 };
 #define FIELDS (sizeof(fields) / sizeof(fields[0]))
 /* 1: some command line gave the field another value than none. */
@@ -280,8 +280,8 @@ static void x64_switches_carried(void)
     static const char *const window[] = {
         "x", "x /upgrade", "x /uninstall", "x /uninstall /purge", "x /usb", "x /nousb",
         "x /serial=COM2,9600,elo", "x /noserial", "x /nousb /purge", "x /recover",
-        "x /untried-touch", "x /untried-apple", "x /untried-elan",
-        "x /upgrade /untried-touch /untried-apple /untried-elan /usb /serial=COM1"
+        "x /dir=D:\\RDC", "x /upgrade /dir=\"C:\\Program Files\\RDC\"", "x /panels", "x /apple", "x /elan", "x /untried-touch",
+        "x /upgrade /panels /untried-apple /elan /usb /serial=COM1"
     };
     static const char *const typed[] = {
         "x /list", "x /yes", "x /unattended /nopause", "x /yes /log C:\\x.log",

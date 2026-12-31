@@ -82,6 +82,14 @@ HANDLE mon_gate_open(const char *name, DWORD *error)
     return INVALID_HANDLE_VALUE;
 }
 
+void mon_gate_close(HANDLE handle)
+{
+    DWORD got;
+
+    DeviceIoControl(handle, TRAY_WK_CLOSE, NULL, 0, NULL, 0, &got, NULL);
+    CloseHandle(handle);
+}
+
 static HANDLE gateway_open(DWORD *error)
 {
     return mon_gate_open("RdcTouch", error);

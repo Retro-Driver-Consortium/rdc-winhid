@@ -1870,6 +1870,69 @@ static void cut_after_agent(void)
     CHECK(!resume.displayed.sequence);
 }
 
+/* The same in a first installation, which has no stop step: "Undo it" stops the
+ * program, takes its file back and ends in one run. */
+static void undo_with_agent(void)
+{
+    struct setup_object image = { OBJ_FILE, "RDCHID\\RDCHMON.EXE", "" };
+    struct setup_result result;
+    struct setup_snapshot now;
+    unsigned holds, i;
+    for (holds = 0; holds < 5; ++holds) {
+        arrange();
+        display();
+        CHECK(!find(OBJ_PROCESS, image.name, "", 0));
+        cut_on_readme = 1;
+        if (!setjmp(power)) {
+            start();
+            CHECK(0);
+            return;
+        }
+        lose_power();
+        ports.restart.request(&fake);
+        ports.registry.read(&fake, &image, &now);
+        CHECK(now.presence == STATE_PRESENT);
+        if (holds == 4) {
+            /* A program put in its place since then is not Setup's to stop. */
+            now.bytes[0] ^= 1;
+            for (i = 0; i < fake.count; ++i)
+                if (fake.slots[i].object.kind == image.kind &&
+                    !strcmp(fake.slots[i].object.name, image.name))
+                    fake.slots[i].live = fake.slots[i].durable = now;
+        }
+        fake.agent = now;
+        fake.agent_holds = 1;
+        /* One that does not end leaves its file, and the undo, to a later run. */
+        fake.agent_pending = holds == 1;
+        /* One that ends without letting go of the keys needs a restart. */
+        fake.agent_owed = holds == 2;
+        /* So does one that is still there. */
+        fake.agent_timeout = holds == 3;
+        resume.cancel = 1;
+        result = next_run(SETUP_INTERACTIVE);
+        if (holds == 4) {
+            CHECK(fake.agent.presence == STATE_PRESENT && state(&image) == now.bytes[0]);
+            resume.cancel = 0;
+            fake.agent_holds = 0;
+            break;
+        }
+        if (holds == 1 || holds == 3) {
+            CHECK(result.code == EXIT_PENDING && fake.agent.presence == STATE_PRESENT &&
+                  result.restart == (holds == 3));
+            if (holds == 3)
+                ports.restart.request(&fake);
+            result = next_run(SETUP_INTERACTIVE);
+        }
+        CHECK(result.reason == REASON_RECOVERY && result.undone && result.restart == (holds == 2));
+        CHECK(!state(&image) && fake.agent.presence == STATE_ABSENT);
+        resume.cancel = 0;
+        fake.agent_holds = 0;
+        memset(&work, 0, sizeof(work));
+        setup_inspect(&apply, &work, &resume.displayed);
+        CHECK(!resume.displayed.sequence);
+    }
+}
+
 static struct setup_result held;
 static int owed_stop, timed_stop;
 
@@ -5264,7 +5327,8 @@ static void provider_plan_only_bootstrap(void)
         cancel.operation = SETUP_INSTALL;
         cancel.mode = SETUP_INTERACTIVE;
         cancel.accepted = cancel.cancel = 1;
-        CHECK(setup_continue(&apply, &work, &cancel).reason == REASON_RECOVERY);
+        r = setup_continue(&apply, &work, &cancel);
+        CHECK(r.reason == REASON_RECOVERY && r.undone == 2 && !r.kept_components);
         CHECK(setup_inspect(&apply, &work, &stamp).code == EXIT_DONE && !stamp.sequence);
         CHECK(fake.writes == writes && !durable_store.length[STORE_PLAN]);
     }
@@ -8259,6 +8323,8 @@ int APPLY_MAIN(int argc, char **argv)
         fixture = "late_agent";
         late_agent();
         cut_after_agent();
+        fixture = "undo_with_agent";
+        undo_with_agent();
         fixture = "stop_pending_continues";
         stop_pending_continues();
         fixture = "stop_pending_cancelled";

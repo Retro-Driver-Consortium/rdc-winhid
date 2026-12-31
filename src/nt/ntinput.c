@@ -248,6 +248,8 @@ void NtInputInitPort(PDEVICE_OBJECT Dev, NT_PORT_STATE *Port)
 }
 #endif
 
+static void MouseLeaves(PORT_STATE *Port);
+
 /* An old WDM stack's removal must not disconnect a replacement stack. */
 static void DisconnectPort(PORT_STATE *Port, ULONG Kind, PDEVICE_OBJECT Dev)
 {
@@ -273,6 +275,7 @@ static void DisconnectPort(PORT_STATE *Port, ULONG Kind, PDEVICE_OBJECT Dev)
         Port->ClassDevice = NULL;
         InterlockedExchange(&Port->Enabled, 0);
         Port->Owner = NULL;
+        if (Kind != EXT_KBD) MouseLeaves(Port);
         done = TRUE;
     }
     KeReleaseSpinLock(lock, old);
@@ -821,23 +824,39 @@ void NtInputService(void)
    MouseAccel (the driver's own acceleration, on top of Windows'), MouseInvertWheel, MouseSwapButtons
    (left / right, for the buttons only this driver sees: NT 3.x has no such setting for the second
    mouse it may not know) */
+static ULONG MouSerial;
+static LONG MouHeld;                    /* mice with a button down */
 static LONG MouSpeed = -1, MouAccel, MouInvWheel, MouSwap, MouRemX, MouRemY;
 
 BOOLEAN NtMouseInvertWheel(void)
 {
-    return (BOOLEAN)(OsGetConfig("MouseInvertWheel", 0) != 0);
+    return (BOOLEAN)(RdcGetConfig(RDC_SET_MouseInvertWheel, 0) != 0);
 }
 
 static void MouseSettings(void)
 {
-    if (MouSpeed < 0) {
-        LONG s = (LONG)OsGetConfig("MouseSpeed", 100);
-        MouAccel = (LONG)OsGetConfig("MouseAccel", 0);
+    ULONG serial = RdcSetSerial;
+
+    if (MouSpeed < 0 || serial != MouSerial) {
+        LONG s;
+
+        RDC_SET_READ(serial)
+        s = (LONG)RdcGetConfig(RDC_SET_MouseSpeed, 100);
+        MouAccel = (LONG)RdcGetConfig(RDC_SET_MouseAccel, 0);
         MouInvWheel = NtMouseInvertWheel();
-        MouSwap = (LONG)OsGetConfig("MouseSwapButtons", 0);
+        MouSwap = (LONG)RdcGetConfig(RDC_SET_MouseSwapButtons, 0);
         MouSpeed = s < 10 ? 10 : s > 1000 ? 1000 : s;
+        RDC_SET_READ_END(serial);
+        MouSerial = serial;
     }
 }
+
+#ifdef RDC_NT_STATUS
+BOOLEAN NtMouseHeld(void)
+{
+    return (BOOLEAN)(MouHeld != 0);
+}
+#endif
 
 typedef BOOLEAN (NTAPI *PS_GET_VERSION)(PULONG, PULONG, PULONG, PUNICODE_STRING);
 
@@ -1421,6 +1440,27 @@ static LONG MouseScale(LONG V, LONG Gain, LONG *Rem)
     return (LONG)q;
 }
 
+/* The port's lock is held. */
+static void MouseHolds(RDC_MOUSE_ROUTE *Route, USHORT Held)
+{
+    BOOLEAN was = (BOOLEAN)(Route->Held != 0);
+
+    Route->Held = Held;
+    if (!was && Held) InterlockedIncrement(&MouHeld);
+    if (was && !Held) InterlockedDecrement(&MouHeld);
+}
+
+/* A mouse that goes away with a button down holds nothing any more. */
+static void MouseLeaves(PORT_STATE *Port)
+{
+    RDC_MOUSE_ROUTE *route = &LegacyRoute;
+
+#ifdef USB_WDM
+    if (Port != &Mou) route = (RDC_MOUSE_ROUTE *)(Port + 1);
+#endif
+    MouseHolds(route, 0);
+}
+
 static void MouseInput(PORT_STATE *Port, const USB_MOUSE_EVENT *E)
 {
     MOUSE_INPUT_DATA data[2];
@@ -1440,7 +1480,19 @@ static void MouseInput(PORT_STATE *Port, const USB_MOUSE_EVENT *E)
     }
 #endif
     MouseSettings();
-    if (!E->Absolute && (MouSpeed != 100 || MouAccel || MouInvWheel || MouSwap)) {
+    if (!E->Absolute) {
+        /* A changed swap waits for this mouse's buttons: none must stay down. */
+        if (!route->Held) route->Swap = (USHORT)(MouSwap != 0);
+        if (flags & 0x03FF) {
+            KIRQL old;
+
+            /* against the end of this mouse */
+            KeAcquireSpinLock(PortLock(Port), &old);
+            MouseHolds(route, (USHORT)(Port->Service == NULL ? 0 : (route->Held | (flags & 0x0155)) & ~((flags & 0x02AA) >> 1)));
+            KeReleaseSpinLock(PortLock(Port), old);
+        }
+    }
+    if (!E->Absolute && (MouSpeed != 100 || MouAccel || MouInvWheel || route->Swap)) {
         LONG gain = 100;
         ev = *E;
         if (MouAccel) {
@@ -1458,7 +1510,7 @@ static void MouseInput(PORT_STATE *Port, const USB_MOUSE_EVENT *E)
             ev.Wheel = (SHORT)-ev.Wheel;
             ev.Pan = (SHORT)-ev.Pan;
         }
-        if (MouSwap) {
+        if (route->Swap) {
             USHORT f = ev.ButtonFlags, l = UMOU_LEFT_DOWN | UMOU_LEFT_UP, r = UMOU_RIGHT_DOWN | UMOU_RIGHT_UP;
             ev.ButtonFlags = (USHORT)((f & ~(l | r)) | ((f & UMOU_LEFT_DOWN) ? UMOU_RIGHT_DOWN : 0) |
                                       ((f & UMOU_LEFT_UP) ? UMOU_RIGHT_UP : 0) | ((f & UMOU_RIGHT_DOWN) ? UMOU_LEFT_DOWN : 0) |

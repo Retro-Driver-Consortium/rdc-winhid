@@ -20,8 +20,7 @@ OS_FLOOR = (5, 2)
 # truncation warnings are errors through /WX.
 COMPILE_OPTIONS = ("/nologo", "/c", "/O1", "/Gy", "/GS-", "/W3", "/WX", "/D_AMD64_", "/DWIN64", "/D_WIN64",
                    "/DWINVER=0x0502", "/D_WIN32_WINNT=0x0502",
-                   "/DFAMILY=SETUP_NT_X64", "/DSETUP_NATIVE_WORKER=1", "/DSETUP_INF_ENGINE",
-                   "/DSETUPWIZ_RAISE_BOXES")
+                   "/DFAMILY=SETUP_NT_X64", "/DSETUP_NATIVE_WORKER=1", "/DSETUP_INF_ENGINE")
 
 
 def compiler_environment():
@@ -111,7 +110,7 @@ def build(directory, manifest, common):
     sources = [HERE / name for name in common.SOURCES + WORKER_SOURCES if name != "calkeep.c"] + list(common.CALIBRATION)
     common.invoke([*compile_args, *sources], objects, env)
     resource = objects / "setup.res"
-    common.invoke([kit / "bin/x86/rc.exe", "/dSETUP_NATIVE_WORKER", "/fo", resource,
+    common.invoke([kit / "bin/x86/rc.exe", "/dSETUP_NATIVE_WORKER", "/i", ROOT / "src/include", "/fo", resource,
                    HERE / "setup.rc"], HERE, env)
     # Only the compiler's own helpers, with no startup code. They are
     # copied out of the static library so that nothing else can come in.

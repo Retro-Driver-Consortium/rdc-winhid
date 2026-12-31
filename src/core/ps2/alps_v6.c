@@ -99,6 +99,7 @@ void Ps2AlpsV6(PS2PAD *P)
         Ps2Stick(P, (UCHAR)(p[3] & 7), (signed char)x / 4, -((signed char)y / 4));
         return;
     }
+    P->Pressure = (UCHAR)z;
     if (z > 30) P->Touching = TRUE;
     if (z < 25) P->Touching = FALSE;
     t.Id = 0;

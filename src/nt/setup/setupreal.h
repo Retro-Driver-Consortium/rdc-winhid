@@ -2,6 +2,7 @@
 #ifndef RDC_SETUPREAL_H
 #define RDC_SETUPREAL_H
 #include "setupcore.h"
+#include "setupargs.h"
 
 #define KEY_TAG_BYTES 24
 
@@ -39,7 +40,11 @@ struct real_system {
     char package_dir[SETUP_ROOT];   /* directory of the running SETUP.EXE */
     int other_launch_image;         /* The process is running another executable. */
     int terminal_server;            /* NT 4.0 Terminal Server: 1, unreadable: -1, else 0 */
-    char install_dir[SETUP_ROOT];   /* application directory (record 0011 s4) */
+    char install_dir[SETUP_ROOT];   /* application directory (record 0050) */
+    int folder_named;               /* the registry names it, -1: that cannot be read */
+    int folder_bound;               /* an installation, or a part of one, is in it */
+    int folder_due;                 /* chosen for this run: to be made under the lock */
+    char folder_was[SETUP_FOLDER];  /* the registry's word when folder_due was set */
     char provider_id[SETUP_PROVIDER_ID]; /* Set by the trusted provider entry. */
     char record_dir[SETUP_ROOT];    /* private journal and backup directory */
     char log_path[SETUP_ROOT];      /* empty when no /log */
@@ -116,6 +121,37 @@ struct real_system {
 /* realsys.c: OS detection, canonical paths, the machine lock, run-time
  * name resolution. Returns zero on success. */
 int real_open(struct real_system *, enum setup_family);
+/* The key that names a chosen folder (record 0050, section 3). */
+#define SETUP_FOLDER_KEY "Software\\RDC\\WinHid Setup"
+#define SETUP_FOLDER_VALUE "Folder"
+/* The folder the registry names, empty for none. 0: it cannot be read. */
+int real_folder_named(const struct real_system *, char folder[SETUP_FOLDER]);
+
+/* GetDriveType's DRIVE_NO_ROOT_DIR, which the oldest headers lack. */
+#define DRIVE_NO_ROOT 1
+
+/* portdir.c: the choice of the folder, in the Setups only. */
+/* After real_open: whether an installation is in it. TAKEN, or GONE: this
+ * run cannot go on. removal: a drive that is gone does not stop one. */
+enum setup_folder_code real_folder_find(struct real_system *, int removal);
+/* Takes the folder of /DIR= or of the window, or says why not; then the one
+ * before stays. It writes nothing. With text NULL the present one is judged.
+ * known: the user was told that others can change it. folder_bound: only the
+ * one of the installation is taken. */
+enum setup_folder_code real_folder_take(struct real_system *, const char *text, int known);
+/* The one Setup suggests; room for SETUP_ROOT + 8. */
+void real_folder_default(const struct real_system *, char *);
+/* 1 when others than administrators may replace a folder above it. */
+int real_folder_exposed(const struct real_system *);
+/* What the Summary says of a folder that is not the default; else empty. */
+const char *real_folder_line(const struct real_system *);
+/* Under the machine lock, before the first write of an installation: makes
+ * the folder and names it. 0 when it could not, or another Setup came first. */
+int real_folder_prepare(struct real_system *);
+/* Draft */
+#define REAL_FOLDER_NOT_MADE "Setup could not make the folder to install in.\r\n"
+/* The last step of a removal: the folder's name goes from the registry. */
+int real_folder_forget(struct real_system *);
 void real_close(struct real_system *);
 enum setup_shell real_detect_shell(void);
 int real_setup_access(const struct real_system *, struct setup_system *);
@@ -202,6 +238,8 @@ enum setup_status real_shell_helper(struct real_system *);
 int real_shell_wait(struct real_system *);
 /* Setup made the Startup item of the status program. */
 int real_shell_monitor(struct real_system *);
+/* Makes the menu items that an installation that is complete lacks. */
+enum setup_status real_shell_repair(struct real_system *);
 enum setup_status real_shell_finish_later(struct real_system *);
 #ifndef SETUP_INF_ENGINE
 /* Nonzero once a connect to Program Manager did not come back. */
@@ -280,6 +318,7 @@ int real_host_claim(const struct real_system *);
 int real_host_note(unsigned note);
 int real_host_give_back(struct real_system *);
 /* A Start menu item in the RDC WinHID group (portshell.c). */
+int real_menu_there(const struct real_system *, const char *name);
 enum setup_status real_menu_item(struct real_system *, const char *name, const char *target,
                                  const char *args, int remove);
 /* Asks this desktop's status program to end and waits for it (portrestart.c).

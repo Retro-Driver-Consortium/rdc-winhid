@@ -22,7 +22,7 @@ SOURCES = (
     "setupfacts.c",
     "portinf_api.c", "portinf_logic.c", "portinf_select.c", "portinf_trust.c", "infsetup.c",
     "setupargs.c", "setupui.c", "setupmain.c", "calrecord.c", "setupcal.c", "calmigrate.c",
-    "setupx64.c", "calkeep.c", "setuplog.c",
+    "setupx64.c", "calkeep.c", "setuplog.c", "portdir.c", "setupview.c", "setupearly.c", "progdde.c",
 )
 WIN32 = ROOT / "src/win32"
 STORE = ROOT / "src/core/store"
@@ -30,7 +30,8 @@ CALIBRATION = (
     *(WIN32 / "calcli" / (name + ".c") for name in ("calflow", "calstore", "calserialreg")),
     *(WIN32 / "store" / (name + ".c") for name in ("winfile", "winreg", "winapi_real")),
     WIN32 / "rdchmon/serialwire.c",
-    *(WIN32 / "setupwiz" / (name + ".c") for name in ("setupwiz", "wizflow")),
+    *(WIN32 / "setupwiz" / (name + ".c") for name in ("wizwin", "wizpage", "wiztext", "wizart", "wizbrowse")),
+    WIN32 / "ui" / "uikit.c",
     ROOT / "src/core/calib/calib.c",
     ROOT / "src/core/diag/rdchdiag.c",
     *(STORE / (name + ".c") for name in ("rdchcrc", "rdchbind", "receipt",
@@ -207,7 +208,7 @@ def build(out, partial, manifest):
         env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(directory)
         compile_args = [bin_dir / "cl.exe", *COMPILE_OPTIONS,
                         *("/I" + str(path) for path in INCLUDES),
-                        "/DFAMILY=" + family, "/DSETUPWIZ_RAISE_BOXES"]
+                        "/DFAMILY=" + family]
         # The build ID the log names.
         subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / "gen-build-id.py"),
                         str(directory / "buildid.h")], check=True)
@@ -223,7 +224,7 @@ def build(out, partial, manifest):
         if partial:
             continue
         resource = directory / "setup.res"
-        invoke([rc, "/fo", resource, files["setup.rc"]], HERE, env)
+        invoke([rc, "/i", ROOT / "src/include", "/fo", resource, files["setup.rc"]], HERE, env)
         # Link only the compiler's x86 stack probe helper, with no CRT startup.
         probe = directory / "chkstk.obj"
         invoke([bin_dir / "lib.exe", "/nologo", r"/extract:build\intel\st_obj\chkstk.obj",

@@ -65,6 +65,11 @@ void plat_kbd_typematic(u32 *delay, u32 *rate);
 #ifdef HID_I2C_STATUS
 #include "vxdcal.h"
 #include "rdchbind.h"
+#ifdef HID_LIVE
+#include "vxdlive.h"
+#include "calib.h"
+#include "twlive.h"
+#endif
 #define I2C_CAPTURING(d) ((d)->status_slot && vxdcal_capturing((d)->status_slot - 1))
 #endif
 
@@ -132,6 +137,10 @@ struct hi2c {
     void *touch;
 #ifdef HID_I2C_STATUS
     unsigned status_slot;
+#ifdef HID_LIVE
+    struct rdch_live_data live, kbd_live;
+    struct tw_live touch_live;
+#endif
 #endif
     u8 touch_mode[55];           /* hid_cmd leaves room for headers and an extended ID */
     u8 touch_mode_id, touch_mode_len;
@@ -280,12 +289,85 @@ static void deliver_buttons(int source, int absolute, int x, int y, int dz, int 
 }
 #endif
 
+#ifdef HID_LIVE
+/* A device moves in devs[] when one before it goes; its buttons stay. */
+static struct hi2c *live_device(const int *held)
+{
+    int i;
+
+    for (i = 0; i < ndev; i++) if (devs[i].buttons == held) return &devs[i];
+    return NULL;
+}
+
+/* A pad counts its own output (ptp.c). */
+static void live_pointer(const int *held, int b, int dx, int dy, int dz, int dw)
+{
+    struct hi2c *d = live_device(held);
+
+    if (d && !d->ptp)
+        rdch_live_pointer(&rdch_live, d->touch ? tw_live_sent(&d->touch_live) : &d->live, plat_ms(), (rdch_u32)b, dx, dy, dz, dw);
+}
+
+static void live_seen(void *ctx, const struct tw_frame *frame)
+{
+    struct hi2c *d;
+
+    if (!RDCH_LIVE_ON(&rdch_live) || (d = live_device(ctx)) == NULL) return;
+    tw_live_tool(&d->touch_live, frame->app, frame->n);
+    tw_live_frame(&d->touch_live, frame, plat_ms());
+}
+
+void hi2c_live(unsigned slot, struct rdch_live_row *row, int active, rdch_u32 now)
+{
+    int i;
+
+    for (i = 0; i < ndev; i++) {
+        const struct hi2c *d = &devs[i];
+
+        if (d->status_slot != slot) continue;
+        if (row->kind == RDCH_LV_KIND_PAD) {
+            if (d->ptp) ptp_live(d->ptp, row, active, now);
+        } else if (d->touch) {
+            row->max_contacts = (rdch_u16)(row->kind == RDCH_LV_KIND_PEN ? 1 : TouchHostScreenContacts(d->touch));
+            tw_live_row(row, &d->touch_live, now, active, TouchHostEngine(d->touch),
+                        TouchHostHid(d->touch));
+        }
+        return;
+    }
+}
+
+unsigned hi2c_live_more(struct rdch_live_row *rows, unsigned max, rdch_u32 now)
+{
+    unsigned n = 0;
+    int i;
+
+    for (i = 0; i < ndev; i++) {
+        const struct hi2c *d = &devs[i];
+
+        if (d->mouse && !d->ptp && !d->touch && d->buttons && n < max) {
+            rdch_live_row(&rows[n], RDCH_LV_ID_MOUSE + 1 + (unsigned)(d->buttons - buttons), 1, RDCH_LV_KIND_MOUSE, 1);
+            rdch_live_fill(&rows[n], &rdch_live, &d->live, now);
+            rows[n].hw_buttons = (rdch_u32)*d->buttons;
+            rows[n++].flags |= RDCH_LV_S_HW_BUTTONS;
+        }
+        if (d->kbd && n < max) {
+            rdch_live_row(&rows[n], RDCH_LV_ID_KEYBOARD + 1 + i, 1, RDCH_LV_KIND_KEYBOARD, 1);
+            rdch_live_fill(&rows[n++], &rdch_live, &d->kbd_live, now);
+        }
+    }
+    return n;
+}
+#endif
+
 static void owner_report(void *ctx, int absolute, int x, int y, int dz, int dw, int b)
 {
 #ifdef PKG_HID
     int source = (int *)ctx - buttons;
     if (button_slots[source] != BUTTON_LIVE) return;
     *(int *)ctx = b;
+#ifdef HID_LIVE
+    if (RDCH_LIVE_ON(&rdch_live)) live_pointer(ctx, b, absolute ? 0 : x, absolute ? 0 : y, dz, dw);
+#endif
     deliver_buttons(source, absolute, x, y, dz, dw);
 #else
     int i, combined = 0;
@@ -513,6 +595,37 @@ static long touch_config(void *ctx, const char *name, long dflt, int *found)
     *found = 1;
     return value >= 0 && value <= 10000 ? value : 1500;
 }
+
+#ifdef HID_LIVE
+/* Record 0048: the screens and pens with the settings read again. What a touch
+   holds goes up first; a device whose settings stay as they are keeps its touch. */
+void hi2c_touch_reload(void)
+{
+    static struct tw_config cfg;    /* the caller's gate serializes the calls */
+    int i;
+    u32 f;
+
+    TouchHostLoadConfig(&cfg, touch_config, NULL);
+    for (i = 0; i < ndev; i++) {
+        f = irq_save();
+        if (i < ndev && devs[i].touch &&
+            memcmp(&TouchHostEngine(devs[i].touch)->cfg, &cfg, sizeof(cfg))) {
+            TouchHostRelease(devs[i].touch);
+            TouchHostConfigure(devs[i].touch, &cfg);
+        }
+        irq_restore(f);
+    }
+}
+
+/* Whether an I2C pointing device is there: its collection is chosen once. */
+int hi2c_pointers(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < ndev; i++) if (devs[i].touch || devs[i].mouse) n++;
+    return n;
+}
+#endif
 
 static void touch_output(void *ctx, const struct touchhost_event *event)
 {
@@ -839,6 +952,9 @@ static int process_input(struct hi2c *d, u16 len, int replay)
     if (d->kbd) {
         d->kbd->faults = 0;
         if (kbd_report(d, d->buf + 2, len - 2U)) {
+#ifdef HID_LIVE
+            if (RDCH_LIVE_ON(&rdch_live)) rdch_live_key(&rdch_live, &d->kbd_live, plat_ms());
+#endif
 #ifdef PKG_HID
             hid_snap_i2c_deliver(d->evidence, d->buf + 2, len - 2U, 0);
 #endif
@@ -1644,6 +1760,9 @@ reset_over:
         if (i == MAXHI2C) goto fail;
         if (setup_cancelled(bus)) goto fail;
         d->touch = touch_start(d, rd, rdlen, &buttons[i], &nomem);
+#ifdef HID_LIVE
+        if (d->touch) TouchHostSetSeen(d->touch, live_seen, &buttons[i]);
+#endif
         if (nomem || setup_cancelled(bus)) goto fail;
         if (d->touch) slot = i;
 #ifdef HID_I2C_ASK_FIRST

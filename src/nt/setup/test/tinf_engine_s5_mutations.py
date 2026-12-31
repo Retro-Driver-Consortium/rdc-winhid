@@ -35,8 +35,14 @@ MUTATIONS = (
     (F, "write_text(w, RECORD_KEY, \"State\", state) && flush_record(w);",
      "write_text(w, RECORD_KEY, \"State\", state);", "setup_cut_maker"),
     # The maker's filter stays beside ours.
-    (F, "        if (!plain_mouse(w, t))\n            note(w, \"The present filters",
+    (F, "        if (!ours && !plain_mouse(w, t))\n            note(w, \"The present filters",
      "        if (0)\n            note(w, \"The present filters", "setup_maker"),
+    # A repair takes the filter of our own driver out, so that a refused one loses the driver.
+    (F, "        if (!ours && !plain_mouse(w, t))\n            note(w, \"The present filters",
+     "        if (!plain_mouse(w, t))\n            note(w, \"The present filters", "setup_pages"),
+    # A device Windows could not open is taken for an unplugged one.
+    (F, "            if (GetLastError() != ERROR_NO_SUCH_DEVINST) {\n                /* It may",
+     "            if (0) {\n                /* It may", "setup_pages"),
     # Only a driver of ours is chosen when it should go.
     (F, "if (from == FROM_OTHERS ? find_owned(w, base_name(detail.data.InfFileName)) != NULL :",
      "if (from == FROM_OTHERS ? find_owned(w, base_name(detail.data.InfFileName)) == NULL :", "setup_maker_gone"),
@@ -87,7 +93,7 @@ MUTATIONS = (
     # A refused package goes on.
     (F, "        if (w->pack[i].prompt == INF_REFUSE) {", "        if (0) {", "setup_holds"),
     # A device that is right already is installed again.
-    (F, "    if (!bound_to_ours(w, t)) {\n        /* A mouse",
+    (F, "    if (!ours || repairs(w)) {\n        /* A mouse",
      "    if (1) {\n        /* A mouse", "setup_repeat"),
     # An INF whose bytes a power cut took is nobody's.
     (F, "blank_file(path) ? blank_role(", "0 ? blank_role(", "setup_blank"),
@@ -134,6 +140,9 @@ MUTATIONS = (
     (F, "    error = w->a.flush(key);\n    w->a.close(key);\n    return error == ERROR_SUCCESS;\n}\n\n/* Delete a key",
      "    error = ERROR_SUCCESS;\n    w->a.close(key);\n    return error == ERROR_SUCCESS;\n}\n\n/* Delete a key", "setup_cut_remove"),
     # The SMBus side is offered for every mouse.
+    (F, "&& !windows_inf(inf, was.provider) &&", "&& !stock_inf(inf) &&", "setup_smbus"),
+    (F, "&& !windows_inf(inf, was.provider) &&", "&& 0 &&", "setup_maker_later"),
+    (F, "same(provider, \"Microsoft\") &&\n           !((inf", "!((inf", "setup_maker_later"),
     (F, "applies(w, X86_SMB) && smbus_pad(&found) &&", "applies(w, X86_SMB) &&", "setup_smbus_none"),
     # A controller another driver works with is taken.
     (F, "(t->role == X86_SMB || t->role == X86_I2C) && in_use(t)", "0", "setup_smbus_none"),
@@ -304,7 +313,7 @@ MUTATIONS = (
     (F, "        params.Flags |= FLAG_NOFILECOPY;\n        if (w->a.inf.set_params",
      "        if (w->a.inf.set_params", "setup_touch"),
     # A bind that was not written out counts as done.
-    (F, "    if (!flush_disk(w) || w->unwritten) {", "    if (0) {", "setup_touch"),
+    (F, "    if (!flush_disk(w) || !flush_programs(w) || w->unwritten) {", "    if (0) {", "setup_touch"),
     # The node a removal left stays marked to be set up again.
     (F, "                forget_reinstall(w, &t);", "                (void)0;", "setup_i2c"),
     # The mark goes after any failure, or stays after XP's refusal.
@@ -316,7 +325,7 @@ MUTATIONS = (
     # The inventory changes before a 64-bit part that is in use, or the copy
     # that fits goes before the next start.
     (F, "        wait = w->pair_waits && same(", "        wait = 0 && same(", "setup_worker_pair"),
-    (F, "ARCH_AMD64 && !w->pair_waits && join(", "ARCH_AMD64 && join(", "setup_worker_pair"),
+    (F, "ARCH_AMD64 && !w->pair_waits && real_target(", "ARCH_AMD64 && real_target(", "setup_worker_pair"),
     # An INF that the package lacks stops every driver, or its device goes
     # with nothing said.
     (F, "        if (inf) {\n            if (w->missing", "        if (0) {\n            if (w->missing", "setup_missing"),
@@ -437,7 +446,7 @@ MUTATIONS = (
     # A value set by hand during the driver work is overwritten.
     (F, "if (w->serial_replay && !serial_cut(w, text))", "if (0)", "setup_serial"),
     # A cut removal forgets that it was a purge.
-    (F, "w->serial_purge = w->args->request.purge ||", "w->serial_purge = w->args->request.purge &&",
+    (F, "w->serial_purge = w->args->request.purge || (w->ui->view && w->ui->view->plan.purge) ||", "w->serial_purge =",
      "setup_serial"),
     # The window of a removal offers boxes again.
     (F, "agreed(w, \"Remove?\\r\\n\", 0)", "agreed(w, \"Remove?\\r\\n\", 1)", "setup_serial"),

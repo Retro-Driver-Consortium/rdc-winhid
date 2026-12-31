@@ -43,7 +43,17 @@ Windows drive path.
 
 ## The checks a change must pass
 
-Run from the repository root. Paths are the maintainers' kit folders.
+`python scripts/gate.py` runs the release build and every check of this section, several at once (`--jobs N`), and needs the kit variables named in its header, `PLATFORMDIR` and, for the WSL suites, `WATCOM_LINUX`. `--list` prints the steps; a step's name runs that step alone.
+
+- Each step runs in a tree of its own with only the files the step declares, so it cannot depend on a file it does not name or on another step's output.
+- A step that passed before is reported as `unchanged`, not as passed, and is not run again when the hashes of all its inputs are the same: its files, the platform commit, every kit file, the tools of WSL, Python and its packages, its commands and the script. `--force` runs it all the same.
+- `--release` runs every step whatever ran before, and takes only a committed tree. A release needs a `--release` run.
+- `NOT RUN HERE` is never a pass: this machine refuses what the step needs (a junction, WSL), or the suite left a check out. A suite says that with a line that begins with `SKIP`. Two kinds of test may be left out, in a release run too; each is accepted by its name in `STEPS`, named at the end of every run and listed in the release's test record: the double-byte name reading of the `win32` step (it needs a Windows with ANSI code page 932) and four symbolic link tests of `package` (they need an account that may make such links). Two others leave their step owed in every run and are run once by hand on the head of a release, and the test record names that run: four tests of `guest-judges` (a guest rig: its serial probe, its staged Windows 95 folder and its profiles; start `test_serial_judge.py` with `RDCTSER_SPROBE` and `test_stepa.py` with `STEPA_RIG95` and the rig on `PYTHONPATH`) and the comparison of `usb.h` in `vxd` (with the snapshot's header, which this repository does not hold: `src\vxd\test\test.cmd FILE`). Any other test left out makes the step owed. The exit status is then 3 at best, and the step is still owed: run it by name with `--force` on a machine that can.
+- `--inputs` writes the files each step read beside its log. A step that starts to read a new folder needs that folder in its line of `STEPS`; without it the step fails.
+
+`RDCH_JOBS` sets how many planted faults or power-cut sweeps the longest suites run at once when they are started by hand; `gate.py` sets it for its steps.
+
+The single commands follow. Run them from the repository root. Paths are the maintainers' kit folders.
 
 1. The NT host suite: with `MSVC6DIR`, `NTDDKDIR`, `WINDDK71DIR` and `PLATFORMDIR` (a clone of rdc-platform-drivers at the pinned commit) set, `python src/nt/test/hosttest.py`. It builds `rdcps2.sys`, `rdcsmb.sys` and `rdchidi.sys` for legacy NT and for x86 and amd64 WDM. It checks the NT package names, per-file settings coverage, hardware IDs and imports, and also builds `RDCTOUCH.SYS` and runs its stubbed-kernel harness `src/wdm/test/trdclife.c`. The suite prints a PASS or FAIL line for each check.
 
@@ -66,11 +76,11 @@ Run from the repository root. Paths are the maintainers' kit folders.
 3. The platform pin: `powershell -NoProfile -File scripts/check-platform-pin.ps1 -PlatformDir <clone>`.
 4. Text rules: ASCII, CRLF (LF for `*.sh` and `*.py`), no dates in documents, no network names, no user paths.
 
-`scripts/build-all.cmd` is planned as the one command that runs these and stops at the first failure (`scripts/README.md`).
+The text rules have no script yet; every other check above is a step of `scripts/gate.py`.
 
 ## Release build
 
-`python scripts/cut-build.py --platform-dir DIR` builds everything a release holds into `out/`: it checks the platform pin, runs `scripts/check_core.py` (the reusable units of `src/core`, `src/core/README.md`), builds the platform checkout's files, builds the targets of this repository, and copies the platform files into place before it builds the 9x installer. It stops at the first failure. `scripts/package.py --release` then stages the package; its command is in the script's header. Windows 2000 to 7 x86 also needs the catalog acceptance records (`--catalog-evidence`).
+`python scripts/cut-build.py --platform-dir DIR` builds everything a release holds into `out/`: it checks the platform pin, runs `scripts/check_core.py` (the reusable units of `src/core`, `src/core/README.md`), builds the platform checkout's files, builds the targets of this repository, and copies the platform files into place before it builds the 9x installer. Builds that do not depend on each other run at once (`RDCH_JOBS`, default 4). A failure ends the run: no other build is begun. `scripts/package.py --release` then stages the package; its command is in the script's header. Windows 2000 to 7 x86 also needs the catalog acceptance records (`--catalog-evidence`).
 
 ## HID trace capture and replay
 

@@ -57,6 +57,8 @@ static struct setup_args args;
 static struct output display;
 /* Why the 32-bit entry has no result of the 64-bit program's. */
 static const char *worker_notice;
+/* Why the folder cannot be used (portdir.c). */
+static char folder_notice[SETUP_FOLDER + 160];
 static const char *host_left = ""; /* What the end of a removal could not undo. */
 static int purge_taken;                /* /purge, while the check box holds it back */
 static const struct setup_provider_entry *provider_entry;
@@ -566,6 +568,8 @@ static void render_plain_plan(const struct setup_plan *p, int undo)
                        changed & kept);
         component_list("RDC WinHID Setup will remove:",
                        (recorded | LIST_BUS | CMP_COMMON) & changed & ~kept);
+        if (!provider_entry)
+            append(real_folder_line(&system_adapter));
     }
     if (e.restart)
         append("Windows must be restarted afterwards.\r\n");
@@ -1226,8 +1230,8 @@ static void switch_names(int parsed, char *out)
         { " /serial=", args.serial > 0 }, { " /noserial", args.serial < 0 }, { " /i2c", args.i2c > 0 },
         { " /noi2c", args.i2c < 0 }, { " /gamepad", args.pad > 0 }, { " /nogamepad", args.pad < 0 },
         { " /touchpad", args.touchpad > 0 }, { " /notouchpad", args.touchpad < 0 },
-        { " /untried-touch", args.untried_touch > 0 }, { " /untried-apple", args.untried_apple > 0 },
-        { " /untried-elan", args.untried_elan > 0 }, { " /recover", args.recover },
+        { " /panels", args.untried_touch > 0 }, { " /apple", args.untried_apple > 0 },
+        { " /elan", args.untried_elan > 0 }, { " /recover", args.recover },
         { " /resume", args.resume }, { " /verify", args.verify }, { " /shellitems", args.shellitems },
         { " /restore", args.restore }
     };
@@ -1299,6 +1303,13 @@ static enum setup_display agree_ownership(const struct setup_plan *plan, const c
     return agree(other);
 }
 
+/* The window's last page says it as well; the console, and a preview, say it
+ * here. */
+static enum setup_display tell(void)
+{
+    return display.console || provider_entry || args.request.mode == SETUP_PREVIEW ? show(0) : DISPLAY_OK;
+}
+
 static struct setup_result display_outcome(enum setup_display status, enum setup_reason reason)
 {
     return status == DISPLAY_ERROR ? outcome(EXIT_FAILED, REASON_ACCESS) :
@@ -1320,6 +1331,56 @@ static void pending_command(const char *directory, const char *option)
 }
 
 #ifndef SETUP_INF_ENGINE
+/* The window's progress: a step is announced before it is written, in the order
+ * of the page only. */
+static struct {
+    enum setup_status (*save)(void *, const struct setup_step *);
+    enum setup_status (*guard)(void *, const struct setup_step *, int);
+    int remove, undo, now;
+} watched;
+
+static void show_step(const struct setup_step *s, int inverse)
+{
+    int step = setup_early_step(s, watched.remove);
+    if (inverse && !watched.undo)
+        step = WZ_UNDO;
+    if (watched.now == WZ_UNDO || step < watched.now)
+        step = watched.now;
+    watched.now = step;
+    setup_ui_step(step, s->component == CMP_COMMON ? -1 : setup_view_component(s->component));
+}
+
+static enum setup_status seen_save(void *context, const struct setup_step *s)
+{
+    show_step(s, 0);
+    return watched.save(context, s);
+}
+
+static enum setup_status seen_guard(void *context, const struct setup_step *s, int inverse)
+{
+    if (inverse)
+        show_step(s, 1);
+    return watched.guard(context, s, inverse);
+}
+
+static void watch_steps(void)
+{
+    if (display.console || provider_entry)
+        return;
+    watched.undo = setup_view.task == WT_UNDO;
+    watched.remove = watched.undo || setup_view.task == WT_REMOVE;
+    watched.now = watched.remove ? WZ_BACK : WZ_KEEP;
+    if (!watched.save) {
+        watched.save = apply_port.save;
+        watched.guard = apply_port.guard;
+        apply_port.save = seen_save;
+        apply_port.guard = seen_guard;
+    }
+    setup_ui_work(watched.remove ? 1U << WZ_BACK | 1U << WZ_FILES :
+                  1U << WZ_KEEP | 1U << WZ_COPY | 1U << WZ_DRIVERS | 1U << WZ_PROGRAMS);
+    setup_ui_step(watched.now, -1);
+}
+
 /* Saved touch screen calibrations are not in the record (calkeep.h). Those
  * of a driver that goes, or that an undo takes away again, are moved aside
  * first, or the keys below its service stop the removal. Afterwards the
@@ -1345,6 +1406,14 @@ static struct setup_result fits_apply(struct setup_workspace *work, const struct
         return outcome(EXIT_REFUSED, REASON_CONCURRENT);
     if (locked != PORT_OK && locked != PORT_PENDING)
         return outcome(EXIT_FAILED, REASON_ACCESS);
+    setup_view.nothing_changed = 0;
+    watch_steps();
+    if (d && p->request.operation != SETUP_UNINSTALL && !real_folder_prepare(&system_adapter)) {
+        real_unlock(&hold);
+        worker_notice = REAL_FOLDER_NOT_MADE;
+        setup_view.nothing_changed = 1;
+        return outcome(EXIT_FAILED, REASON_ACCESS);
+    }
     if (previous ^ selected)
         setup_log_line("Registry: saved touch calibrations of drivers that change are set aside");
     if (!calkeep_set_aside(HKEY_LOCAL_MACHINE, previous ^ selected)) {
@@ -1355,6 +1424,7 @@ static struct setup_result fits_apply(struct setup_workspace *work, const struct
         /* Whatever the result, a driver that stays has its fit at the next
          * boot; only an undo takes the added ones away. A refused run
          * changed nothing. */
+        setup_view.nothing_changed = done.code == EXIT_REFUSED || (done.undone && !done.kept_components);
         kept = done.code == EXIT_REFUSED || (!cancel && !done.undone);
         finished = kept && done.code == EXIT_DONE;
         calkeep_put_back(HKEY_LOCAL_MACHINE, kept ? previous | selected : previous, finished);
@@ -1374,6 +1444,54 @@ static struct setup_result fits_apply(struct setup_workspace *work, const struct
  * drivers answer the check of the boot, so nobody has to run it again for
  * that. An undo, and an apply that was cut off, wait for the user. The record was loaded into
  * work and r names it. */
+#ifndef SETUP_INF_ENGINE
+/* The setup lock from before the folder is made until the run has applied its
+ * plan or given up: no other Setup comes between and names another folder. */
+static struct real_system folder_hold;
+static int folder_held;
+
+/* again: the run starts over, so the folder is made and named anew: another
+ * Setup may name its own before that. 0 when its name cannot be read, so that
+ * the run must not start over. */
+static int folder_release(int again)
+{
+    int known = 1;
+    if (!folder_held)
+        return 1;
+    /* The default folder has no name in the registry. */
+    if (again && !system_adapter.folder_due) {
+        known = real_folder_named(&system_adapter, system_adapter.folder_was);
+        system_adapter.folder_due = known != 0;
+    }
+    real_unlock(&folder_hold);
+    folder_held = 0;
+    return known;
+}
+
+/* What a plan finds and does, without how it is taken back: that is what the
+ * folder and its entry change. Never 0. */
+static unsigned long plan_work(const struct setup_plan *p)
+{
+    unsigned long digest = 2166136261UL;
+    unsigned i, n;
+    for (i = 0; i < p->count; ++i) {
+        const struct setup_step *s = &p->steps[i];
+        const unsigned char *object = (const unsigned char *)&s->object;
+        const unsigned char *expected = (const unsigned char *)&s->expected;
+        const unsigned char *intended = (const unsigned char *)&s->intended;
+        digest = (digest ^ (unsigned long)s->action) * 16777619UL;
+        digest = (digest ^ s->component) * 16777619UL;
+        for (n = 0; n < sizeof(s->object); ++n)
+            digest = (digest ^ object[n]) * 16777619UL;
+        for (n = 0; n < sizeof(s->expected); ++n)
+            digest = (digest ^ expected[n]) * 16777619UL;
+        for (n = 0; n < sizeof(s->intended); ++n)
+            digest = (digest ^ intended[n]) * 16777619UL;
+    }
+    return digest ? digest : 1;
+}
+#endif
+
 static struct setup_result finish_recorded(struct setup_workspace *work, struct setup_resume *r)
 {
     const struct setup_plan *p = &work->saved.plan;
@@ -1434,6 +1552,13 @@ static void clear_folder(struct setup_result *result)
     /* The Startup item runs in the folder, which would hold it. */
     SetCurrentDirectoryA(system_adapter.system_root);
     RemoveDirectoryA(system_adapter.install_dir);
+    /* The folder over the record goes with it where another was chosen. */
+    if (system_adapter.folder_named) {
+        lstrcpyA(path, system_adapter.system_root);
+        lstrcatA(path, "\\RDCHID");
+        RemoveDirectoryA(path);
+        real_folder_forget(&system_adapter);
+    }
 }
 #endif
 #if !SETUP_NATIVE_WORKER
@@ -1460,6 +1585,26 @@ static void start_monitor(void)
 }
 #endif
 
+#if !SETUP_NATIVE_WORKER
+/* "Try again" on the last page: this program once more, as it was started. */
+static void run_again(void)
+{
+    char image[SETUP_ROOT];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    DWORD n = GetModuleFileNameA(NULL, image, sizeof(image));
+    if (!n || n >= sizeof(image))
+        return;
+    real_zero(&si, sizeof(si));
+    si.cb = sizeof(si);
+    if (CreateProcessA(image, GetCommandLineA(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+}
+
+#endif
+
 static unsigned take_out;              /* drivers on a newer file than their settings */
 
 /* Record 0011 section 7.6.2: an undo that had to keep a newer driver file
@@ -1473,12 +1618,18 @@ static struct setup_result undo_done(struct setup_result done)
     return done;
 }
 
+static const char *installed_version(void);
+
 static struct setup_result resume_setup(struct setup_workspace *work, struct setup_plan *p)
 {
     struct setup_resume r;
     struct setup_result inspected;
     unsigned inverse;
-    int interactive = args.request.mode == SETUP_INTERACTIVE, undo;
+    int interactive = args.request.mode == SETUP_INTERACTIVE, undo, recover = args.recover;
+    /* A window that was started without a task asks what is to be done. */
+    int window = interactive && !display.console && !provider_entry;
+    int asks = window && !args.recover && !args.resume && !args.verify;
+    static struct setup_devices rows;
     enum setup_display shown;
 
     inspected = setup_inspect(&apply_port, work, &r.displayed);
@@ -1488,7 +1639,7 @@ static struct setup_result resume_setup(struct setup_workspace *work, struct set
             return outcome(EXIT_FAILED, REASON_ACCESS);
         render_plain_plan(p, 0);
         render_plan_notice();
-        if (show(0) != DISPLAY_OK)
+        if (tell() != DISPLAY_OK)
             return outcome(EXIT_FAILED, REASON_ACCESS);
         if (inspected.code == EXIT_DONE && inspected.reason == REASON_PENDING) {
             if (!p->preview)
@@ -1501,6 +1652,14 @@ static struct setup_result resume_setup(struct setup_workspace *work, struct set
     *p = work->saved.plan;
     p->steps = work->saved.steps;
     inverse = setup_inverse_consent(work);
+    if (window) {
+        setup_device_rows(&facts, facts.recorded_components, &rows);
+        setup_early_state(&facts, p, &rows, &system_adapter, installed_version(),
+                          setup_reversing(work) ? CUT_UNDO : CUT_CHANGE);
+        setup_view.start = asks;
+        setup_view.task = args.recover ? WT_UNDO : setup_view.state.task;
+    }
+show:
     render_plan(p);
     append("Recorded transaction pending.\r\n");
     if (!record_plan())
@@ -1531,7 +1690,9 @@ static struct setup_result resume_setup(struct setup_workspace *work, struct set
     if (args.request.mode == SETUP_PREVIEW)
         return show(0) == DISPLAY_OK ? outcome(EXIT_DONE, REASON_PENDING) :
                                       outcome(EXIT_FAILED, REASON_ACCESS);
-    if (!provider_entry && !args.recover && (args.request.operation != p->request.operation ||
+    /* One that waits for a start of Windows is finished without a question. */
+    if (!provider_entry && !args.recover && !(asks && !setup_finishable(work)) && (asks ||
+        args.request.operation != p->request.operation ||
         (args.request.purge && !p->request.purge) ||
         (args.usb && ((args.usb > 0) != ((p->request.selected & CMP_HOSTED) != 0))) ||
         (args.serial && ((args.serial > 0) != ((p->request.selected & CMP_SERIAL) != 0))) ||
@@ -1541,7 +1702,13 @@ static struct setup_result resume_setup(struct setup_workspace *work, struct set
         (args.serial > 0 && lstrcmpA(args.request.serial, p->request.serial)))) {
         /* Another change is asked for: the recorded one is finished first. */
         if (FAMILY == SETUP_NT34 && !finish_tried && setup_finishable(work)) {
-            struct setup_result done = finish_recorded(work, &r);
+            struct setup_result done;
+            if (window)
+                setup_early_plan(&facts, p, &system_adapter, p->request.serial, 0);
+            /* It takes minutes on a slow PC: the window shows it. */
+            if (window && p->request.operation == SETUP_UNINSTALL)
+                (void)setup_ui_window();
+            done = finish_recorded(work, &r);
             finish_tried = finished_now = 1;
             /* A closed record leaves a blocked part for the next plan. */
             finished_earlier = done.code == EXIT_DONE || setup_closed(work);
@@ -1557,25 +1724,42 @@ static struct setup_result resume_setup(struct setup_workspace *work, struct set
             }
             return undo_done(done);
         }
-        if (show(0) != DISPLAY_OK)
-            return outcome(EXIT_FAILED, REASON_ACCESS);
-        return outcome(EXIT_REFUSED, REASON_REQUEST);
+        if (!asks) {
+            if (tell() != DISPLAY_OK)
+                return outcome(EXIT_FAILED, REASON_ACCESS);
+            return outcome(EXIT_REFUSED, REASON_REQUEST);
+        }
     }
 
     if (interactive)
         append(args.recover || undo ? "Reverse the recorded transaction?\r\n" :
                               "Continue the recorded transaction?\r\n");
+    if (window)
+        setup_early_plan(&facts, p, &system_adapter, p->request.serial, inverse != 0);
     shown = show(interactive);
+    if (window && (shown == DISPLAY_TASK || shown == DISPLAY_BACK)) {
+        /* To install again after a removal that was cut, the removal is taken
+         * back first. */
+        args.recover = recover || (shown == DISPLAY_TASK && !undo &&
+                                   (setup_view.task == WT_UNDO || setup_view.task == WT_CHANGE));
+        if (args.recover)
+            setup_view.task = WT_UNDO;
+        goto show;
+    }
     if (shown != DISPLAY_OK)
         return display_outcome(shown, REASON_CANCELLED);
+    if (asks && !args.recover && !undo)
+        args.request.operation = p->request.operation;
     if (!args.recover && !undo && p->consent && !interactive)
         return outcome(EXIT_PENDING, REASON_CONSENT);
-    if (!args.recover && !undo && p->consent) {
+    /* The window's page has asked it. */
+    window = window && setup_ui_window();
+    if (!args.recover && !undo && p->consent && !window) {
         shown = agree_ownership(p, "Allow the recorded ownership changes?");
         if (shown != DISPLAY_OK)
             return display_outcome(shown, REASON_CONSENT);
     }
-    if (interactive && inverse) {
+    if (interactive && inverse && !window) {
         shown = agree("Allow recovery to take over platform input?");
         if (shown != DISPLAY_OK)
             return display_outcome(shown, REASON_CONSENT);
@@ -1737,6 +1921,43 @@ static void log_chosen(const struct setup_plan *p)
                       has_ticks ? " (by the user)" : (given & bit) ? " (by a switch)" : " (by Setup)");
 }
 
+static int viewed;                      /* the window has had its first page */
+
+/* The version of the installed Setup, from the title in its file. Empty when
+ * there is none, or it cannot be read. */
+static const char *installed_version(void)
+{
+    static const char title[] = "RDC WinHID Setup ";
+    static char version[16], block[4096 + sizeof(title) + sizeof(version)];
+    char path[SETUP_ROOT + sizeof("\\SETUP.EXE")];
+    DWORD kept = 0, got, i, n;
+    HANDLE file;
+    version[0] = 0;
+    lstrcpyA(path, system_adapter.install_dir);
+    lstrcatA(path, "\\SETUP.EXE");
+    file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return version;
+    while (!version[0] && ReadFile(file, block + kept, 4096, &got, NULL) && got) {
+        got += kept;
+        for (i = 0; !version[0] && i + sizeof(title) + sizeof(version) <= got; ++i) {
+            for (n = 0; n < sizeof(title) - 1 && block[i + n] == title[n]; ++n)
+                ;
+            if (n < sizeof(title) - 1 || block[i + n] < '0' || block[i + n] > '9')
+                continue;
+            for (n = 0; n < sizeof(version) - 1 && ((block[i + sizeof(title) - 1 + n] >= '0' &&
+                 block[i + sizeof(title) - 1 + n] <= '9') || block[i + sizeof(title) - 1 + n] == '.'); ++n)
+                version[n] = block[i + sizeof(title) - 1 + n];
+            version[n] = 0;
+        }
+        kept = i < got ? got - i : 0;
+        for (n = 0; n < kept; ++n)
+            block[n] = block[i + n];
+    }
+    CloseHandle(file);
+    return version;
+}
+
 static struct setup_result run_setup(struct setup_workspace *work, struct setup_plan *p)
 {
     struct setup_decision d;
@@ -1748,6 +1969,9 @@ static struct setup_result run_setup(struct setup_workspace *work, struct setup_
     enum setup_display shown;
     enum setup_status gathered;
     int changed = 0, purge = args.request.purge || purge_taken, asked = 0;
+#ifndef SETUP_INF_ENGINE
+    unsigned long agreed_work = 0;
+#endif
     struct setup_choice boxes;
     struct setup_serial_pick pick;
     static struct setup_devices rows;
@@ -1755,6 +1979,7 @@ static struct setup_result run_setup(struct setup_workspace *work, struct setup_
     unsigned offered;
     int choice = FAMILY == SETUP_NT34 && interactive && !display.console && !provider_entry &&
                  args.request.operation != SETUP_UNINSTALL;
+    int window = FAMILY == SETUP_NT34 && interactive && !display.console && !provider_entry, settled = 0;
 
     gathered = gather_diagnostics();
     if (gathered != PORT_OK)
@@ -1780,10 +2005,14 @@ static struct setup_result run_setup(struct setup_workspace *work, struct setup_
     if (!(provider_entry ? provider_select() :
           setup_select(&args, facts.recorded_components, facts.record_present)) &&
         !facts.pending && !facts.pending_owner[0] && !facts.peer_invalid)
+    {
         /* While another Setup works nothing is read, so a removal finds
          * nothing to remove: that is not told as options that do not fit. */
+        if (window && !facts.concurrent && args.request.operation == SETUP_UNINSTALL)
+            setup_view.stop = WX_NOT_INSTALLED + 1;
         return outcome(EXIT_REFUSED, facts.concurrent && interactive && !provider_entry ?
                                      REASON_CONCURRENT : REASON_REQUEST);
+    }
     if (!provider_entry)
         /* No early NT tells of an I2C device, so a first install has it only
          * when the user asks. */
@@ -1805,6 +2034,8 @@ static struct setup_result run_setup(struct setup_workspace *work, struct setup_
         else
             setup_window_ticks(&args, facts.record_present);
         if (finished_now) {
+            viewed = 0;
+            setup_view.afresh = 1;
             args.request.purge =
                 purge && (facts.recorded_components & ~args.request.selected);
             purge_taken = purge && !args.request.purge;
@@ -1842,6 +2073,13 @@ plan:
         return outcome(p->result, p->reason);
     if (p->recovery_required)
         return resume_setup(work, p);
+#ifndef SETUP_INF_ENGINE
+    /* A different plan after the folder was made is someone else's doing. */
+    if (agreed_work && (plan_work(p) != agreed_work || p->selected != host.selected ||
+                        p->blocked != host.blocked || p->consent != host.consent))
+        return outcome(EXIT_REFUSED, REASON_STALE);
+    agreed_work = 0;
+#endif
     /* The host was made usable for a plan the user has agreed to. */
     if (asked && p->selected == host.selected && p->blocked == host.blocked &&
         p->consent == host.consent && p->count)
@@ -1862,6 +2100,13 @@ plan:
         return outcome(EXIT_FAILED, REASON_ACCESS);
     render_plain_plan(p, 0);
     render_plan_notice();
+    /* What keeps Setup from any change is not a matter of the devices: the
+     * last page says it. */
+    if (window && !can_apply && p->result == EXIT_REFUSED && !p->blocked_count) {
+        log_chosen(p);
+        setup_log_plan(p);
+        return outcome(p->result, p->reason);
+    }
     if (take_out)
         append(KEPT_TEXT);
     if (can_apply && interactive)
@@ -1880,12 +2125,50 @@ plan:
         picked = 1;
     }
     boxes.serial = choice ? &pick : NULL;
-    if (choice)
+    if (window)
         setup_device_rows(&facts, args.request.selected, &rows);
     boxes.devices = choice ? &rows : NULL;
     boxes.untried = NULL;
     boxes.untried_count = 0;
-    shown = show_choice(can_apply && interactive, choice ? &boxes : NULL);
+    boxes.recorded = facts.recorded_components;
+    if (window) {
+        int task = setup_view.task;
+        setup_early_state(&facts, p, &rows, &system_adapter, installed_version(), CUT_NOT);
+        if (!viewed)
+            task = args.request.operation == SETUP_UNINSTALL ? WT_REMOVE :
+                   args.request.operation == SETUP_UPGRADE ? WT_UPDATE : setup_view.state.task;
+        setup_view.task = setup_view.state.task = (BYTE)task;
+        if (!viewed)
+            setup_view.start = args.request.operation == SETUP_INSTALL;
+        viewed = 1;
+        setup_view.system = &system_adapter;
+        setup_view.first = !facts.record_present && !system_adapter.folder_bound;
+        setup_view.serial_bad = (p->blocked & CMP_SERIAL) != 0;
+        setup_early_plan(&facts, p, &system_adapter,
+                         p->request.selected & CMP_SERIAL ? pick.choice : NULL, 0);
+    }
+    shown = settled ? DISPLAY_OK : show_choice((can_apply || window) && interactive, choice ? &boxes : NULL);
+    if (window && (shown == DISPLAY_TASK || shown == DISPLAY_BACK)) {
+        /* Planned again for the task the user chose, or for the first page. */
+        args.request.operation = shown == DISPLAY_BACK ? SETUP_INSTALL :
+                                 setup_view.task == WT_REMOVE ? SETUP_UNINSTALL : SETUP_UPGRADE;
+        args.request.purge = 0;
+        has_ticks = 0;
+        finished_earlier = 1;
+        return outcome(EXIT_REFUSED, REASON_CANCELLED);
+    }
+    if (window && !settled && shown == DISPLAY_OK && args.request.operation == SETUP_UNINSTALL &&
+        (setup_view.plan.purge != 0) != (args.request.purge != 0)) {
+        /* The tick beside the question belongs to the plan. */
+        args.request.purge = setup_view.plan.purge != 0;
+        settled = 1;
+        goto plan;
+    }
+    if (window && setup_view.told) {
+        log_chosen(p);
+        setup_log_plan(p);
+        return outcome(p->result, p->reason);
+    }
     if (shown == DISPLAY_CHANGED) {
         args.request.selected = boxes.selected;
         ticked = boxes.selected;
@@ -1925,7 +2208,7 @@ plan:
         lstrcpyA(r.other_owner, p->other_owner);
         return r;
     }
-    if (p->consent) {
+    if (p->consent && !(window && setup_ui_window())) {
         shown = agree_ownership(p, "Allow the displayed ownership changes?");
         if (shown != DISPLAY_OK)
             return display_outcome(shown, REASON_CONSENT);
@@ -1949,6 +2232,38 @@ plan:
         asked = changed = 1;
         goto plan;
     }
+#ifndef SETUP_INF_ENGINE
+    if (system_adapter.folder_due && p->request.operation != SETUP_UNINSTALL) {
+        /* The folder and its entry in the registry change what a plan is made
+         * from. Where nothing else has changed since the user saw the plan,
+         * they are made first, and the plan again after them. */
+        unsigned long observed = facts.observation, generation = facts.generation;
+        enum setup_status locked;
+        folder_hold.os_major = system_adapter.os_major;
+        locked = real_lock(&folder_hold);
+        if (locked == PORT_CONFLICT)
+            return outcome(EXIT_REFUSED, REASON_CONCURRENT);
+        if (locked != PORT_OK && locked != PORT_PENDING)
+            return outcome(EXIT_FAILED, REASON_ACCESS);
+        folder_held = 1;
+        gathered = gather_diagnostics();
+        if (gathered != PORT_OK)
+            return fact_outcome(gathered);
+        if (facts.observation != observed || facts.generation != generation)
+            return outcome(EXIT_REFUSED, REASON_STALE);
+        if (!real_folder_prepare(&system_adapter)) {
+            worker_notice = REAL_FOLDER_NOT_MADE;
+            return outcome(EXIT_FAILED, REASON_ACCESS);
+        }
+        system_adapter.folder_due = 0;
+        host.selected = p->selected;
+        host.blocked = p->blocked;
+        host.consent = p->consent;
+        agreed_work = plan_work(p);
+        asked = changed = 1;
+        goto plan;
+    }
+#endif
 agreed:
     d.plan_digest = setup_plan_digest(p);
     d.displayed = p;
@@ -2249,6 +2564,15 @@ static int finish_at_logon(struct setup_result *result)
         /* What the person asked for: the finishing run itself is silent. */
         int asked = work->saved.plan.request.mode == SETUP_INTERACTIVE;
 
+        /* A removal takes minutes on a slow PC, and a click in Program Manager
+         * meanwhile disturbs it: the window shows that Setup is at work. */
+        if (work->saved.plan.request.operation == SETUP_UNINSTALL) {
+            /* The last page tells of a removal. */
+            setup_view.task = WT_REMOVE;
+            if (system_adapter.os < OS_NT40 && asked)
+                (void)setup_ui_window();
+        }
+
         *result = finish_recorded(work, &r);
         /* The end of an installation: it also records that calibration is
          * still to be offered. A part that was blocked does not take the
@@ -2301,14 +2625,18 @@ static void finish_later(const struct setup_result *result, const struct setup_p
     rerun_finishes = 0;
     if (FAMILY == SETUP_NT34 && system_adapter.os == OS_NT40 &&
         args.request.mode != SETUP_PREVIEW) {
-        /* A removal deletes the program the value would name. */
-        if (p->request.operation == SETUP_UNINSTALL)
+        /* A removal deletes the program the value would name, and so does the
+         * undo of a first installation. An undo that is done has nothing left
+         * to finish, even where it asks for a restart. */
+        if (p->request.operation == SETUP_UNINSTALL || result->undone)
             real_shell_retry(&system_adapter, 0);
         else if (result->restart) {
             real_shell_retry(&system_adapter, 1);
             setup_log_line("Registry: the RunOnce value that finishes after the restart was asked for");
         }
     }
+    if (result->undone)
+        return;
     for (i = 0; p->request.operation == SETUP_UNINSTALL && i < p->count; ++i)
         if (!from_installed && p->steps[i].action == STEP_WRITE &&
             p->steps[i].object.kind == OBJ_FILE &&
@@ -2342,7 +2670,7 @@ static int modern_log(void)
 static int modern_show(int question)
 {
     enum setup_display shown = show(question);
-    return shown == DISPLAY_OK ? 1 : shown == DISPLAY_CANCEL ? 0 : -1;
+    return shown == DISPLAY_OK ? 1 : shown == DISPLAY_CANCEL ? 0 : shown == DISPLAY_BACK ? 4 : -1;
 }
 
 static int modern_choose(int question, struct inf_setup_choice *c)
@@ -2354,6 +2682,7 @@ static int modern_choose(int question, struct inf_setup_choice *c)
     box.selected = c->serial ? CMP_SERIAL : 0U;
     box.clicked = 0;
     box.absent = 0;
+    box.recorded = c->serial_recorded ? CMP_SERIAL : 0U;
     box.screens = 1;
     box.devices = c->devices;
     box.untried = c->untried;
@@ -2362,25 +2691,26 @@ static int modern_choose(int question, struct inf_setup_choice *c)
     box.serial = &pick;
     shown = show_choice(question, &box);
     if (shown != DISPLAY_CHANGED)
-        return shown == DISPLAY_OK ? 1 : shown == DISPLAY_CANCEL ? 0 : -1;
+        return shown == DISPLAY_OK ? 1 : shown == DISPLAY_CANCEL ? 0 : shown == DISPLAY_TASK ? 3 : -1;
     c->serial = (box.selected & CMP_SERIAL) != 0;
     setup_ui_copy(c->serial_choice, pick.choice, sizeof(c->serial_choice));
     return 2;
-}
-
-static void modern_asks(int installs)
-{
-    setup_ui_asks = installs ? SETUP_ASKS_INSTALL : SETUP_ASKS_OTHER;
 }
 
 /* Windows 2000 to 7: its own engine, which does not use PLAN and APPLY. */
 static struct setup_result modern_setup(void)
 {
     static struct inf_setup_ui ui = { clear_text, append, modern_log, modern_show, modern_choose,
-                                      NULL, setup_log_describe, modern_asks };
+                                      NULL, setup_log_describe, &setup_view, setup_ui_work,
+                                      setup_ui_step, setup_ui_asks };
     struct setup_result result;
-    if (display.console)
+    if (display.console) {
         ui.choose = NULL;
+        ui.view = NULL;
+        ui.work = NULL;
+        ui.step = NULL;
+        ui.windows_asks = NULL;
+    }
     /* Without a log nothing is read for it. */
     ui.detail = valid_handle(display.log) ? setup_log_line : NULL;
     inf_setup_run(&system_adapter, &args, &ui, &modern);
@@ -2409,6 +2739,31 @@ static void log_end(const struct setup_result *result, enum setup_exit exit_code
                   (GetTickCount() - run_began) / 1000UL);
 }
 
+/* The folder of this run (record 0050): the installed one, that of /DIR=, or
+ * the default. 0 with the notice set when Setup cannot go on. */
+static int folder_ready(void)
+{
+    int removal = args.request.operation == SETUP_UNINSTALL, going_on = args.recover || args.resume ||
+                  args.verify || args.restore || args.shellitems;
+    enum setup_folder_code why = real_folder_find(&system_adapter, removal || going_on);
+    const char *named = args.folder[0] ? args.folder : system_adapter.install_dir;
+    if (why == FOLDER_TAKEN && !removal && !going_on)
+        why = real_folder_take(&system_adapter, args.folder[0] ? args.folder : NULL, 1);
+    if (why == FOLDER_TAKEN)
+        return 1;
+    setup_view.folder_code = why;
+    setup_ui_copy(setup_view.state.folder, named, sizeof(setup_view.state.folder));
+    lstrcpyA(folder_notice, setup_folder_sentence(why));
+    lstrcatA(folder_notice, "\r\n");
+    if (lstrlenA(named) <= SETUP_FOLDER_LONGEST) {
+        lstrcatA(folder_notice, "Folder: ");
+        lstrcatA(folder_notice, named);
+        lstrcatA(folder_notice, "\r\n");
+    }
+    worker_notice = folder_notice;
+    return 0;
+}
+
 static void setup_entry(const struct setup_provider_entry *entry)
 {
     struct setup_workspace *work = NULL;
@@ -2418,12 +2773,13 @@ static void setup_entry(const struct setup_provider_entry *entry)
     enum setup_exit exit_code;
     int opened = 0;
     int parsed, attempt = 0;
-    int other_launch_image = 0;
+    int other_launch_image = 0, again = 0, items_left = 0;
     enum setup_reason admitted = REASON_NONE;
 
     provider_entry = entry;
     purge_taken = 0;
-    has_ticks = finish_tried = finished_now = 0;
+    has_ticks = finish_tried = finished_now = viewed = 0;
+    setup_view.nothing_changed = 1;
     run_logged = 0;
     run_began = GetTickCount();
 #if SETUP_NATIVE_WORKER
@@ -2490,6 +2846,8 @@ static void setup_entry(const struct setup_provider_entry *entry)
         result = outcome(EXIT_REFUSED, admitted);
     else if (entry && entry->role == PROVIDER_MEDIA_LAUNCHER)
         result = FAMILY == SETUP_NT_X64 ? media_list() : outcome(EXIT_REFUSED, REASON_FAMILY);
+    else if (!entry && !folder_ready())
+        result = outcome(EXIT_REFUSED, REASON_REQUEST);
     else if (!entry && FAMILY == SETUP_NT_X64 && !SETUP_NATIVE_WORKER) {
         /* The native worker does the work and has shown its result. Only a
          * session without a valid reply is reported below. */
@@ -2578,6 +2936,10 @@ static void setup_entry(const struct setup_provider_entry *entry)
                 p->steps = steps;
                 p->capacity = SETUP_LIMIT;
                 result = run_setup(work, p);
+#ifndef SETUP_INF_ENGINE
+                if (!folder_release(result.code == EXIT_REFUSED && result.reason == REASON_STALE))
+                    result = outcome(EXIT_FAILED, REASON_ACCESS);
+#endif
                 ++attempt;
                 if (finished_earlier) {
                     finished_earlier = 0;
@@ -2604,12 +2966,29 @@ static void setup_entry(const struct setup_provider_entry *entry)
             if (lock == PORT_OK || lock == PORT_PENDING)
                 apply_port.unlock(apply_port.context);
         }
+#ifndef SETUP_INF_ENGINE
+        if (!entry && FAMILY == SETUP_NT34 && result.code == EXIT_DONE &&
+            args.request.mode != SETUP_PREVIEW && args.request.operation != SETUP_UNINSTALL) {
+            enum setup_status items = real_shell_repair(&system_adapter);
+            if (items != PORT_NO_CHANGE)
+                setup_log("Shortcut: the menu items that were missing", items == PORT_OK ? ": OK" : ": failed", NULL);
+            if (items != PORT_NO_CHANGE && items != PORT_OK) {
+                items_left = 1;
+                setup_view.told = 0;
+                worker_notice = "Not every menu item could be made. Close other programs, then run Setup again.\r\n";
+            }
+        }
+#endif
         if (!entry && result.code == EXIT_DONE && args.request.mode != SETUP_PREVIEW &&
             args.request.operation != SETUP_UNINSTALL &&
             real_setup_finish(&system_adapter, work, args.request.operation,
                               args.request.mode == SETUP_INTERACTIVE)) {
             result.code = EXIT_RESTART;
             result.restart = 1;
+        }
+        if (items_left && result.code == EXIT_DONE) {
+            result.code = EXIT_PENDING;
+            result.unresolved |= CMP_COMMON;
         }
         if (!entry && FAMILY == SETUP_NT34 && result.code == EXIT_DONE &&
             args.request.mode != SETUP_PREVIEW && args.request.operation == SETUP_UNINSTALL)
@@ -2755,7 +3134,28 @@ static void setup_entry(const struct setup_provider_entry *entry)
          * question. */
         int offer = !entry && result.restart && result.code != EXIT_REFUSED &&
                     args.request.mode == SETUP_INTERACTIVE && ports.restart.request;
-        int answered = display.overflow ? -1 : setup_ui_finish(display.text, offer);
+        int answered;
+        unsigned t;
+        /* The 64-bit worker cannot start its own run again. */
+        setup_view.can_retry = !entry && !SETUP_NATIVE_WORKER;
+        setup_view.rerun = !entry && result.code == EXIT_RESTART && result.restart && rerun_finishes;
+        /* The engine reports every undo as a run that failed; one the user
+         * chose did what it should. What stayed of it is told. */
+        setup_view.undone = !entry && setup_view.task == WT_UNDO && result.code == EXIT_FAILED &&
+                            result.reason == REASON_RECOVERY && result.undone && !result.kept_components;
+        /* Nothing of that run was on the computer: no part is named. */
+        if (setup_view.undone && result.undone == 2)
+            setup_view.plan.items = 0;
+        for (t = 0; setup_view.undone && result.targets && t < result.target_count; ++t)
+            if (!result.targets[t].blocked_id && result.targets[t].reason != REASON_NONE)
+                setup_view.undone = 2;
+        if (setup_view.undone && display.log_failed)
+            setup_view.undone = 2;
+        if (!entry && FAMILY == SETUP_NT34 && setup_view.undone != 1)
+            setup_early_result(&result);
+        answered = display.overflow ? -1 : setup_ui_finish(display.text, exit_code, result.reason, offer,
+                                                           valid_handle(display.log) ? system_adapter.log_path : NULL);
+        again = answered == 2;
         if (answered < 0) {
             exit_code = EXIT_FAILED;
             render_result(EXIT_FAILED, REASON_ACCESS, NULL);
@@ -2830,6 +3230,10 @@ static void setup_entry(const struct setup_provider_entry *entry)
 #endif
     if (!display.console)
         setup_ui_close();
+#if !SETUP_NATIVE_WORKER
+    if (again)
+        run_again();
+#endif
     VirtualFree(display.text, 0, MEM_RELEASE);
     ExitProcess(setup_exit_code(exit_code));
 }

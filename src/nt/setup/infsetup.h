@@ -4,6 +4,7 @@
 #include "setupargs.h"
 #include "setupdevs.h"
 #include "setupreal.h"
+#include "setupui.h"
 
 /* Setup on Windows 2000 to 7 (record 0011, section 7.6.8). The entry
  * supplies the text port and shows the final report. */
@@ -21,6 +22,7 @@ struct inf_setup_choice {
     struct setup_untried untried[SETUP_UNTRIED_ROWS];
     int untried_count;
     int serial;                         /* the serial box */
+    int serial_recorded;                /* it is installed */
     char serial_choice[32];             /* "COMn [baud] [controller]" of its lists */
     /* 2000 to 7: the Devices page. A changed "selected" returns 2 like any
      * other change, and the plan is made again without that device. */
@@ -34,16 +36,22 @@ struct inf_setup_ui {
     int (*show)(int question);
     /* The same in a window with the serial touch row and, when offered, the
      * check box for the touch screens Windows itself serves: 2 when the user
-     * changed something. NULL: there is no window and only show is used. */
+     * changed something, 3 when another task was chosen, 4 back from a
+     * question to the first page. NULL: there is no window and only show is
+     * used. */
     int (*choose)(int question, struct inf_setup_choice *);
     /* One detail line for the log alone. NULL: none are wanted, and nothing
      * is read for them. */
     void (*detail)(const char *);
     /* Appends a file's version and size to a detail line. NULL: none. */
     void (*describe)(const char *path, char *line, unsigned size);
-    /* Before a question: nonzero where its plan installs, so that the page's
-     * button need not read the text. NULL: none. */
-    void (*asks)(int installs);
+    /* The window: what the engine tells it as codes, the start of a step
+     * (enum wiz_step, enum wiz_kind or -1), and that Windows can put up a
+     * window of its own (1) or no more (0). NULL: there is none. */
+    struct setup_view *view;
+    void (*work)(unsigned steps);
+    void (*step)(int step, int kind);
+    void (*windows_asks)(int on);
 };
 #define INF_SETUP_REPORT 4096
 /* Said before and after an installation on 64-bit Windows Vista and later. */

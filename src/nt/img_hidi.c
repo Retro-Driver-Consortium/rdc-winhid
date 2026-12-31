@@ -26,13 +26,35 @@ static void UnlockHidi(void)
 }
 
 #include "rdchstat.h"
+#include "rdchreload.h"
 #include "rdchctl_nt.h"
+#include "hidlive.h"
 #ifdef RDC_NT_CAL
 #include "calnt.h"
 #include "i2c/9x/acpi_ident.h"
 #endif
 
 ULONG HidiStatusRows(struct rdch_st_row *Rows, ULONG Max);
+ULONG HidiLiveRows(struct rdch_live_row *Rows, ULONG Max, ULONG Now);
+
+void NtReload(struct rdch_reload *R)
+{
+    if (!R->changed) return;
+    LockHidi();
+    HidExtReload();
+    UnlockHidi();
+}
+
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    ULONG count;
+
+    if (HidiRefused) return 0;
+    LockHidi();
+    count = HidiLiveRows(Rows, Max, OsTimeMs());
+    UnlockHidi();
+    return count;
+}
 
 ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
 {

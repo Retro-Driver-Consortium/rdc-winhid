@@ -7,8 +7,8 @@
 #include "rdchver.h"
 #include "s9xwin.h"
 #include "s9xargs.h"
-#include "s9xdlg.h"
-#include "../../win32/setupwiz/setupwiz.h"
+#include "s9xview.h"
+#include "wizwin.h"
 
 #define M_TITLE "RDC WinHID Setup " RDCH_PRODUCT_VERSION
 /* Record 0011 section 3.1 bounds what an unattended run waits for the
@@ -24,10 +24,8 @@ static struct m_state {
     char *text;         /* the window route's text, shown at the end */
     unsigned long used, cap;
     int restart;        /* the user chose to restart now */
-    int offer_restart;  /* the engine asks for a restart: the Finish page offers it */
-    int chose;          /* the Devices page was shown: the plan can go back to it */
+    int again;          /* the user chose to try once more */
     char last;          /* the last character written to standard output */
-    int installs; /* the plan asked about takes nothing back */
 } m;
 
 static unsigned m_len(const char *s)
@@ -58,15 +56,6 @@ static int m_cat(char *out, unsigned size, const char *s)
 static char m_upper(char c)
 {
     return c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A') : c;
-}
-
-static int m_same(const char *a, const char *b)
-{
-    while (*a != '\0' && m_upper(*a) == m_upper(*b)) {
-        a++;
-        b++;
-    }
-    return *a == '\0' && *b == '\0';
 }
 
 /* ---- standard output ---- */
@@ -177,39 +166,18 @@ static void m_open(void *ctx)
     }
 }
 
-/* A request of the wizard with everything else off. */
-static void m_request(struct setupwiz_request *r, int kind, const char *text)
-{
-    r->kind = kind;
-    r->title = M_TITLE;
-    r->text = text;
-    r->install = 0;
-    r->question = 0;
-    r->can_back = 0;
-    r->default_cancel = 0;
-    r->restart = 0;
-    r->devices = NULL;
-}
-
-/* Between two pages of the wizard; a console run has it in its output. */
+/* A console run has it in its output. */
 static void m_tell(void *ctx, const char *text)
 {
     if (m.console) {
         m_out(ctx, text);
     } else {
-        MessageBoxA(setupwiz_window(), text, M_TITLE,
-                    MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+        MessageBoxA(NULL, text, M_TITLE, MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
     }
 }
 
 /* /list shows the plan and applies nothing; /yes shows it and applies;
-   otherwise the wizard's Summary page asks. */
-static void m_asks(void *ctx, int installs)
-{
-    (void)ctx;
-    m.installs = installs;
-}
-
+   without a window the question is a message box. */
 static int m_confirm(void *ctx, const char *plan)
 {
     (void)ctx;
@@ -220,238 +188,60 @@ static int m_confirm(void *ctx, const char *plan)
         }
         return m.list ? 0 : 1;
     }
-    {
-        struct setupwiz_request request;
-        static char shown[16384];
-
-        shown[0] = '\0';
-        m_request(&request, SETUPWIZ_ASK, m_cat(shown, sizeof shown, plan) ? shown : plan);
-        request.install = m.installs;
-        request.question = 1;
-        request.can_back = m.chose;
-        switch (setupwiz_show(&request)) {
-        case SETUPWIZ_OK:
-            return 1;
-        case SETUPWIZ_BACK:
-            return S9X_BACK;
-        case SETUPWIZ_CANCEL:
-            return 0;
-        }
-    }
-    /* No window: the question as a message box. */
     return MessageBoxA(NULL, plan, M_TITLE,
                        MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) ==
            IDYES;
 }
 
-/* ---- the choice (record 0011 section 3.5.7) ---- */
+/* ---- the window ---- */
 
-static struct s9x_eng *m_choice;    /* one dialog at a time */
+static void m_restart(void *ctx)
+{
+    (void)ctx;
+    m.restart = 1;
+}
 
-/* The controllers /serial= takes, in its order (the NT window's list). */
-static const char *const m_controllers[] = {
-    "auto", "elo", "mtouch", "penmount", "egalax", "elo6b", "elo4b", "elo3b",
-    "penmount6000", "penmount3000"
+/* The settings program of the folder, by its 8.3 name. */
+static void m_settings(void *ctx, const char *folder)
+{
+    char line[S9X_PATH];
+    STARTUPINFOA start;
+    PROCESS_INFORMATION made;
+    unsigned i;
+
+    (void)ctx;
+    for (i = 0; i < sizeof start; i++) {
+        ((char *)&start)[i] = 0;
+    }
+    start.cb = sizeof start;
+    line[0] = '\0';
+    if (m_cat(line, sizeof line, folder) && m_cat(line, sizeof line, "\\RDCHCF32.EXE") &&
+        CreateProcessA(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &made)) {
+        CloseHandle(made.hThread);
+        CloseHandle(made.hProcess);
+    }
+}
+
+static int m_stop(struct wiz_stop *stop)
+{
+    int answer = wiz_stop(stop);
+
+    m.again = answer == WA_RETRY;
+    return answer;
+}
+
+static const struct s9x_pages m_pages = {
+    wiz_start, wiz_look, wiz_choose, wiz_folder, wiz_check, wiz_changed, wiz_work, wiz_step,
+    wiz_windows_asks, wiz_finish, m_stop, m_restart, m_settings
 };
-#define M_CONTROLLERS (sizeof m_controllers / sizeof m_controllers[0])
-
-static void m_copy(char *out, unsigned size, const char *s);
-
-/* COM1 to COM4, the present ports above them, and a port named otherwise
-   stays in the list. */
-static void m_lists(HWND dlg)
-{
-    char port[8], controller[16], name[8];
-    unsigned i, at = 0, next = 0, listed = 4;
-    int on, usable;
-
-    SendDlgItemMessageA(dlg, ID_PORT, CB_RESETCONTENT, 0, 0);
-    SendDlgItemMessageA(dlg, ID_CONTROLLER, CB_RESETCONTENT, 0, 0);
-    s9x_serial_row(m_choice, &on, &usable, port, controller);
-    for (i = 0; i < 4; i++) {
-        m_copy(name, sizeof name, "COM1");
-        name[3] = (char)('1' + i);
-        SendDlgItemMessageA(dlg, ID_PORT, CB_ADDSTRING, 0, (LPARAM)name);
-        if (m_same(name, port)) {
-            at = i + 1;
-        }
-    }
-    while (s9x_serial_port_at(m_choice, &next, name)) {
-        /* COM1 to COM4 are there already. */
-        if (name[3] >= '1' && name[3] <= '4' && name[4] == '\0') {
-            continue;
-        }
-        SendDlgItemMessageA(dlg, ID_PORT, CB_ADDSTRING, 0, (LPARAM)name);
-        listed++;
-        if (m_same(name, port)) {
-            at = listed;
-        }
-    }
-    if (!at) {
-        SendDlgItemMessageA(dlg, ID_PORT, CB_ADDSTRING, 0, (LPARAM)port);
-        at = listed + 1;
-    }
-    SendDlgItemMessageA(dlg, ID_PORT, CB_SETCURSEL, at - 1, 0);
-    for (i = 0, at = 0; i < M_CONTROLLERS; i++) {
-        SendDlgItemMessageA(dlg, ID_CONTROLLER, CB_ADDSTRING, 0,
-                            (LPARAM)(i ? m_controllers[i] : "Automatic"));
-        if (m_same(m_controllers[i], controller)) {
-            at = i;
-        }
-    }
-    SendDlgItemMessageA(dlg, ID_CONTROLLER, CB_SETCURSEL, at, 0);
-}
-
-static void m_serial_click(HWND dlg)
-{
-    char port[16];
-    LRESULT p, c;
-
-    p = SendDlgItemMessageA(dlg, ID_PORT, CB_GETCURSEL, 0, 0);
-    c = SendDlgItemMessageA(dlg, ID_CONTROLLER, CB_GETCURSEL, 0, 0);
-    if (p < 0 || c < 0 || c >= (LRESULT)M_CONTROLLERS ||
-        SendDlgItemMessageA(dlg, ID_PORT, CB_GETLBTEXTLEN, p, 0) >=
-            (LRESULT)sizeof port ||
-        SendDlgItemMessageA(dlg, ID_PORT, CB_GETLBTEXT, p, (LPARAM)port) ==
-            CB_ERR) {
-        return;
-    }
-    s9x_serial_choose(m_choice, IsDlgButtonChecked(dlg, ID_SERIAL) == BST_CHECKED,
-                      port, m_controllers[c]);
-}
-
-static void m_serial_state(HWND dlg)
-{
-    char port[8], controller[16];
-    int on, usable;
-    const char *why = s9x_serial_why(m_choice);
-
-    s9x_serial_row(m_choice, &on, &usable, port, controller);
-    SetDlgItemTextA(dlg, ID_SERIAL_WHY, why ? why : "");
-    CheckDlgButton(dlg, ID_SERIAL, on);
-    EnableWindow(GetDlgItem(dlg, ID_SERIAL), usable);
-    EnableWindow(GetDlgItem(dlg, ID_PORT), usable && on);
-    EnableWindow(GetDlgItem(dlg, ID_CONTROLLER), usable && on);
-}
-
-static void m_devices_init(HWND dlg, void *ctx)
-{
-    (void)ctx;
-    m_lists(dlg);
-    m_serial_state(dlg);
-}
-
-static void m_devices_command(HWND dlg, int id, int code, void *ctx)
-{
-    (void)ctx;
-    if ((id == ID_SERIAL && code == BN_CLICKED) ||
-        ((id == ID_PORT || id == ID_CONTROLLER) && code == CBN_SELCHANGE &&
-         IsDlgButtonChecked(dlg, ID_SERIAL) == BST_CHECKED)) {
-        m_serial_click(dlg);
-        m_serial_state(dlg);
-    }
-}
-
-static unsigned m_devices_rows(void *ctx, struct setupwiz_row *rows, unsigned most)
-{
-    static struct s9x_conn row;
-    unsigned n;
-
-    (void)ctx;
-    for (n = 0; n < most && (int)n < s9x_conn_count(m_choice); n++) {
-        s9x_conn_row(m_choice, (int)n, &row);
-        rows[n].name[0] = rows[n].state[0] = rows[n].detail[0] = '\0';
-        m_cat(rows[n].name, sizeof rows[n].name, row.label);
-        if (row.found >= 0) {
-            m_cat(rows[n].state, sizeof rows[n].state, row.found ? "Found" : "Not found");
-        }
-        m_cat(rows[n].detail, sizeof rows[n].detail, row.detail);
-        rows[n].on = row.on;
-        rows[n].enabled = row.usable;
-    }
-    {
-        static struct s9x_untried untried;
-        int i;
-        for (i = 0; n < most && i < s9x_untried_count(m_choice); i++, n++) {
-            s9x_untried_row(m_choice, i, &untried);
-            rows[n].name[0] = rows[n].state[0] = rows[n].detail[0] = '\0';
-            m_cat(rows[n].name, sizeof rows[n].name, untried.label);
-            if (untried.found >= 0) {
-                m_cat(rows[n].state, sizeof rows[n].state, untried.found ? "Found" : "Not found");
-            }
-            m_cat(rows[n].detail, sizeof rows[n].detail, untried.description);
-            rows[n].on = untried.on;
-            rows[n].enabled = untried.usable;
-        }
-    }
-    return n;
-}
-
-static void m_devices_toggle(void *ctx, unsigned row, int on)
-{
-    (void)ctx;
-    if ((int)row < s9x_conn_count(m_choice)) {
-        s9x_conn_toggle(m_choice, (int)row, on);
-    } else {
-        s9x_untried_choose(m_choice, (int)row - s9x_conn_count(m_choice), on);
-    }
-}
-
-/* The engine holds each click already: the page never asks for a new plan
-   here, only refuses a choice it cannot take. */
-static int m_devices_changed(HWND dlg, void *ctx)
-{
-    const char *why = s9x_choice_refusal(m_choice);
-
-    (void)ctx;
-    if (why != NULL) {
-        MessageBoxA(dlg, why, M_TITLE, MB_OK | MB_ICONINFORMATION);
-        return -1;
-    }
-    return 0;
-}
-
-static int m_choose(void *ctx, struct s9x_eng *e)
-{
-    static struct setupwiz_devices devices;
-    struct setupwiz_request request;
-
-    (void)ctx;
-    m_choice = e;
-    m.chose = 1;
-    s9x_conn_mode(e);
-    devices.context = NULL;
-    devices.init = m_devices_init;
-    devices.command = m_devices_command;
-    devices.rows = m_devices_rows;
-    devices.toggle = m_devices_toggle;
-    devices.changed = m_devices_changed;
-    devices.serial_box = ID_SERIAL;
-    m_request(&request, SETUPWIZ_CHOOSE, "");
-    request.devices = &devices;
-    return setupwiz_show(&request) == SETUPWIZ_OK;
-}
-
-/* Record 0011 section 3: restart only after an explicit answer, and an
-   unattended run always leaves the restart to its caller. The answer is
-   taken on the Finish page, with the result. */
-static int m_ask_restart(void *ctx, const char *why)
-{
-    (void)ctx;
-    (void)why;
-    if (!m.console) {
-        m.offer_restart = 1;
-    }
-    return 0;
-}
-
-/* ---- the facts the engine needs first ---- */
 
 static void m_copy(char *out, unsigned size, const char *s)
 {
     out[0] = '\0';
     m_cat(out, size, s);
 }
+
+/* ---- the facts the engine needs first ---- */
 
 /* Cuts the last part of path; a root keeps its backslash ("C:\"). */
 static void m_parent(char *path)
@@ -475,7 +265,6 @@ static void m_parent(char *path)
 static void m_env(struct s9x_env *env)
 {
     char self[S9X_PATH];
-    char want[S9X_PATH];
     HKEY key;
     DWORD type = 0;
     DWORD size;
@@ -486,7 +275,6 @@ static void m_env(struct s9x_env *env)
     env->kitroot[0] = env->version_number[0] = '\0';
     env->usb_screens_95 = S9X_USB_SCREENS_95;
     env->usb_screens_me = S9X_USB_SCREENS_ME;
-    env->installed_copy = 0;
     n = GetWindowsDirectoryA(env->windir, sizeof env->windir);
     if (n == 0 || n >= sizeof env->windir) {
         env->windir[0] = '\0';
@@ -511,10 +299,6 @@ static void m_env(struct s9x_env *env)
         m_parent(self);
         m_copy(env->kitroot, sizeof env->kitroot, self);
     }
-    want[0] = '\0';
-    m_cat(want, sizeof want, env->sysdrive);
-    m_cat(want, sizeof want, "\\RDCHID");
-    env->installed_copy = m_same(env->kitdir, want);
     /* No VersionNumber (NT, or a damaged registry) leaves it empty, which
        the engine refuses with the folder message (record 0033 3.2). */
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, M_VERSION_KEY, 0, KEY_READ,
@@ -735,16 +519,24 @@ void s9x_start(void)
     ui.out = m_out;
     ui.tell = m_tell;
     ui.confirm = m_confirm;
-    ui.asks = m_asks;
-    ui.ask_restart = m_ask_restart;
-    ui.choose = m_choose;
+    ui.asks = NULL;
+    ui.ask_restart = NULL;
+    ui.choose = NULL;
+    /* The check of the first start has a box of its own. */
+    ui.pages = !m.console && opt.verify != 1 && wiz_open(M_TITLE) ? &m_pages : NULL;
     ui.open = m_open;
-    /* The check of the first start has a box of its own, not the Finish page. */
     ui.window = !m.console && opt.verify != 1;
 
-    result = s9x_run(&sys, &env, &opt, &ui);
+    s9x_win_window(ui.pages != NULL);
 
-    m_log_line(&ui);
+    do {
+        m.again = 0;
+        result = s9x_run(&sys, &env, &opt, &ui);
+    } while (m.again);
+
+    if (m.console || m.used != 0) {
+        m_log_line(&ui);
+    }
     s9x_win_close();
     if (m.console) {
         /* A prompt or a redirected file starts on a line of its own. */
@@ -763,20 +555,10 @@ void s9x_start(void)
         if (opt.verify == 1) {
             m_start_box(m.text, icon);
         } else {
-            struct setupwiz_request request;
-            int answered;
-
-            m_request(&request, SETUPWIZ_FINISH, m.text);
-            request.restart = m.offer_restart;
-            answered = setupwiz_show(&request);
-            if (answered == SETUPWIZ_RESTART) {
-                m.restart = 1;
-            } else if (answered == SETUPWIZ_ERROR) {
-                MessageBoxA(NULL, m.text, M_TITLE, MB_OK | MB_SETFOREGROUND | icon);
-            }
+            MessageBoxA(NULL, m.text, M_TITLE, MB_OK | MB_SETFOREGROUND | icon);
         }
     }
-    setupwiz_close();
+    wiz_close();
     if (m.text != NULL) {
         HeapFree(GetProcessHeap(), 0, m.text);
     }

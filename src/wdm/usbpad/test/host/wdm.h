@@ -14,6 +14,11 @@
 
 #define VOID void
 #define NTAPI
+#define NTKERNELAPI
+/* The kernel is this file, not an image with an export table: tkexp.c tests that search. */
+#define _WIN64 1
+extern unsigned char SharedPage[0x300];
+#define UT_SHARED SharedPage
 #define IN
 #define OUT
 #define FALSE 0
@@ -44,6 +49,7 @@ typedef struct LIST_ENTRY { struct LIST_ENTRY *Flink, *Blink; } LIST_ENTRY, *PLI
 #define STATUS_INVALID_DEVICE_REQUEST       ((NTSTATUS)0xC0000010)
 #define STATUS_DEVICE_BUSY                  ((NTSTATUS)0x80000011)
 #define STATUS_MORE_PROCESSING_REQUIRED     ((NTSTATUS)0xC0000016)
+#define STATUS_BUFFER_OVERFLOW              ((NTSTATUS)0x80000005)
 #define STATUS_BUFFER_TOO_SMALL             ((NTSTATUS)0xC0000023)
 #define STATUS_DEVICE_DATA_ERROR            ((NTSTATUS)0xC000009C)
 #define STATUS_DEVICE_NOT_CONNECTED         ((NTSTATUS)0xC000009D)
@@ -62,6 +68,8 @@ typedef struct LIST_ENTRY { struct LIST_ENTRY *Flink, *Blink; } LIST_ENTRY, *PLI
 #define PAGE_SIZE 4096
 #define PASSIVE_LEVEL 0
 #define DISPATCH_LEVEL 2
+#define STATUS_INVALID_DEVICE_STATE ((NTSTATUS)0xC0000184L)
+KIRQL KeGetCurrentIrql(void);
 
 void RtlZeroMemory(void *, size_t);
 void RtlFillMemory(void *, size_t, UCHAR);
@@ -130,6 +138,10 @@ typedef struct { ULONG TitleIndex, Type, DataLength; UCHAR Data[1]; } KEY_VALUE_
 #define InitializeObjectAttributes(a, n, f, r, s) ((a)->Name = (n))
 enum { KeyValuePartialInformation, PLUGPLAY_REGKEY_DRIVER, PLUGPLAY_REGKEY_DEVICE };
 #define KEY_READ 0
+#define KEY_QUERY_VALUE 1
+#define REG_MULTI_SZ 7
+#define STATUS_OBJECT_NAME_NOT_FOUND        ((NTSTATUS)0xC0000034)
+#define STATUS_OBJECT_PATH_NOT_FOUND        ((NTSTATUS)0xC000003A)
 #define OBJ_CASE_INSENSITIVE 0
 #define REG_DWORD 4
 #define REG_BINARY 3
@@ -141,7 +153,7 @@ NTSTATUS IoOpenDeviceRegistryKey(struct DEVICE_OBJECT *, ULONG, ULONG, HANDLE *)
 
 /* I/O */
 #define DO_DEVICE_INITIALIZING 0x80
-typedef struct DEVICE_OBJECT { CCHAR StackSize; ULONG Flags; PVOID DeviceExtension; } DEVICE_OBJECT, *PDEVICE_OBJECT;
+typedef struct DEVICE_OBJECT { CCHAR StackSize; ULONG Flags; PVOID DeviceExtension; ULONG DeviceType; } DEVICE_OBJECT, *PDEVICE_OBJECT;
 typedef struct { PVOID FsContext2; } FILE_OBJECT, *PFILE_OBJECT;
 struct IRP;
 typedef VOID (*PDRIVER_CANCEL)(PDEVICE_OBJECT, struct IRP *);
@@ -152,7 +164,7 @@ typedef struct { BOOLEAN SurpriseRemovalOK; } DEVICE_CAPABILITIES;
 typedef struct {
     UCHAR MajorFunction, MinorFunction;
     union {
-        struct { ULONG OutputBufferLength, IoControlCode; PVOID Type3InputBuffer; } DeviceIoControl;
+        struct { ULONG OutputBufferLength, InputBufferLength, IoControlCode; PVOID Type3InputBuffer; } DeviceIoControl;
         struct { PVOID Argument1; } Others;
         struct { int Type; union { int DeviceState; } State; } Power;
         struct { DEVICE_CAPABILITIES *Capabilities; } DeviceCapabilities;
@@ -185,6 +197,7 @@ typedef struct IRP {
 #define IRP_MJ_CLEANUP 5
 #define IRP_MJ_CLOSE 6
 #define IRP_MJ_DEVICE_CONTROL 7
+#define IRP_MJ_MAXIMUM_FUNCTION 7
 enum { IRP_MN_START_DEVICE, IRP_MN_STOP_DEVICE, IRP_MN_SURPRISE_REMOVAL, IRP_MN_REMOVE_DEVICE,
        IRP_MN_QUERY_CAPABILITIES, IRP_MN_QUERY_STOP_DEVICE, IRP_MN_CANCEL_STOP_DEVICE,
        IRP_MN_QUERY_REMOVE_DEVICE, IRP_MN_CANCEL_REMOVE_DEVICE, IRP_MN_SET_POWER };
@@ -217,5 +230,6 @@ typedef struct DRIVER_OBJECT {
 NTSTATUS IoCreateDevice(PDRIVER_OBJECT, ULONG, PUNICODE_STRING, ULONG, ULONG, BOOLEAN, PDEVICE_OBJECT *);
 VOID IoDeleteDevice(PDEVICE_OBJECT);
 NTSTATUS IoCreateSymbolicLink(PUNICODE_STRING, PUNICODE_STRING);
+NTSTATUS IoDeleteSymbolicLink(PUNICODE_STRING);
 
 #endif

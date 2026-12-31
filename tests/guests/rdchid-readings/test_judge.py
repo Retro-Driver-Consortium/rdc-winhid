@@ -1987,6 +1987,13 @@ class JudgeTest(unittest.TestCase):
                 if label == 'unterminated':
                     bad = bad.replace('hex(1):\n', 'hex(1):78\n')
                 self.assertIsNone(registry_settings(bad))
+        for line in ('"StickPrivate"="4294967295"', '"StickPrivate"=dword:ffffffff', '"StickSpeed"="4294967295"'):
+            with self.subTest(line=line):       # only a stick setting's own number is left out
+                got = registry_settings(reg + '\n' + line)
+                if 'Private' in line:
+                    self.assertIn('stickprivate', [row[1] for row in got[1]])
+                else:
+                    self.assertIsNone(got)
 
     def test_boot_end_cannot_stand_in_for_phase_boundaries(self):
         boot = reading(LOG)
@@ -3867,6 +3874,9 @@ int main(void)
                         raw = 'hex:' + data.lower()
                         rendered = str(int.from_bytes(bytes.fromhex(data.replace(',', ' ')), 'little'))
                     reg.append(f'"{key}"={raw}')
+                    if key in ('StickSensitivity', 'StickSpeed'):
+                        self.assertEqual('4294967295', rendered)        # not set: no line of its own
+                        continue
                     settings.append(f'{key} = {rendered}')
                 export = '\n'.join(reg)
                 dump = '\n'.join(settings)

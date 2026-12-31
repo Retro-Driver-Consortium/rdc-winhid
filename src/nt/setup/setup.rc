@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <windows.h>
-#include "setupui.h"
-#include "../../win32/setupwiz/setupwiz.h"
+#include "rdchver.h"
 
 #ifdef SETUP_NATIVE_WORKER
 1 24 "setup64.manifest"
@@ -9,32 +8,24 @@
 1 24 "setup.manifest"
 #endif
 
-#include "../../win32/setupwiz/setupwiz.rch"
-
 /* The program's own icon: Explorer and the menus show the first one. */
 1 ICON "../../win32/icons/setup.ico"
 
-IDD_SETUPWIZ DIALOG 0, 0, 314, 222
-STYLE SETUPWIZ_STYLE
-CAPTION "RDC WinHID Setup"
-FONT 8, "MS Sans Serif"
+1 VERSIONINFO
+FILEVERSION RDCH_PRODUCT_VERSION_PARTS
+PRODUCTVERSION RDCH_PRODUCT_VERSION_PARTS
+FILEOS 0x00000004L
+FILETYPE 1
 BEGIN
-    SETUPWIZ_HEAD
-    CONTROL "", IDC_WIZ_LIST, "STATIC", SS_LEFT | NOT WS_VISIBLE, 6, 26, 302, 138
-    AUTOCHECKBOX "Seria&l touch screen", IDC_SETUP_SERIAL, 6, 170, 190, 10
-    LTEXT "Po&rt:", IDC_SETUP_PORT_LABEL, 18, 186, 20, 9
-    COMBOBOX IDC_SETUP_PORT, 40, 184, 50, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT "C&ontroller:", IDC_SETUP_CONTROLLER_LABEL, 102, 186, 42, 9
-    COMBOBOX IDC_SETUP_CONTROLLER, 146, 184, 80, 70, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    SETUPWIZ_FOOT
-END
-
-IDD_SETUP_CALIBRATION DIALOG 0, 0, 255, 65
-STYLE DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "RDC WinHID Setup"
-FONT 8, "MS Sans Serif"
-BEGIN
-    LTEXT "This touch screen needs calibrating before it can be used.", -1, 7, 8, 241, 20
-    DEFPUSHBUTTON "Calibrate now", IDOK, 125, 43, 63, 14
-    PUSHBUTTON "Later", IDC_SETUP_LATER, 195, 43, 53, 14
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Retro Driver Consortium"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
 END

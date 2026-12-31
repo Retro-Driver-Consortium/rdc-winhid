@@ -543,6 +543,7 @@ static void nt_guest_reply(void)
 {
     static const UCHAR rejected[] = {0x84, 0xFC, 0, 0xC4, 0, 0};
     static const UCHAR accepted[] = {0x84, 0xFA, 0, 0xC4, 0, 0};
+    static const UCHAR moved[] = {0x84, 0x08, 0, 0xC4, 3, 2};
     unsigned i;
 
     chk(Detect(M_SYN) == PS2PAD_SYNAPTICS, "D-PS-11 NT guest fixture attached");
@@ -556,6 +557,35 @@ static void nt_guest_reply(void)
     Ps2PadTickAt(&Pad, Now + 51);
     chk(strstr(Pad.Info, "port does not answer") != NULL && Pad.Proto == PS2PAD_SYNAPTICS,
         "D-PS-11 NT missing wrapped reply times out from the tick");
+    chk(!Ps2PadHasStick(&Pad), "D-PS-11 NT a silent guest that never told its kind is no stick");
+
+    chk(Detect(M_SYN) == PS2PAD_SYNAPTICS, "D-PS-11 NT named guest fixture attached");
+    Pad.GuestNamed = 1;
+    Ps2PadStarted(&Pad, &Io);
+    chk(!Ps2PadHasStick(&Pad), "D-PS-11 NT a named guest waits for its answer");
+    Ps2PadTickAt(&Pad, Now + 51);
+    chk(Ps2PadHasStick(&Pad) && strstr(Pad.Info, "port does not answer") == NULL,
+        "D-PS-11 NT a TrackPoint that told its kind is there without the late answer");
+    for (i = 0; i < sizeof(accepted); ++i) Ps2PadByteAt(&Pad, accepted[i], Now + 400);
+    chk(Ps2PadHasStick(&Pad), "D-PS-11 NT the late answer changes nothing");
+    for (i = 0; i < sizeof(rejected); ++i) Ps2PadByteAt(&Pad, rejected[i], Now + 500);
+    chk(Ps2PadHasStick(&Pad), "D-PS-11 NT only the first word after the wait is an answer");
+    Ps2PadStarted(&Pad, &Io);
+    Ps2PadTickAt(&Pad, Now + 51);
+    for (i = 0; i < sizeof(rejected); ++i) Ps2PadByteAt(&Pad, rejected[i], Now + 400);
+    chk(!Ps2PadHasStick(&Pad), "D-PS-11 NT a TrackPoint that refuses its Enable late is no stick");
+    for (i = 0; i < sizeof(moved); ++i) Ps2PadByteAt(&Pad, moved[i], Now + 5000);
+    chk(Ps2PadHasStick(&Pad), "D-PS-11 NT a named TrackPoint that moves is there, whatever it said");
+    Pad.GuestNamed = 0;
+    Ps2PadStarted(&Pad, &Io);
+    Ps2PadTickAt(&Pad, Now + 51);
+    for (i = 0; i < sizeof(moved); ++i) Ps2PadByteAt(&Pad, moved[i], Now + 5000);
+    chk(!Ps2PadHasStick(&Pad), "D-PS-11 NT what looks like motion makes no stick of a guest without a name");
+    Pad.GuestNamed = 1;
+    Ps2PadStarted(&Pad, &Io);
+    for (i = 0; i < sizeof(rejected); ++i) Ps2PadByteAt(&Pad, rejected[i], Now);
+    chk(!Ps2PadHasStick(&Pad), "D-PS-11 NT a TrackPoint that refuses its Enable is no stick");
+    chk(Detect(M_SYN) == PS2PAD_SYNAPTICS && !Pad.GuestNamed, "D-PS-11 NT a new detection forgets the guest");
 
     chk(Detect(M_SYN) == PS2PAD_SYNAPTICS, "D-PS-11 NT guest ACK fixture attached");
     Ps2PadStarted(&Pad, &Io);

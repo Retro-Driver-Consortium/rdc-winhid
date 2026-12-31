@@ -6,28 +6,31 @@
  * the machine shares them, those of the pad started last on Windows 95, 98 and Me.
  */
 #include "rdcutpdv.h"
+#include "rdchset.h"
 #include "rdchsetrd.h"
+#include "rdchreload.h"
 
 static const struct {
     const char *Name;
     PCWSTR Value;
+    ULONG Default;              /* what works when the value is not there */
 } Names[] = {
-    { "TouchpadGestures",    L"TouchpadGestures" },
-    { "TouchpadTap",         L"TouchpadTap" },
-    { "TouchpadTapTime",     L"TouchpadTapTime" },
-    { "TouchpadScroll",      L"TouchpadScroll" },
-    { "TouchpadEdgeScroll",  L"TouchpadEdgeScroll" },
-    { "TouchpadSpeed",       L"TouchpadSpeed" },
-    { "TouchpadAccel",       L"TouchpadAccel" },
-    { "TouchpadScrollSpeed", L"TouchpadScrollSpeed" },
-    { "TouchpadSwipe",       L"TouchpadSwipe" },
-    { "TouchpadTwoFingerRight", L"TouchpadTwoFingerRight" },
-    { "TouchpadCornerRight", L"TouchpadCornerRight" },
-    { "TouchpadTapDrag",     L"TouchpadTapDrag" },
-    { "TouchpadDragLock",    L"TouchpadDragLock" },
-    { "TouchpadPinch",       L"TouchpadPinch" },
-    { "WheelMode",           L"WheelMode" },
-    { "HostedWheel",         L"HostedWheel" },
+    { "TouchpadGestures", L"TouchpadGestures", RDC_SET_TouchpadGestures_DEFAULT },
+    { "TouchpadTap", L"TouchpadTap", RDC_SET_TouchpadTap_DEFAULT },
+    { "TouchpadTapTime", L"TouchpadTapTime", RDC_SET_TouchpadTapTime_DEFAULT },
+    { "TouchpadScroll", L"TouchpadScroll", RDC_SET_TouchpadScroll_DEFAULT },
+    { "TouchpadEdgeScroll", L"TouchpadEdgeScroll", RDC_SET_TouchpadEdgeScroll_DEFAULT },
+    { "TouchpadSpeed", L"TouchpadSpeed", RDC_SET_TouchpadSpeed_DEFAULT },
+    { "TouchpadAccel", L"TouchpadAccel", RDC_SET_TouchpadAccel_DEFAULT },
+    { "TouchpadScrollSpeed", L"TouchpadScrollSpeed", RDC_SET_TouchpadScrollSpeed_DEFAULT },
+    { "TouchpadSwipe", L"TouchpadSwipe", RDC_SET_TouchpadSwipe_DEFAULT },
+    { "TouchpadTwoFingerRight", L"TouchpadTwoFingerRight", RDC_SET_TouchpadTwoFingerRight_DEFAULT },
+    { "TouchpadCornerRight", L"TouchpadCornerRight", RDC_SET_TouchpadCornerRight_DEFAULT },
+    { "TouchpadTapDrag", L"TouchpadTapDrag", RDC_SET_TouchpadTapDrag_DEFAULT },
+    { "TouchpadDragLock", L"TouchpadDragLock", RDC_SET_TouchpadDragLock_DEFAULT },
+    { "TouchpadPinch", L"TouchpadPinch", RDC_SET_TouchpadPinch_DEFAULT },
+    { "WheelMode", L"WheelMode", RDC_SET_WheelMode_DEFAULT },
+    { "HostedWheel", L"HostedWheel", 0 },
 };
 #define NAMES (sizeof(Names) / sizeof(Names[0]))
 
@@ -81,18 +84,25 @@ static BOOLEAN Same(const char *a, const char *b)
     return (BOOLEAN)(*a == *b);
 }
 
-static void ReadKey(HANDLE key)
+/* FALSE: a value is there or not, but could not be read. */
+static BOOLEAN ReadKey(HANDLE key)
 {
     ULONG i, got;
+    BOOLEAN whole = TRUE;
 
     for (i = 0; i < NAMES; i++) {
         UNICODE_STRING name;
         UCHAR buf[sizeof(KEY_VALUE_PARTIAL_INFORMATION) + sizeof(ULONG)];
         PKEY_VALUE_PARTIAL_INFORMATION v = (PKEY_VALUE_PARTIAL_INFORMATION)buf;
+        NTSTATUS st;
 
         RtlInitUnicodeString(&name, Names[i].Value);
-        if (!NT_SUCCESS(ZwQueryValueKey(key, &name, KeyValuePartialInformation, v, sizeof(buf), &got)))
+        st = ZwQueryValueKey(key, &name, KeyValuePartialInformation, v, sizeof(buf), &got);
+        if (!NT_SUCCESS(st)) {
+            if (st != STATUS_OBJECT_NAME_NOT_FOUND && st != STATUS_BUFFER_OVERFLOW && st != STATUS_BUFFER_TOO_SMALL)
+                whole = FALSE;
             continue;
+        }
         /* REG_DWORD, or the 4-byte REG_BINARY a 9x INF writes. */
         if ((v->Type == REG_DWORD || v->Type == REG_BINARY) && v->DataLength == sizeof(ULONG)) {
             Read.Values[i] = v->Data[0] | ((ULONG)v->Data[1] << 8) | ((ULONG)v->Data[2] << 16) |
@@ -100,31 +110,45 @@ static void ReadKey(HANDLE key)
             Read.Present[i] = 1;
         }
     }
+    return whole;
 }
 
-static void ReadService(void)
+/* Both keys may be absent; what is there must be readable. */
+static BOOLEAN Absent(NTSTATUS st)
+{
+    return (BOOLEAN)(st == STATUS_OBJECT_NAME_NOT_FOUND || st == STATUS_OBJECT_PATH_NOT_FOUND);
+}
+
+/* *found: there is such a key. FALSE: it could not be read. */
+static BOOLEAN ReadService(BOOLEAN *found)
 {
     OBJECT_ATTRIBUTES attributes;
     UNICODE_STRING name;
     HANDLE key;
+    NTSTATUS st;
+    BOOLEAN whole;
 
     if (Service[0] == 0)
-        return;
+        return TRUE;
     RtlInitUnicodeString(&name, Service);
     InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
-    if (NT_SUCCESS(ZwOpenKey(&key, KEY_READ, &attributes))) {
-        ReadKey(key);
-        ZwClose(key);
-    }
+    st = ZwOpenKey(&key, KEY_READ, &attributes);
+    if (!NT_SUCCESS(st))
+        return Absent(st);
+    whole = ReadKey(key);
+    ZwClose(key);
+    *found = TRUE;
+    return whole;
 }
 
 /* DriverEntry, before any pad: rdc-winwdm's host on NT, by the service's own settings. */
 BOOLEAN UtHostedNt(void)
 {
     ULONG i;
+    BOOLEAN found;
 
     RtlZeroMemory(&Read, sizeof(Read));
-    ReadService();
+    (void)ReadService(&found);
     for (i = 0; i < NAMES; i++) {
         if (Read.Present[i] && Same(Names[i].Name, "HostedWheel"))
             return (BOOLEAN)(Read.Values[i] == 1);
@@ -132,25 +156,75 @@ BOOLEAN UtHostedNt(void)
     return FALSE;
 }
 
-/* PASSIVE_LEVEL. The driver key, where the 9x INF writes, then the service's Parameters key,
+/* Under ReadGate. The driver key, where the 9x INF writes, then the service's Parameters key,
    where the NT INF writes. */
-void UtLoadSettings(PDEVICE_OBJECT pdo)
+static BOOLEAN ReadAll(PDEVICE_OBJECT pdo)
 {
     HANDLE key;
+    BOOLEAN found = FALSE, whole;
+    NTSTATUS st;
+
+    RtlZeroMemory(&Read, sizeof(Read));
+    st = IoOpenDeviceRegistryKey(pdo, PLUGPLAY_REGKEY_DRIVER, KEY_READ, &key);
+    whole = Absent(st);
+    if (NT_SUCCESS(st)) {
+        whole = ReadKey(key);
+        ZwClose(key);
+        found = TRUE;
+    }
+    if (!ReadService(&found))
+        whole = FALSE;
+    return (BOOLEAN)(found && whole);
+}
+
+/* whole at once: another pad's engine may be reading them */
+static void Take(void)
+{
     KIRQL irql;
 
-    KeWaitForSingleObject(&ReadGate, Executive, KernelMode, FALSE, NULL);
-    RtlZeroMemory(&Read, sizeof(Read));
-    if (NT_SUCCESS(IoOpenDeviceRegistryKey(pdo, PLUGPLAY_REGKEY_DRIVER, KEY_READ, &key))) {
-        ReadKey(key);
-        ZwClose(key);
-    }
-    ReadService();
-    /* whole at once: another pad's engine may be reading them */
     KeAcquireSpinLock(&SettingsLock, &irql);
+    ++RdcSetSerial;         /* RDC_SET_READ */
     Now = Read;
+    ++RdcSetSerial;
     KeReleaseSpinLock(&SettingsLock, irql);
+}
+
+/* PASSIVE_LEVEL. */
+void UtLoadSettings(PDEVICE_OBJECT pdo)
+{
+    KeWaitForSingleObject(&ReadGate, Executive, KernelMode, FALSE, NULL);
+    (void)ReadAll(pdo);
+    Take();
     KeSetEvent(&ReadGate, IO_NO_INCREMENT, FALSE);
+}
+
+/* Record 0048, PASSIVE_LEVEL: the same while pads run. The engines read their set again between
+   two touches. What a pad took at its start is the caller's to name, and a change of pinch
+   to count. FALSE: not read, and nothing changed. */
+BOOLEAN UtReadAgain(PDEVICE_OBJECT pdo, struct rdch_reload *r, BOOLEAN *pinch)
+{
+    BOOLEAN found;
+    ULONG i;
+
+    KeWaitForSingleObject(&ReadGate, Executive, KernelMode, FALSE, NULL);
+    found = ReadAll(pdo);
+    if (found) {
+        rdch_reload_init(r, RDCH_RL_G_PAD | RDCH_RL_G_MOUSE);
+        *pinch = FALSE;
+        for (i = 0; i < NAMES; i++) {
+            if ((Read.Present[i] ? Read.Values[i] : Names[i].Default) ==
+                (Now.Present[i] ? Now.Values[i] : Names[i].Default) ||
+                Same(Names[i].Name, RDC_SET_TouchpadGestures) || Same(Names[i].Name, "HostedWheel"))
+                continue;
+            if (Same(Names[i].Name, RDC_SET_TouchpadPinch))
+                *pinch = TRUE;
+            else
+                r->changed++;
+        }
+        Take();
+    }
+    KeSetEvent(&ReadGate, IO_NO_INCREMENT, FALSE);
+    return found;
 }
 
 ULONG OsGetConfig(const char *name, ULONG fallback)

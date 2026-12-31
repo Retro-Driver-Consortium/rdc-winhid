@@ -8,7 +8,9 @@ ntoskrnl.exe!IoCancelIrp
 ntoskrnl.exe!IoCreateDevice
 ntoskrnl.exe!IoCreateSymbolicLink
 ntoskrnl.exe!IoDeleteDevice
+ntoskrnl.exe!IoDeleteSymbolicLink
 ntoskrnl.exe!IoFreeIrp
+ntoskrnl.exe!IoGetRequestorSessionId
 ntoskrnl.exe!IoInitializeIrp
 ntoskrnl.exe!IoOpenDeviceRegistryKey
 ntoskrnl.exe!IoReleaseCancelSpinLock

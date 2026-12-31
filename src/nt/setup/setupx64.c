@@ -410,6 +410,7 @@ void x64_fill_request(struct setup_x64_request *request, const struct setup_args
     q.untried_elan = a->untried_elan;
     q.other_launch_image = other_launch_image;
     lstrcpyA(q.log_path, a->log_path);
+    lstrcpyA(q.folder, a->folder);
     copy_bytes(request, &q, sizeof(q));
 }
 

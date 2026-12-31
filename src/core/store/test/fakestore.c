@@ -271,11 +271,11 @@ static unsigned find_block(const FakeImage *image, unsigned key,
 {
     unsigned i;
 
-    for (i = 0; i < FAKE_CLUSTERS; ++i)
+    for (i = 0; i < image->clusters_used; ++i)
         if (image->cluster[i].owner == key + 1 &&
             image->cluster[i].block == block)
-            break;
-    return i;
+            return i;
+    return FAKE_CLUSTERS;
 }
 
 static unsigned free_block(const FakeImage *image)
@@ -299,6 +299,8 @@ static rdch_u8 *write_block(FakeImage *image, unsigned key, unsigned block)
         slot = free_block(image);
         if (slot == FAKE_CLUSTERS)
             return 0;
+        if (slot >= image->clusters_used)
+            image->clusters_used = slot + 1;
         image->cluster[slot].owner = key + 1;
         image->cluster[slot].block = block;
         memset(image->cluster[slot].bytes, 0, FAKE_CLUSTER_BYTES);
@@ -326,7 +328,7 @@ static void truncate_data(FakeImage *image, unsigned key, rdch_u32 length)
 
     if (!block)
         memset(file->bytes + tail, 0, FAKE_CLUSTER_BYTES - tail);
-    for (i = 0; i < FAKE_CLUSTERS; ++i) {
+    for (i = 0; i < image->clusters_used; ++i) {
         if (image->cluster[i].owner != key + 1)
             continue;
         if (image->cluster[i].block == block && tail)
@@ -401,9 +403,10 @@ static rdch_u32 write_bytes(FakeImage *image, unsigned key, rdch_u32 offset,
 static unsigned owned_blocks(const FakeImage *image, unsigned first,
                              unsigned last)
 {
-    unsigned i, count = 0;
+    /* Owner 0 is nobody: the clusters never taken count too. */
+    unsigned i, count = first ? 0 : FAKE_CLUSTERS - image->clusters_used;
 
-    for (i = 0; i < FAKE_CLUSTERS; ++i)
+    for (i = 0; i < image->clusters_used; ++i)
         if (image->cluster[i].owner >= first &&
             image->cluster[i].owner <= last)
             ++count;
@@ -418,7 +421,7 @@ static void copy_data(FakeImage *dest, const FakeImage *src, unsigned key)
 
     truncate_data(dest, key, 0);
     *record(dest, key) = *view(src, key);
-    for (i = 0; i < FAKE_CLUSTERS; ++i) {
+    for (i = 0; i < src->clusters_used; ++i) {
         if (src->cluster[i].owner != key + 1)
             continue;
         bytes = write_block(dest, key, src->cluster[i].block);

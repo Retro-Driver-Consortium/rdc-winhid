@@ -530,6 +530,22 @@ static NTSTATUS StaleStream(UCHAR *Buffer, ULONG In, ULONG Out, ULONG *Used)
     return STATUS_SUCCESS;
 }
 
+static BOOLEAN Reloading;       /* delivery lock held */
+
+BOOLEAN NtCalReload(BOOLEAN Begins)
+{
+    PLIST_ENTRY entry;
+    BOOLEAN clear = TRUE;
+
+    if (!LockDelivery) return TRUE;
+    LockDelivery();
+    for (entry = Slots.Flink; Begins && entry != &Slots; entry = entry->Flink)
+        if (CONTAINING_RECORD(entry, NT_CAL, Link)->Cap.lease.value) clear = FALSE;
+    Reloading = (BOOLEAN)(Begins && clear);
+    UnlockDelivery();
+    return clear;
+}
+
 NTSTATUS NtCalIoctl(PIRP Irp, PIO_STACK_LOCATION Stack)
 {
     static struct rdch_cap absent = { &Host };
@@ -561,6 +577,10 @@ NTSTATUS NtCalIoctl(PIRP Irp, PIO_STACK_LOCATION Stack)
     if (epoch != NtStatusConsoleEpoch(NULL)) {
         UnlockDelivery();
         return STATUS_ACCESS_DENIED;
+    }
+    if (code == RDCHCTL_CAL_BEGIN && Reloading) {
+        UnlockDelivery();
+        return STATUS_DEVICE_BUSY;
     }
     cal = buffer && in >= 24 ? FindSlot(Get32(buffer + 4)) : NULL;
     if (code == RDCHCTL_CAL_STREAM) {

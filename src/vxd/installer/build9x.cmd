@@ -37,7 +37,7 @@ set "BUILDID="
 for /f "tokens=1-3" %%A in ('type "%OBJROOT%\buildid.h"') do if "%%B"=="RDCH_BUILD" set "BUILDID=%%~C"
 if not defined BUILDID goto noid
 call :helper || goto fail
-set CF=-q -bt=nt -mf -s -zl -ox -wx -we -i="%SRC%" -i="%ROOT%\src\include" -i="%ROOT%\src\core\diag" -i="%ROOT%\src\core\kinds" -i="%PLATINC%" -i="%OBJROOT%" -i="%ROOT%\src\nt\setup"
+set CF=-q -bt=nt -mf -s -zl -ox -wx -we -i="%SRC%" -i="%ROOT%\src\include" -i="%ROOT%\src\core\diag" -i="%ROOT%\src\core\kinds" -i="%PLATINC%" -i="%OBJROOT%" -i="%ROOT%\src\nt\setup" -i="%ROOT%\src\win32\setupwiz"
 
 call :platform || goto fail
 call :family 95 S9X_FAMILY_95 || goto fail
@@ -94,10 +94,10 @@ wcc386 %CF% -d%~2 -fo=sha256.obj "%ROOT%\src\core\diag\sha256.c" || goto famfail
 >> setup.lnk echo file sha256.obj
 wcc386 %CF% -d%~2 -fo=rdchkind.obj "%ROOT%\src\core\kinds\rdchkind.c" || goto famfail
 >> setup.lnk echo file rdchkind.obj
-rem The wizard both Setups show.
-for %%F in (setupwiz wizflow) do (
-  wcc386 %CF% -d%~2 -fo=%%F.obj "%ROOT%\src\win32\setupwiz\%%F.c" || goto famfail
-  >> setup.lnk echo file %%F.obj
+rem The window every Setup shows.
+for %%F in (setupwiz\wizwin setupwiz\wizpage setupwiz\wiztext setupwiz\wizart setupwiz\wizbrowse ui\uikit) do (
+  wcc386 %CF% -d%~2 -fo=%%~nF.obj "%ROOT%\src\win32\%%F.c" || goto famfail
+  >> setup.lnk echo file %%~nF.obj
 )
 rem /serial= is judged by the NT Setup's own rules.
 wcc386 %CF% -d%~2 -fo=setupargs.obj "%ROOT%\src\nt\setup\setupargs.c" || goto famfail

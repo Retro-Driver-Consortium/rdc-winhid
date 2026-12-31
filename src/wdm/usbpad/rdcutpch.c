@@ -141,6 +141,13 @@ VOID UtWheelPad(UT_DEV *dev, BOOLEAN started)
     UtWheelDeliver();
 }
 
+VOID UtWheelMode(VOID)
+{
+    KeWaitForSingleObject(&Gate, Executive, KernelMode, FALSE, NULL);
+    Mode = OsGetConfig(RDC_SET_WheelMode, RDC_SET_WheelMode_DEFAULT);
+    KeSetEvent(&Gate, IO_NO_INCREMENT, FALSE);
+}
+
 static NTSTATUS Control(PDEVICE_OBJECT device, PIRP irp)
 {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(irp);

@@ -6,9 +6,9 @@
 The kits come from the environment as the build scripts take them: WATCOM,
 NASM, MSVC6DIR, NTDDKDIR, WINDDK71DIR and WIN98DDK. DIR (default PLATFORMDIR)
 is a clean checkout of rdc-platform-drivers at the commit in
-src/platform.commit. FILE is the public certificate (.cer) of the key that
-signs the catalogs; it goes into the package for 64-bit Windows. Stops at the
-first failing step. Then the catalogs of
+src/platform.commit. RDCH_JOBS (default 4) is how many builds run at once. FILE is the public certificate (.cer) of the key that
+signs the catalogs; it goes into the package for 64-bit Windows. A failing
+build ends the run: no other is begun. Then the catalogs of
 the Windows 2000 to 7 packages are made from these files, signed, put beside
 their INFs in out/ and accepted on each system (scripts/README.md); do not
 build again after that, as a rebuild makes new bytes and the USB touch build
@@ -18,11 +18,13 @@ refuses a catalog it did not write. Then stage the package:
         --include-optional RDCSKBD.INF --catalog-evidence FILE
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 KITS = ("WATCOM", "NASM", "MSVC6DIR", "NTDDKDIR", "WINDDK71DIR", "WIN98DDK")
@@ -91,7 +93,29 @@ def main():
             sys.exit("cut-build: failed: " + " ".join(map(str, command)))
 
     def cmd(script, *extra, cwd=ROOT):
-        run(["cmd.exe", "/c", script, *extra], cwd)
+        return ["cmd.exe", "/c", script, *extra], cwd
+
+    def py(script, *extra, cwd=ROOT):
+        return python + [script, *extra], cwd
+
+    failed = threading.Event()
+    printing = threading.Lock()
+
+    def chain(steps):
+        """Steps that build on each other. What each prints comes out whole."""
+        for command, cwd in steps:
+            if failed.is_set():
+                return
+            done = subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT)
+            if done.returncode:
+                failed.set()
+            with printing:
+                print("== " + " ".join(map(str, command)), flush=True)
+                sys.stdout.buffer.write(done.stdout)
+                sys.stdout.buffer.flush()
+                if done.returncode:
+                    sys.exit("cut-build: failed: " + " ".join(map(str, command)))
 
     # Never the certificate of an earlier run.
     certificate_place = ROOT / CERTIFICATE_PLACE
@@ -100,26 +124,28 @@ def main():
 
     run(["powershell", "-NoProfile", "-File", r"scripts\check-platform-pin.ps1", "-PlatformDir", str(platform)])
     run(python + [r"scripts\check_core.py"])
-    cmd(r"src\host\9x\build.cmd", cwd=platform)
-    cmd(r"src\host\9x\build-win.cmd", cwd=platform)
-    cmd(r"src\host\nt\build.cmd", "all", cwd=platform)
-    run(python + [r"src\host\nt\build_wdm.py", "plati2c", "both"], platform)
-    for script in (r"src\vxd\build.cmd", r"src\vxd\build-win.cmd", r"src\vxd\pad95\build.cmd",
-                   r"src\win32\build.cmd"):
-        cmd(script)
-    run(python + [r"src\win32\rdchmon\build.py"])
-    run(python + [r"src\nt\build.py", "all", "-PlatformDir", str(platform)])
-    run(python + [r"src\nt\build_wdm.py", "all", "both"])
-    run(python + [r"src\wdm\build.py", "both"])
-    run(python + [r"src\wdm\pad\build.py"])
-    run(python + [r"src\wdm\pad\build.py", "legacy"])
-    run(python + [r"src\wdm\usbpad\build.py"])
-    run(python + [r"src\nt\setup\build.py"])
-    run(python + [r"src\nt\setup\build64.py"])
-    run(python + [r"src\win32\launch\build.py"])
+    # The chains write to different folders and read nothing of each other. The
+    # folders above those are made here, as two scripts may not make one at once.
+    for folder in (platform / "out/host", ROOT / "out/9x", ROOT / "out/host/nt", ROOT / "out/obj"):
+        folder.mkdir(parents=True, exist_ok=True)
+    # "build.py all" of src/nt makes the NT tray too (src/win32/rdchmon).
+    chains = (
+        [py(r"src\nt\build.py", "all", "-PlatformDir", str(platform)), py(r"src\nt\build_wdm.py", "all", "both")],
+        [py(r"src\wdm\build.py", "both"), py(r"src\wdm\pad\build.py"), py(r"src\wdm\pad\build.py", "legacy"),
+         py(r"src\wdm\usbpad\build.py")],
+        [cmd(r"src\vxd\build.cmd"), cmd(r"src\vxd\build-win.cmd"), cmd(r"src\vxd\pad95\build.cmd")],
+        [cmd(r"src\win32\build.cmd")],
+        [py(r"src\nt\setup\build.py"), py(r"src\nt\setup\build64.py"), py(r"src\win32\launch\build.py")],
+        [cmd(r"src\host\9x\build.cmd", cwd=platform), cmd(r"src\host\9x\build-win.cmd", cwd=platform)],
+        [cmd(r"src\host\nt\build.cmd", "all", cwd=platform),
+         py(r"src\host\nt\build_wdm.py", "plati2c", "both", cwd=platform)],
+    )
+    with ThreadPoolExecutor(max_workers=max(1, int(os.environ.get("RDCH_JOBS") or 4))) as workers:
+        for done in [workers.submit(chain, steps) for steps in chains]:
+            done.result()
 
     place(ROOT, platform, certificate)
-    cmd(r"src\vxd\installer\build9x.cmd")
+    run(*cmd(r"src\vxd\installer\build9x.cmd"))
     # build9x must not have touched what was placed.
     check_placed(ROOT, platform, certificate)
     print("cut-build: done")

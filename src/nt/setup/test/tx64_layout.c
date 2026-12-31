@@ -57,5 +57,5 @@ SAME(module_entry, AT(MODULEENTRY32, modBaseAddr) == 24 && AT(MODULEENTRY32, hMo
 
 /* Both ends of the session: 32-bit fields, then byte arrays. The other
  * end asserts the same sizes in test/tx64_launch.c. */
-SAME(request_size, sizeof(struct setup_x64_request) == 21 * 4 + SETUP_SERIAL_CHOICE + SETUP_ROOT + 48);
+SAME(request_size, sizeof(struct setup_x64_request) == 21 * 4 + SETUP_SERIAL_CHOICE + SETUP_ROOT + SETUP_FOLDER + 48);
 SAME(reply_size, sizeof(struct setup_x64_reply) == 19 * 4 + 80);

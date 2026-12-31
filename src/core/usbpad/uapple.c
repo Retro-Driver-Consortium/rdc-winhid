@@ -146,6 +146,7 @@ static void Frame(UPAD *p, struct uapple *a, const struct ta_frame *f)
         a->Touch[i].X = f->t[i].x;
         a->Touch[i].Y = f->t[i].y;
     }
+    p->Taken |= 1;
     PtpFrame(&p->Ptp, a->Touch, f->n, f->buttons);
 }
 

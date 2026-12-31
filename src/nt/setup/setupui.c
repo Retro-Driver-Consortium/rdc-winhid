@@ -1,33 +1,41 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The Setups of NT 3.1 to 7 and the window (src/win32/setupwiz): its pages in
+ * their order, and the engines' rows, plan and result as its data. */
 #include <windows.h>
 #include "setupui.h"
-#include "setupcore.h"
 #include "infsetup.h"
-#include "../../win32/setupwiz/setupwiz.h"
 
-#define SETUP_TEXT 32768
+/* The window paints from it until its next page. */
+static struct wiz_devices devices;
+static struct wiz_folder folder;
+static struct wiz_stop stop;
 
-struct dialog {
-    char *text;
-    int question;
-    struct setup_choice *choice;
-};
+static enum { AT_START, AT_DEVICES, AT_FOLDER, AT_CHECK } at;
+static int window;                      /* 0 not tried, 1 there, -1 none */
 
-/* NT 3.1 has no lstrcpynA. */
-void setup_ui_copy(char *to, const char *from, unsigned size)
+static void zero(void *data, unsigned size)
 {
-    unsigned i;
-    for (i = 0; i + 1 < size && from[i]; ++i)
-        to[i] = from[i];
-    to[i] = 0;
+    BYTE *b = data;
+    while (size--)
+        *b++ = 0;
 }
 
-/* The controllers /serial= takes, in its order. */
-static const char *const controllers[] = {
-    "auto", "elo", "mtouch", "penmount", "egalax", "elo6b", "elo4b", "elo3b", "penmount6000",
-    "penmount3000"
-};
-#define CONTROLLERS (sizeof(controllers) / sizeof(controllers[0]))
+static int window_there(void)
+{
+    if (!window) {
+        window = wiz_open(SETUP_TITLE) ? 1 : -1;
+        if (window > 0)
+            wiz_look();
+    }
+    return window > 0;
+}
+
+int setup_ui_window(void)
+{
+    return window_there();
+}
+
+/* ---- the serial row ---- */
 
 /* The words of "COMn [baud] [controller]". A missing controller is auto, and
  * a long choice of /serial= has "pm" for "penmount". */
@@ -57,139 +65,77 @@ static void pick_words(const char *choice, char *port, char *baud, char *control
             setup_ui_copy(controller, word[i], 16);
 }
 
-static void fill_lists(HWND dialog, const char *choice)
+static void add_port(const char *name)
 {
-    char port[8], baud[10], controller[16], name[8];
-    unsigned i, at = 0;
-    pick_words(choice, port, baud, controller);
-    for (i = 0; i < 4; ++i) {
-        lstrcpyA(name, "COM1");
-        name[3] = (char)('1' + i);
-        SendDlgItemMessageA(dialog, IDC_SETUP_PORT, CB_ADDSTRING, 0, (LPARAM)name);
-        if (!lstrcmpiA(name, port))
-            at = i + 1;
-    }
-    /* A port given on the command line stays in the list. */
-    if (!at) {
-        SendDlgItemMessageA(dialog, IDC_SETUP_PORT, CB_ADDSTRING, 0, (LPARAM)port);
-        at = 5;
-    }
-    SendDlgItemMessageA(dialog, IDC_SETUP_PORT, CB_SETCURSEL, at - 1, 0);
-    for (i = 0; i < CONTROLLERS; ++i)
-        SendDlgItemMessageA(dialog, IDC_SETUP_CONTROLLER, CB_ADDSTRING, 0,
-                            (LPARAM)(i ? controllers[i] : "Automatic"));
-    for (i = 0; i < CONTROLLERS && lstrcmpiA(controllers[i], controller); ++i)
-        ;
-    SendDlgItemMessageA(dialog, IDC_SETUP_CONTROLLER, CB_SETCURSEL, i < CONTROLLERS ? i : 0, 0);
+    unsigned i;
+    for (i = 0; i < devices.ports; ++i)
+        if (!lstrcmpiA(devices.port_name[i], name))
+            return;
+    if (devices.ports < WIZ_PORTS)
+        setup_ui_copy(devices.port_name[devices.ports++], name, sizeof(devices.port_name[0]));
 }
 
-/* The choice the lists now show, with the baud rate the old one had. 0 when
- * a list could not be read. */
-static int read_lists(HWND dialog, struct setup_serial_pick *pick)
+/* The ports Windows has now, and the chosen one also where it is away. */
+static void fill_ports(const char *choice, int on)
 {
-    char port[8], baud[10], controller[16], name[32];
-    LRESULT p, c;
-    p = SendDlgItemMessageA(dialog, IDC_SETUP_PORT, CB_GETCURSEL, 0, 0);
-    c = SendDlgItemMessageA(dialog, IDC_SETUP_CONTROLLER, CB_GETCURSEL, 0, 0);
-    if (p < 0 || c < 0 || c >= (LRESULT)CONTROLLERS)
+    char port[8], baud[10], controller[16], name[96], value[16];
+    DWORD index, type, chars, size;
+    HKEY key;
+    unsigned i;
+    pick_words(choice, port, baud, controller);
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "HARDWARE\\DEVICEMAP\\SERIALCOMM", 0, KEY_READ, &key) == ERROR_SUCCESS) {
+        for (index = 0; ; ++index) {
+            chars = sizeof(name);
+            size = sizeof(value) - 1;
+            if (RegEnumValueA(key, index, name, &chars, NULL, &type, (BYTE *)value, &size) != ERROR_SUCCESS)
+                break;
+            value[size] = 0;
+            if (type == REG_SZ && (value[0] | 32) == 'c' && lstrlenA(value) < 8)
+                add_port(value);
+        }
+        RegCloseKey(key);
+    }
+    if (on)
+        add_port(port);
+    for (i = 0; i < devices.ports; ++i)
+        if (!lstrcmpiA(devices.port_name[i], port))
+            devices.port = i;
+    for (i = 0; i < wiz_controller_count(); ++i)
+        if (!lstrcmpiA(wiz_controllers[i], controller))
+            devices.controller = i;
+    devices.port_state = (BYTE)(!devices.ports ? WQ_NONE : setup_view.serial_bad ? WQ_CLOSED : WQ_GOOD);
+}
+
+/* The engine looks at the port when the plan is made. */
+static void port_chosen(struct wiz_devices *d)
+{
+    d->port_state = (BYTE)(d->ports ? WQ_GOOD : WQ_NONE);
+}
+
+/* The choice the row now shows, with the baud rate the old one had. */
+static int read_serial(struct setup_serial_pick *pick)
+{
+    char port[8], baud[10], controller[16], name[48];
+    if (devices.port >= devices.ports || devices.controller >= wiz_controller_count())
         return 0;
     pick_words(pick->choice, port, baud, controller);
     /* A baud rate belongs to the controller it was given with. */
-    if (lstrcmpiA(controller, controllers[c]))
+    if (lstrcmpiA(controller, wiz_controllers[devices.controller]))
         baud[0] = 0;
-    if (SendDlgItemMessageA(dialog, IDC_SETUP_PORT, CB_GETLBTEXTLEN, p, 0) >= (LRESULT)sizeof(port) ||
-        SendDlgItemMessageA(dialog, IDC_SETUP_PORT, CB_GETLBTEXT, p, (LPARAM)name) == CB_ERR)
-        return 0;
-    lstrcpyA(port, name);
-    lstrcpyA(name, port);
+    lstrcpyA(name, devices.port_name[devices.port]);
     if (baud[0]) {
         lstrcatA(name, " ");
         lstrcatA(name, baud);
     }
     lstrcatA(name, " ");
-    lstrcatA(name, controllers[c]);
+    lstrcatA(name, wiz_controllers[devices.controller]);
     if (lstrlenA(name) >= (int)sizeof(pick->choice))
         return 0;
     lstrcpyA(pick->choice, name);
     return 1;
 }
 
-/* The component of each kind of row, on Windows NT 3.1 to 4.0. */
-static const unsigned kind_component[DEVICE_KINDS] = {
-    CMP_PS2, CMP_SMB, CMP_HIDI, CMP_PAD, CMP_TOUCHPAD, CMP_HOSTED
-};
-
-/* The ticks the page opened with. */
-static unsigned char planned[SETUP_DEVICE_ROWS], planned_untried[SETUP_UNTRIED_ROWS];
-
-static void hide(HWND dialog, int control)
-{
-    ShowWindow(GetDlgItem(dialog, control), SW_HIDE);
-}
-
-static void serial_lists_enable(HWND dialog)
-{
-    int on = IsDlgButtonChecked(dialog, IDC_SETUP_SERIAL) != 0;
-    EnableWindow(GetDlgItem(dialog, IDC_SETUP_PORT), on);
-    EnableWindow(GetDlgItem(dialog, IDC_SETUP_CONTROLLER), on);
-}
-
-/* The serial row, from the choice that was planned. */
-static void devices_init(HWND dialog, void *context)
-{
-    struct setup_choice *choice = ((struct dialog *)context)->choice;
-
-    {
-        unsigned i;
-        for (i = 0; choice->devices && i < choice->devices->count; ++i) {
-            struct setup_device_row *row = &choice->devices->row[i];
-            /* On NT 3.1 to 4.0 a part stays chosen whether its device is
-             * there or not: an unticked row would be a removal. */
-            if (!choice->screens)
-                row->selected = (choice->selected & kind_component[row->kind]) != 0;
-            planned[i] = row->selected != 0;
-        }
-        for (i = 0; (int)i < choice->untried_count; ++i)
-            planned_untried[i] = choice->untried[i].on != 0;
-    }
-    if (!choice->serial) {
-        hide(dialog, IDC_SETUP_SERIAL);
-        hide(dialog, IDC_SETUP_PORT_LABEL);
-        hide(dialog, IDC_SETUP_PORT);
-        hide(dialog, IDC_SETUP_CONTROLLER_LABEL);
-        hide(dialog, IDC_SETUP_CONTROLLER);
-        return;
-    }
-    CheckDlgButton(dialog, IDC_SETUP_SERIAL, (choice->selected & CMP_SERIAL) != 0);
-    EnableWindow(GetDlgItem(dialog, IDC_SETUP_SERIAL), (choice->usable & CMP_SERIAL) != 0);
-    SendDlgItemMessageA(dialog, IDC_SETUP_PORT, CB_RESETCONTENT, 0, 0);
-    SendDlgItemMessageA(dialog, IDC_SETUP_CONTROLLER, CB_RESETCONTENT, 0, 0);
-    fill_lists(dialog, choice->serial->choice);
-    serial_lists_enable(dialog);
-}
-
-static void devices_command(HWND dialog, int control, int code, void *context)
-{
-    (void)context;
-    if (control == IDC_SETUP_SERIAL && code == BN_CLICKED)
-        serial_lists_enable(dialog);
-}
-
-/* As much of the text as still fits. */
-static void add(char *to, unsigned size, const char *from)
-{
-    unsigned used = (unsigned)lstrlenA(to);
-    setup_ui_copy(to + used, from, size - used);
-}
-
-static void add_line(char *to, unsigned size, const char *from)
-{
-    if (!from[0])
-        return;
-    if (to[0])
-        add(to, size, "\r\n");
-    add(to, size, from);
-}
+/* ---- the devices ---- */
 
 /* A hardware ID as it is commonly written: in capitals, without the
  * revision. */
@@ -213,180 +159,167 @@ static void short_id(char *to, unsigned size, const char *from)
     to[used] = 0;
 }
 
-/* The kind a row is headed with; Windows' own name goes below it. */
-static const char *const kind_heading[DEVICE_KINDS] = {
-    "PS/2 touch pad or mouse", "SMBus touch pad", "I2C touch pad, touch screen or keyboard", "USB game pad",
-    "USB touch pad", "USB touch screen"
-};
-
-/* The hardware ID and the present driver. */
-static void present_driver(const struct setup_device_row *device, char *to, unsigned size)
+static int begins(const char *text, const char *with)
 {
-    short_id(to, size, device->hardware_id);
-    if (!device->provider[0] && !device->driver[0])
+    while (*with)
+        if ((*text++ | 32) != (*with++ | 32))
+            return 0;
+    return 1;
+}
+
+static int untried_kind(const struct setup_untried *u)
+{
+    return begins(u->label, "Apple") ? WK_APPLE : begins(u->label, "ELAN") ? WK_ELAN : WK_PANELS;
+}
+
+static void device_row(struct wiz_row *row, const struct setup_device_row *device, const struct setup_choice *choice)
+{
+    unsigned bit = setup_kind_component[device->kind];
+    /* No early NT tells of an I2C device. */
+    int blind = !choice->screens && device->kind == DEVICE_I2C;
+    int ours = begins(device->provider, "RDC WinHID");
+
+    row->kind = (BYTE)setup_view_kind(device->kind);
+    row->keyboard = (BYTE)(!choice->screens && device->kind == DEVICE_PS2);
+    row->on = (BYTE)(device->selected != 0);
+    row->was = (BYTE)(choice->screens ? ours : (choice->recorded & bit) != 0);
+    row->count = (WORD)(device->found ? 1 : 0);
+    setup_ui_copy(row->name, device->name, sizeof(row->name));
+    short_id(row->id, sizeof(row->id), device->hardware_id);
+    setup_ui_copy(row->place, device->instance, sizeof(row->place));
+    setup_ui_copy(row->maker, ours ? "" : device->provider, sizeof(row->maker));
+    setup_ui_copy(row->driver, device->driver, sizeof(row->driver));
+    setup_ui_copy(row->why, device->reason, sizeof(row->why));
+    row->found = (BYTE)(blind ? WF_BLIND : device->found ? WF_FOUND : device->by_hand ? WF_BLIND : WF_MISSING);
+    row->server = (BYTE)(row->was ? device->found || blind || !choice->screens ? WS_OURS : WS_OURS_AWAY :
+                         !device->found ? WS_UNKNOWN :
+                         !device->provider[0] && !device->driver[0] ? WS_NONE :
+                         begins(device->provider, "Microsoft") || begins(device->provider, "Windows") ? WS_WINDOWS :
+                         device->provider[0] ? WS_MAKER : WS_UNKNOWN);
+    if (choice->screens) {
+        row->locked = (BYTE)!(device->found && device->can_leave);
+        if (device->windows_screen) {
+            row->apart = 1;
+            row->server = WS_WINDOWS;
+            row->reason = WR_TICK_YOURSELF;
+        } else if (row->locked && row->was)
+            row->reason = WR_INSTALLED;
+        else if (row->locked && device->found)
+            row->reason = (BYTE)(row->server == WS_WINDOWS ? WR_WINDOWS : WR_MAKER);
         return;
-    if (to[0])
-        add(to, size, "  -  ");
-    add(to, size, device->provider);
-    if (device->provider[0] && device->driver[0])
-        add(to, size, ", ");
-    add(to, size, device->driver);
-}
-
-/* A device's own name: "&" is a letter in it, not a shortcut. */
-static void device_name(char *to, unsigned size, const char *from)
-{
-    unsigned used = 0;
-
-    while (*from && used + 2 < size) {
-        if (*from == '&')
-            to[used++] = '&';
-        to[used++] = *from++;
     }
-    to[used] = 0;
+    /* A part already chosen can be left out whether its device is there or
+     * not. */
+    row->locked = (BYTE)!((choice->usable & bit) &&
+                          (blind || device->found || device->by_hand || row->on));
+    if (device->by_hand && !device->found)
+        row->reason = WR_LOOK_HARDER;
+    if (row->locked && (bit & SETUP_HOSTED_COMPONENTS) && !(choice->usable & bit))
+        row->reason = (BYTE)setup_view.hosted_reason;
+    else if (row->locked && device->found && device->kind == DEVICE_PS2)
+        row->reason = WR_NOT_STOCK;
+    else if (row->locked && device->found)
+        row->reason = WR_MAKER;
 }
 
-/* The rows of untried devices, after those there are. */
-static unsigned untried_rows(const struct setup_choice *choice, struct setupwiz_row *rows,
-                             unsigned n, unsigned most)
+/* Two rows of one kind are told apart by a number. */
+static void number_twins(void)
 {
-    int i;
-
-    for (i = 0; n < most && i < choice->untried_count; ++i, ++n) {
-        const struct setup_untried *u = &choice->untried[i];
-        struct setupwiz_row *row = &rows[n];
-
-        device_name(row->name, sizeof(row->name), u->label);
-        setup_ui_copy(row->state, u->found > 0 ? "Found" : u->found ? "" : "Not found", sizeof(row->state));
-        setup_ui_copy(row->detail, u->description, sizeof(row->detail));
-        row->on = u->on != 0;
-        row->enabled = u->usable;
+    unsigned i, j;
+    for (i = 0; i < devices.rows; ++i) {
+        unsigned before = 0, all = 0;
+        for (j = 0; j < devices.rows; ++j)
+            if (devices.row[j].kind == devices.row[i].kind && devices.row[j].found == WF_FOUND) {
+                ++all;
+                before += j < i;
+            }
+        if (all > 1 && devices.row[i].found == WF_FOUND)
+            devices.row[i].twin = (BYTE)(before + 1);
     }
-    return n;
 }
 
-/* Another row reads the same as this one: two devices of one model. Windows
- * 2000 to 7 alone tells the instance, which is what differs. */
-static int has_twin(const struct setup_devices *devices, unsigned n)
+static void fill_devices(const struct setup_choice *choice)
 {
-    const struct setup_device_row *row = &devices->row[n];
-    char shown[SETUP_DEVICE_ID], other[SETUP_DEVICE_ID];
     unsigned i;
-    if (!row->found || !row->instance[0])
-        return 0;
-    /* As the page writes the IDs: without the revision. */
-    short_id(shown, sizeof(shown), row->hardware_id);
-    for (i = 0; i < devices->count; ++i)
-        if (i != n && devices->row[i].found && devices->row[i].kind == row->kind &&
-            !lstrcmpA(devices->row[i].name, row->name)) {
-            short_id(other, sizeof(other), devices->row[i].hardware_id);
-            if (!lstrcmpA(other, shown))
-                return 1;
-        }
-    return 0;
-}
-
-static unsigned devices_rows(void *context, struct setupwiz_row *rows, unsigned most)
-{
-    const struct setup_choice *choice = ((const struct dialog *)context)->choice;
-    unsigned n;
-
-    if (!choice->devices)
-        return 0;
-    for (n = 0; n < most && n < choice->devices->count; ++n) {
-        const struct setup_device_row *device = &choice->devices->row[n];
-        struct setupwiz_row *row = &rows[n];
-        unsigned bit = kind_component[device->kind];
-        /* No early NT tells of an I2C device. */
-        int blind = !choice->screens && device->kind == DEVICE_I2C;
-
-        row->state[0] = 0;
-        if (lstrcmpA(kind_heading[device->kind], device->name)) {
-            static char ids[SETUP_DEVICE_ID + 2 * SETUP_DEVICE_TEXT + 8];
-
-            device_name(row->name, sizeof(row->name), kind_heading[device->kind]);
-            setup_ui_copy(row->detail, device->name, sizeof(row->detail));
-            present_driver(device, ids, sizeof(ids));
-            add_line(row->detail, sizeof(row->detail), ids);
-        } else {
-            device_name(row->name, sizeof(row->name), device->name);
-            present_driver(device, row->detail, sizeof(row->detail));
-        }
-        if (has_twin(choice->devices, n))
-            add_line(row->detail, sizeof(row->detail), device->instance);
-        add_line(row->detail, sizeof(row->detail), device->reason);
-        row->on = device->selected != 0;
-        if (choice->screens) {
-            setup_ui_copy(row->state, device->found ? "Found" : "Not found", sizeof(row->state));
-            row->enabled = device->found && device->can_leave;
-            if (device->windows_screen)
-                add_line(row->detail, sizeof(row->detail),
-                         "Windows itself serves these. Select this to use the RDC driver instead.");
-            continue;
-        }
-        if (!blind && device->found)
-            setup_ui_copy(row->state, "Found", sizeof(row->state));
-        else if (!blind && (bit & (choice->absent | CMP_SMB)))
-            setup_ui_copy(row->state, "Not found", sizeof(row->state));
-        /* A part already chosen can be left out whether its device is there
-         * or not. */
-        row->enabled = (choice->usable & bit) &&
-                       (blind || device->found || device->by_hand || row->on);
-        if (blind)
-            add_line(row->detail, sizeof(row->detail),
-                     "Setup cannot detect these on this Windows. Select this if the computer has one.");
-        else if (device->kind == DEVICE_USB_SCREEN)
-            add_line(row->detail, sizeof(row->detail),
-                     "USB devices need rdc-winwdm and rdc-usb-windows.");
+    int n, on = (choice->selected & CMP_SERIAL) != 0;
+    zero(&devices, sizeof(devices));
+    devices.port_chosen = port_chosen;
+    for (i = 0; choice->devices && i < choice->devices->count && devices.rows < WIZ_ROWS - 1; ++i) {
+        struct setup_device_row *device = &choice->devices->row[i];
+        /* On NT 3.1 to 4.0 a part stays chosen whether its device is there or
+         * not: an unticked row would be a removal. */
+        if (!choice->screens)
+            device->selected = (choice->selected & setup_kind_component[device->kind]) != 0;
+        device_row(&devices.row[devices.rows++], device, choice);
     }
-    return untried_rows(choice, rows, n, most);
-}
-
-static void devices_toggle(void *context, unsigned row, int on)
-{
-    struct setup_devices *devices = ((const struct dialog *)context)->choice->devices;
-
-    if (!devices)
-        return;
-    if (row >= devices->count) {
-        const struct setup_choice *choice = ((const struct dialog *)context)->choice;
-        row -= devices->count;
-        if ((int)row < choice->untried_count && choice->untried[row].usable)
-            choice->untried[row].on = on;
-        return;
+    for (n = 0; n < choice->untried_count && devices.rows < WIZ_ROWS - 1; ++n) {
+        const struct setup_untried *u = &choice->untried[n];
+        struct wiz_row *row = &devices.row[devices.rows++];
+        row->kind = (BYTE)untried_kind(u);
+        row->found = (BYTE)(u->found > 0 ? WF_FOUND : u->found ? WF_BLIND : WF_MISSING);
+        row->on = (BYTE)(u->on != 0);
+        row->locked = (BYTE)!u->usable;
+        row->was = (BYTE)(u->on && !u->usable);
+        row->server = (BYTE)(row->was ? WS_OURS : WS_UNKNOWN);
+        row->reason = (BYTE)(row->was ? WR_INSTALLED : row->kind == WK_ELAN && u->found > 0 && !u->usable ? WR_I2C_FIRST :
+                             row->kind == WK_ELAN && u->usable ? WR_ELAN_RESTART : WR_NONE);
     }
-    devices->row[row].selected = on;
+    /* Installed, not plugged in: nothing to choose. */
+    for (i = 0; i < setup_view.away_count && devices.rows < WIZ_ROWS - 1; ++i) {
+        struct wiz_row *row = &devices.row[devices.rows++];
+        row->kind = setup_view.away[i].kind;
+        row->on = row->locked = row->was = 1;
+        row->server = WS_OURS_AWAY;
+        row->reason = WR_AWAY;
+        setup_ui_copy(row->name, setup_view.away[i].name, sizeof(row->name));
+    }
+    number_twins();
+    if (choice->serial) {
+        struct wiz_row *row = &devices.row[devices.rows++];
+        row->kind = WK_SERIAL;
+        row->found = WF_BLIND;
+        row->on = (BYTE)on;
+        row->locked = (BYTE)!(choice->usable & CMP_SERIAL);
+        row->was = (BYTE)((choice->recorded & CMP_SERIAL) != 0);
+        fill_ports(choice->serial->choice, on);
+    }
 }
 
 /* Writes what the page now says into the choice, with the parts that differ
  * from the planned one in clicked. */
-static int devices_changed(HWND dialog, void *context)
+static int devices_changed(struct setup_choice *choice)
 {
-    struct setup_choice *choice = ((struct dialog *)context)->choice;
-    struct setup_serial_pick pick;
-    unsigned selected = choice->selected, changed, i;
+    unsigned selected = choice->selected, changed, i, n = 0;
     int rows = 0;
 
-    for (i = 0; choice->devices && i < choice->devices->count; ++i) {
-        const struct setup_device_row *device = &choice->devices->row[i];
-        unsigned bit = kind_component[device->kind];
+    for (i = 0; choice->devices && i < choice->devices->count && n < WIZ_ROWS - 1; ++i, ++n) {
+        struct setup_device_row *device = &choice->devices->row[i];
+        unsigned bit = setup_kind_component[device->kind];
+        int on = devices.row[n].on != 0;
 
-        if ((device->selected != 0) == planned[i])
+        if (devices.row[n].locked || (device->selected != 0) == on)
             continue;
         rows = 1;
+        device->selected = on;
         if (!choice->screens)
-            selected = device->selected ? selected | bit : selected & ~bit;
+            selected = on ? selected | bit : selected & ~bit;
     }
+    for (i = 0; (int)i < choice->untried_count && n < WIZ_ROWS - 1; ++i, ++n)
+        if (choice->untried[i].usable && (choice->untried[i].on != 0) != (devices.row[n].on != 0)) {
+            choice->untried[i].on = devices.row[n].on != 0;
+            rows = 1;
+        }
+    n = devices.rows - 1;               /* the serial row is the last */
     if (choice->serial && (choice->usable & CMP_SERIAL)) {
-        if (IsDlgButtonChecked(dialog, IDC_SETUP_SERIAL))
+        if (devices.row[n].on)
             selected |= CMP_SERIAL;
         else
             selected &= ~CMP_SERIAL;
     }
     changed = selected ^ choice->selected;
     if (choice->serial && (selected & CMP_SERIAL)) {
-        pick = *choice->serial;
-        if (read_lists(dialog, &pick) && lstrcmpiA(pick.choice, choice->serial->choice)) {
+        struct setup_serial_pick pick = *choice->serial;
+        if (read_serial(&pick) && lstrcmpiA(pick.choice, choice->serial->choice)) {
             /* A list that only writes the same choice out is no change. */
             char port[2][8], baud[2][10], controller[2][16];
             pick_words(pick.choice, port[0], baud[0], controller[0]);
@@ -397,8 +330,6 @@ static int devices_changed(HWND dialog, void *context)
             }
         }
     }
-    for (i = 0; (int)i < choice->untried_count; ++i)
-        rows |= (choice->untried[i].on != 0) != planned_untried[i];
     if (!changed && !rows)
         return 0;
     choice->selected = selected;
@@ -406,121 +337,313 @@ static int devices_changed(HWND dialog, void *context)
     return 1;
 }
 
-int setup_ui_asks;
+/* ---- the folder ---- */
+
+static int judge(struct wiz_folder *f, const char *path)
+{
+#ifdef SETUP_PROVIDER_ENTRY
+    (void)f;
+    (void)path;
+    return WD_UNREAD;
+#else
+    /* The first codes are the same in both (record 0050). */
+    enum setup_folder_code code = real_folder_take(f->context, path, f->risk);
+    return code <= FOLDER_SHARED ? (int)code : WD_UNREAD;
+#endif
+}
+
+static void fill_folder(void)
+{
+    struct real_system *r = setup_view.system;
+    zero(&folder, sizeof(folder));
+#ifndef SETUP_PROVIDER_ENTRY
+    folder.context = r;
+    folder.judge = judge;
+    setup_ui_copy(folder.path, r->install_dir, sizeof(folder.path));
+    real_folder_default(r, folder.suggested);
+#else
+    (void)r;
+    (void)judge;
+#endif
+}
+
+/* ---- the pages ---- */
+
+static enum setup_display check(int back)
+{
+    int answer;
+    setup_view.plan.task = (BYTE)setup_view.task;
+    setup_view.plan.can_back = (BYTE)back;
+    answer = wiz_check(&setup_view.plan);
+    /* "Nothing to change" was read and closed. */
+    if (setup_view.plan.nothing && answer != WA_BACK && answer != WA_ERROR)
+        setup_view.told = 1;
+    return answer == WA_NEXT ? DISPLAY_OK : answer == WA_BACK && back ? DISPLAY_BACK :
+           answer == WA_ERROR ? DISPLAY_ERROR : DISPLAY_CANCEL;
+}
+
+static int with_devices(void)
+{
+    return setup_view.task == WT_INSTALL || setup_view.task == WT_CHANGE;
+}
+
+static enum setup_display pages(struct setup_choice *choice)
+{
+    int answer;
+    enum setup_display shown;
+    if (at == AT_START && !setup_view.start)
+        at = AT_DEVICES;
+    if (setup_view.serial_bad && at == AT_CHECK && with_devices())
+        at = AT_DEVICES;
+    for (;;) switch (at) {
+    case AT_START:
+        answer = wiz_start(&setup_view.state);
+        if (answer != WA_NEXT)
+            return answer == WA_ERROR ? DISPLAY_ERROR : DISPLAY_CANCEL;
+        setup_view.task = setup_view.state.task;
+        if (setup_view.task != WT_INSTALL && setup_view.task != WT_CHANGE) {
+            at = AT_CHECK;
+            return DISPLAY_TASK;
+        }
+        at = AT_DEVICES;
+        break;
+    case AT_DEVICES:
+        fill_devices(choice);
+        answer = wiz_choose(&devices);
+        if (answer == WA_BACK && setup_view.start) {
+            at = AT_START;
+            break;
+        }
+        if (answer != WA_NEXT && answer != WA_LOOK)
+            return answer == WA_ERROR ? DISPLAY_ERROR : DISPLAY_CANCEL;
+        choice->clicked = 0;
+        shown = devices_changed(choice) ? DISPLAY_CHANGED : DISPLAY_OK;
+        if (answer == WA_LOOK) {
+            wiz_look();
+            return DISPLAY_CHANGED;
+        }
+        at = setup_view.first && setup_view.system ? AT_FOLDER : AT_CHECK;
+        if (shown == DISPLAY_CHANGED)
+            return shown;
+        break;
+    case AT_FOLDER:
+        fill_folder();
+        answer = wiz_folder(&folder);
+        if (answer == WA_BACK) {
+            at = AT_DEVICES;
+            break;
+        }
+        if (answer != WA_NEXT)
+            return answer == WA_ERROR ? DISPLAY_ERROR : DISPLAY_CANCEL;
+        at = AT_CHECK;
+        choice->clicked = 0;
+        return DISPLAY_CHANGED;         /* the plan names it */
+    case AT_CHECK:
+        shown = check(setup_view.start || with_devices());
+        if (shown != DISPLAY_BACK)
+            return shown;
+        if (!choice->screens && !with_devices()) {
+            /* The plan of the other task goes with its page. */
+            at = AT_START;
+            return shown;
+        }
+        at = !with_devices() ? AT_START : setup_view.first && setup_view.system ? AT_FOLDER : AT_DEVICES;
+        break;
+    }
+}
+
+static int box(const char *text, UINT kind)
+{
+    return MessageBoxA(NULL, text, SETUP_TITLE, kind | MB_SETFOREGROUND);
+}
 
 enum setup_display setup_ui(char *text, int question, struct setup_choice *choice)
 {
-    static char summary[SETUP_TEXT];
-    static struct dialog view;
-    struct setupwiz_devices devices;
-    struct setupwiz_request request;
-
-    view.text = text;
-    view.question = question;
-    view.choice = choice;
-    if (!wiz_summary_text(text, summary, sizeof(summary)))
-        return DISPLAY_ERROR;
-    devices.context = &view;
-    devices.init = devices_init;
-    devices.command = devices_command;
-    devices.rows = devices_rows;
-    devices.toggle = devices_toggle;
-    devices.changed = devices_changed;
-    devices.serial_box = IDC_SETUP_SERIAL;
-    request.kind = choice ? SETUPWIZ_CHOOSE : question ? SETUPWIZ_ASK : SETUPWIZ_NOTE;
-    request.title = SETUP_TITLE;
-    request.text = summary;
-    if (!setup_ui_asks) {
-        request.install = question && wiz_install_question(summary);
-    } else {
-        request.install = question && setup_ui_asks == SETUP_ASKS_INSTALL;
-        /* The button asks it then, not the text. */
-        if (request.install)
-            (void)wiz_install_question(summary);
+    enum setup_display shown;
+    if (!window_there()) {
+        int answer = box(text, question ? MB_YESNO | MB_ICONQUESTION : MB_OK | MB_ICONINFORMATION);
+        return !answer ? DISPLAY_ERROR : answer == IDNO ? DISPLAY_CANCEL : DISPLAY_OK;
     }
-    request.question = question;
-    request.can_back = 0;
-    /* A question other than the installation's own (a removal, another
-     * product's driver) keeps Cancel as its default. */
-    request.default_cancel = 1;
-    request.restart = 0;
-    request.devices = choice ? &devices : NULL;
-    switch (setupwiz_show(&request)) {
-    case SETUPWIZ_OK:
-        return DISPLAY_OK;
-    case SETUPWIZ_CANCEL:
-        /* Leaving the Devices page is leaving Setup, question or not. */
-        return question || choice ? DISPLAY_CANCEL : DISPLAY_OK;
-    case SETUPWIZ_CHANGE:
-        return DISPLAY_CHANGED;
+    if (setup_view.afresh) {
+        setup_view.afresh = 0;
+        at = AT_START;
     }
-    return DISPLAY_ERROR;
+    if (choice) {
+        setup_view.plan.details = text;
+        return pages(choice);
+    }
+    setup_view.plan.details = text;
+    if (!question) {
+        zero(&stop, sizeof(stop));
+        stop.code = WX_TEXT;
+        stop.text = text;
+        return wiz_stop(&stop) == WA_ERROR ? DISPLAY_ERROR : DISPLAY_OK;
+    }
+    if (at == AT_START && setup_view.start) {
+        /* A recorded change: it has no page of devices. */
+        int answer = wiz_start(&setup_view.state);
+        if (answer != WA_NEXT)
+            return answer == WA_ERROR ? DISPLAY_ERROR : DISPLAY_CANCEL;
+        setup_view.task = setup_view.state.task;
+        at = AT_CHECK;
+        return DISPLAY_TASK;
+    }
+    shown = check(setup_view.start);
+    if (shown == DISPLAY_BACK)
+        at = AT_START;
+    return shown;
 }
 
-int setup_ui_finish(char *text, int restart)
+void setup_ui_work(unsigned steps)
 {
-    static char summary[SETUP_TEXT];
-    struct setupwiz_request request;
+    if (window > 0)
+        wiz_work(setup_view.task, steps);
+}
 
-    if (!wiz_summary_text(text, summary, sizeof(summary)))
-        return -1;
-    request.kind = SETUPWIZ_FINISH;
-    request.title = SETUP_TITLE;
-    request.text = summary;
-    request.install = 0;
-    request.question = 0;
-    request.can_back = 0;
-    request.default_cancel = 0;
-    request.restart = restart;
-    request.devices = NULL;
-    switch (setupwiz_show(&request)) {
-    case SETUPWIZ_RESTART:
-        return 1;
-    case SETUPWIZ_OK:
-    case SETUPWIZ_CANCEL:
-        return 0;
+void setup_ui_step(int step, int kind)
+{
+    if (window > 0)
+        wiz_step(step, kind, 0);
+}
+
+void setup_ui_asks(int on)
+{
+    if (window > 0)
+        wiz_windows_asks(on);
+}
+
+/* ---- the end ---- */
+
+static int stop_code(enum setup_reason reason)
+{
+    if (setup_view.stop)
+        return setup_view.stop - 1;
+    switch (reason) {
+    case REASON_FAMILY: return WX_WINDOWS;
+    case REASON_ACCESS: return WX_RIGHTS;
+    case REASON_SOURCE: return WX_PACKAGE;
+    case REASON_CONCURRENT: return WX_OTHER_SETUP;
+    case REASON_RECORD: return WX_UNREADABLE;
+    case REASON_PENDING: case REASON_LOADED: return WX_RESTART;
+    case REASON_OLD_PLATFORM_INPUT: return WX_OLD_INPUT;
+    case REASON_PLATFORM_PORT: case REASON_PLATFORM_BUS: case REASON_CLASS: return WX_OTHER_DRIVER;
+    case REASON_STALE: return WX_CHANGING;
+    case REASON_REQUEST: return WX_OPTIONS;
+    default: return WX_TEXT;
     }
-    return -1;
+}
+
+static int stopped(char *text, enum setup_reason reason, const char *log)
+{
+    int answer;
+    zero(&stop, sizeof(stop));
+    stop.code = (BYTE)stop_code(reason);
+    stop.text = text;
+    stop.restart = (BYTE)(stop.code == WX_RESTART);
+    stop.again = (BYTE)(setup_view.can_retry && (stop.code == WX_OTHER_SETUP || stop.code == WX_CHANGING ||
+                                                 stop.code == WX_IN_USE));
+    stop.changed = (BYTE)!setup_view.nothing_changed;
+    stop.log = (BYTE)(log && log[0]);
+    if (stop.log)
+        setup_ui_copy(stop.log_path, log, sizeof(stop.log_path));
+    if (setup_view.folder_code) {
+        stop.code = (BYTE)(setup_view.folder_code == FOLDER_MOVE ? WX_FOLDER_MOVE :
+                           setup_view.folder_code == FOLDER_GONE ? WX_FOLDER_GONE : WX_FOLDER);
+        stop.folder = (BYTE)(setup_view.folder_code <= FOLDER_SHARED ? setup_view.folder_code : WD_GOOD);
+        setup_ui_copy(stop.a, setup_view.state.folder, sizeof(stop.a));
+    }
+    if (stop.code == WX_NEWER) {
+        setup_ui_copy(stop.a, setup_view.state.version, sizeof(stop.a));
+        setup_ui_copy(stop.b, RDCH_PRODUCT_VERSION, sizeof(stop.b));
+    }
+    answer = wiz_stop(&stop);
+    return answer == WA_ERROR ? -1 : answer == WA_RESTART ? 1 : answer == WA_RETRY ? 2 : 0;
+}
+
+static int failed_kind(const struct wiz_result *r, unsigned known, const struct wiz_item *of)
+{
+    unsigned i;
+    for (i = 0; i < known; ++i)
+        if (r->item[i].thing == of->thing && r->item[i].kind == of->kind)
+            return 1;
+    return 0;
+}
+
+int setup_ui_finish(char *text, enum setup_exit code, enum setup_reason reason, int restart, const char *log)
+{
+    struct wiz_result *r = &setup_view.result;
+    unsigned i, known = r->items;
+    int answer, ended = code == EXIT_DONE || code == EXIT_RESTART || setup_view.undone == 1;
+
+    if (setup_view.told)
+        return 0;
+    if (!window_there()) {
+        if (!box(text, MB_OK | MB_ICONINFORMATION))
+            return -1;
+        return restart && box("Restart Windows now?", MB_YESNO | MB_ICONQUESTION) == IDYES;
+    }
+    if (code == EXIT_REFUSED || code == EXIT_OWNER) {
+        /* The user closed the window and knows. */
+        if (reason == REASON_CANCELLED && !setup_view.refused)
+            return 0;
+        if (!setup_view.refused)
+            return stopped(text, reason, log);
+    }
+    r->task = (BYTE)setup_view.task;
+    r->code = (BYTE)code;
+    r->reason = (BYTE)reason;
+    r->restart = (BYTE)(restart != 0);
+    /* An undo that was asked for did change something: it took it back. */
+    r->nothing_changed = (BYTE)(!ended && setup_view.nothing_changed && !setup_view.undone);
+    r->outcome = (BYTE)(setup_view.refused ? WO_REFUSED : ended ? setup_view.rerun ? WO_PART : WO_DONE :
+                        code == EXIT_PENDING ? WO_PART :
+                        setup_view.nothing_changed ? WO_UNDONE : reason == REASON_RECOVERY ? WO_UNDOING : WO_FAILED);
+    r->advice = (BYTE)(setup_view.refused ? WV_ALLOW : ended ? setup_view.rerun ? WV_RESTART_RERUN : WV_NONE :
+                       setup_view.task == WT_REMOVE ? WV_REMOVE_AGAIN : restart ? WV_RESTART_RERUN : WV_RERUN);
+    r->test_mode = (BYTE)(ended && (setup_view.plan.notes & WN_TEST_MODE) != 0);
+    r->no_log = (BYTE)!(log && log[0]);
+    if (!r->no_log)
+        setup_ui_copy(r->log, log, sizeof(r->log));
+    if (setup_view.system)
+        setup_ui_copy(r->folder, setup_view.system->install_dir, sizeof(r->folder));
+    if (ended || code == EXIT_PENDING)
+        for (i = 0; i < setup_view.plan.items; ++i) {
+            const struct wiz_item *p = &setup_view.plan.item[i];
+            struct wiz_item *n;
+            int what = p->what == WP_INSTALL || p->what == WP_AGAIN ? WI_DONE :
+                       p->what == WP_REMOVE ? p->thing == WH_DEVICE ? WI_GIVEN_BACK : WI_REMOVED : -1;
+            if (what < 0 || failed_kind(r, known, p))
+                continue;
+            n = setup_view_item(r->item, &r->items, &r->omitted, what, p->thing, p->kind);
+            if (!n)
+                break;
+            n->twin = p->twin;
+            setup_ui_copy(n->text, p->text, sizeof(n->text));
+        }
+    r->more = ended ? NULL : text;
+    answer = wiz_finish(r);
+    return answer == WA_ERROR ? -1 : answer == WA_RESTART && restart ? 1 : 0;
 }
 
 void setup_ui_close(void)
 {
-    setupwiz_close();
+    if (window > 0)
+        wiz_close();
+    window = 0;
+    at = AT_START;
 }
 
 void setup_ui_calibration_result(const char *message)
 {
-    MessageBoxA(setupwiz_window(), message, SETUP_TITLE, MB_OK | MB_SETFOREGROUND);
+    MessageBoxA(window > 0 ? wiz_window() : NULL, message, SETUP_TITLE, MB_OK | MB_SETFOREGROUND);
 }
 
-/* DLGPROC returns a pointer-sized value on 64-bit Windows only. */
-#ifdef _WIN64
-typedef INT_PTR dialog_result;
-#else
-typedef BOOL dialog_result;
-#endif
-
-static dialog_result CALLBACK calibration_offer(HWND dialog, UINT msg, WPARAM w, LPARAM l)
-{
-    (void)l;
-    if (msg == WM_INITDIALOG) {
-        setupwiz_icon(dialog);
-        SetWindowTextA(dialog, SETUP_TITLE);
-        return TRUE;
-    }
-    if (msg == WM_COMMAND && (LOWORD(w) == IDOK || LOWORD(w) == IDC_SETUP_LATER)) {
-        EndDialog(dialog, LOWORD(w) == IDOK ? 1 : 0);
-        return TRUE;
-    }
-    if (msg == WM_CLOSE || (msg == WM_COMMAND && LOWORD(w) == IDCANCEL)) {
-        EndDialog(dialog, -1);
-        return TRUE;
-    }
-    return FALSE;
-}
-
+/* 1 now, 0 later, -1 on a failure. */
 int setup_ui_calibration(void)
 {
-    return (int)DialogBoxParamA(GetModuleHandleA(NULL), MAKEINTRESOURCEA(IDD_SETUP_CALIBRATION),
-                           setupwiz_window(), calibration_offer, 0);
+    int answer;
+    if (!window_there())
+        return 0;
+    answer = wiz_calibrate();
+    return answer == WA_NEXT ? 1 : answer == WA_ERROR ? -1 : 0;
 }

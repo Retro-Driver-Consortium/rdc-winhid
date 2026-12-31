@@ -43,6 +43,8 @@ wh_s32 wh_ps2_choose_companion(wh_u32 port, wh_u8 family, wh_u8 address,
 #include <ntdd8042.h>
 #ifdef RDC_NT_STATUS
 #include "rdchstat.h"
+#include "rdchlive.h"
+#include "rdchreload.h"
 #endif
 
 #ifndef MOUSE_HWHEEL
@@ -245,16 +247,12 @@ static PFLT *LastSampleFilter;
 static struct rdch_st_row LastSample[2];
 static ULONG LastSampleCount;
 
-ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
+/* Under WdmLock, for the filter that has the port. */
+static ULONG SampleRows(struct rdch_st_row *Rows, ULONG Max, ULONG now)
 {
     ULONG count = 0, tries, i;
-    PFLT *f;
+    PFLT *f = ActivePad;
 
-    /* Read the clock before the lock: OsTimeMs takes its own lock. */
-    ULONG now = OsTimeMs();
-
-    WdmLock();
-    f = ActivePad;
     if (Max != 0 && f != NULL) {
         for (tries = 0; tries < 8; ++tries)
             if (StatusSample(f, Max, now, Rows, &count)) break;
@@ -277,8 +275,142 @@ ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
                 }
         }
     }
+    return count;
+}
+
+ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
+{
+    /* Read the clock before the lock: OsTimeMs takes its own lock. */
+    ULONG count, now = OsTimeMs();
+
+    WdmLock();
+    count = SampleRows(Rows, Max, now);
     WdmUnlock();
     return NtStatusAppendRefusal(Rows, Max, count);
+}
+
+/* Record 0047. One filter serves the port, so its data is here and not in
+   the filter. LiveRel: what i8042prt's own packets gave. */
+static struct rdch_live_data LivePad, LiveRel;
+static ULONG LivePackets;
+static UCHAR LiveRelButtons;
+/* i8042prt gives its packets under a lock of its own. This one is taken only
+   while a program asks. */
+static KSPIN_LOCK LiveRelLock = 0;
+
+static void LivePacket(const MOUSE_INPUT_DATA *Packet)
+{
+    USHORT flags = Packet->ButtonFlags;
+    LONG detents = (SHORT)Packet->ButtonData / 120;
+    BOOLEAN absolute = (BOOLEAN)((Packet->Flags & MOUSE_MOVE_ABSOLUTE) != 0);
+    ULONG now;
+    KIRQL old;
+    unsigned i;
+
+    if (!RDCH_LIVE_ON(&rdch_live) || NtStatusConsoleEpoch(NULL) != rdch_live.epoch) return;
+    now = OsTimeMs();
+    KeAcquireSpinLock(&LiveRelLock, &old);
+    /* The packets give changes. A button held since before is seen when it moves. */
+    if (LiveRel.period != rdch_live.period) LiveRelButtons = 0;
+    for (i = 0; i < 5; i++) {
+        if (flags & (1U << (2 * i))) LiveRelButtons |= (UCHAR)(1 << i);
+        if (flags & (2U << (2 * i))) LiveRelButtons &= (UCHAR)~(1 << i);
+    }
+    rdch_live_pointer(&rdch_live, &LiveRel, now, LiveRelButtons, absolute ? 0 : Packet->LastX,
+                      absolute ? 0 : Packet->LastY, (flags & UMOU_WHEEL) ? detents : 0,
+                      (flags & MOUSE_HWHEEL) ? detents : 0);
+    KeReleaseSpinLock(&LiveRelLock, old);
+}
+
+static void LiveRelFill(struct rdch_live_row *Row, ULONG Now)
+{
+    KIRQL old;
+
+    KeAcquireSpinLock(&LiveRelLock, &old);
+    rdch_live_fill(Row, &rdch_live, &LiveRel, Now);
+    Row->hw_buttons = LiveRel.period == rdch_live.period ? LiveRelButtons : 0;
+    KeReleaseSpinLock(&LiveRelLock, old);
+}
+
+static BOOLEAN StickHeld(const PFLT *F)
+{
+    return (BOOLEAN)(F->Scroll.Held || F->PressRouted || F->Routed || F->Pad.StickMid ||
+                     ((F->Prev | F->Pad.StickButtons) & 4));
+}
+
+void NtReload(struct rdch_reload *R)
+{
+    PFLT *f;
+
+    WdmLock();
+    f = ActivePad;
+    /* Without the pad detection and a stick value the port is not looked at, so a
+       stick that is to scroll now is found by the next start. */
+    if (f != NULL && !f->Want && !f->Touchpad && f->Gate == PS2_GATE_OPEN && OsGetConfig("Ps2", 2) != 0 &&
+        RdcGetConfig(RDC_SET_StickMiddleScroll, RDC_SET_StickMiddleScroll_DEFAULT))
+        rdch_reload_wait(R, RDC_SET_StickMiddleScroll, 0, RDCH_RL_WAIT_RESTART);
+    if (f != NULL && (R->took & RDCH_RL_G_STICK) && StickHeld(f)) R->flags |= RDCH_RL_F_LATER;
+    WdmUnlock();
+}
+
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    struct rdch_st_row status[2];
+    ULONG count, i, tries, n = 0, now = OsTimeMs();
+    PFLT *f;
+
+    WdmLock();
+    f = ActivePad;
+    count = SampleRows(status, 2, now);
+    for (i = 0; i < count && n < Max; i++) {
+        const struct rdch_st_row *st = &status[i];
+        struct rdch_live_row *row = &Rows[n];
+
+        ++n;
+        /* The poll decodes without this lock: a frame taken meanwhile is
+           read again, and the fourth time as it is. */
+        for (tries = 0; tries < 4; tries++) {
+            ULONG packets = *(volatile ULONG *)&f->Pad.Packets;
+
+            rdch_live_row(row, st->id, st->generation, st->kind, (st->state & RDCH_ST_S_ENABLED) != 0);
+            if (st->kind == RDCH_ST_KIND_STICK) {
+                const TP_INFO *tp = f->Native ? &f->GuestTp : &f->StickTp;
+
+                if (f->Native) {
+                    rdch_live_fill(row, &rdch_live, &Ps2StickLive, now);
+                    row->hw_buttons = (ULONG)(f->Pad.StickButtons | (f->Pad.StickMid ? 4 : 0));
+                } else {
+                    LiveRelFill(row, now);
+                }
+                row->flags |= RDCH_LV_S_HW_BUTTONS;
+                if (tp->Variant == TP_VARIANT_IBM) row->flags |= RDCH_LV_S_IBM_STICK;
+            } else if (st->state & RDCH_ST_S_ACTIVITY_AVAILABLE) {
+                rdch_live_fill(row, &rdch_live, &LivePad, now);
+                PtpLive(&f->Pad.Ptp, row, (BOOLEAN)((st->state & RDCH_ST_S_TOUCHING) != 0));
+                if (Ps2PadHasPressure(&f->Pad)) {
+                    row->flags |= RDCH_LV_S_PRESSURE;
+                    row->pressure_max = f->Pad.Proto == PS2PAD_SYNAPTICS ? 255 : 127;
+                    if (row->contacts) row->c[0].pressure = f->Pad.Pressure;
+                }
+            }
+            if (packets == *(volatile ULONG *)&f->Pad.Packets) break;
+        }
+    }
+    if (f != NULL && n == 0 && Max != 0 && f->X->Active && !f->X->Sleeping && !f->X->Gone) {
+        BOOLEAN absolute = (BOOLEAN)(f->Native != 0);
+
+        rdch_live_row(Rows, RDCH_LV_ID_MOUSE, f->Detections + 1, RDCH_LV_KIND_MOUSE, 1);
+        if (absolute) {
+            rdch_live_fill(Rows, &rdch_live, &LivePad, now);
+            Rows->hw_buttons = f->Prev;
+        } else {
+            LiveRelFill(Rows, now);
+        }
+        Rows->flags |= RDCH_LV_S_HW_BUTTONS;
+        n = 1;
+    }
+    WdmUnlock();
+    return n;
 }
 #endif
 
@@ -1178,6 +1310,10 @@ static void Out(void *Ctx, UCHAR Buttons, LONG Dx, LONG Dy, SHORT Wheel, SHORT P
     LONG pan = Pan;
     PFLT *F = (PFLT *)Ctx;
 
+#ifdef RDC_NT_STATUS
+    if (!Ps2InStick && Ps2LiveCounts(&F->Pad))
+        rdch_live_pointer(&rdch_live, &LivePad, OsTimeMs(), Buttons, Dx, Dy, Wheel, Pan);
+#endif
     if (!Ps2PadEvent(&F->Prev, Buttons, Dx, Dy, Wheel, Pan, &e) || F->Upper.ClassService == NULL)
         return;
     if (F->InvertWheel) {
@@ -1214,6 +1350,10 @@ static void OutAbs(void *Ctx, UCHAR Buttons, ULONG X, ULONG Y, SHORT Wheel)
     LONG pan = 0;
     PFLT *F = (PFLT *)Ctx;
 
+#ifdef RDC_NT_STATUS
+    if (Ps2LiveCounts(&F->Pad))
+        rdch_live_pointer(&rdch_live, &LivePad, OsTimeMs(), Buttons, 0, 0, Wheel, 0);
+#endif
     RtlZeroMemory(&e, sizeof(e));
     Ps2PadEvent(&F->Prev, Buttons, 0, 0, Wheel, 0, &e);
     if (F->Upper.ClassService == NULL) return;
@@ -1228,6 +1368,20 @@ static void OutAbs(void *Ctx, UCHAR Buttons, ULONG X, ULONG Y, SHORT Wheel)
     ((CLASS_SERVICE)F->Upper.ClassService)(F->Upper.ClassDeviceObject, &data, &data + 1, &used);
 }
 
+/* Changed settings (record 0048). The stick's waits for its middle button. */
+static ULONG SettingsSerial = 0;
+
+static void FilterSettingsAgain(PFLT *F)
+{
+    ULONG serial = RdcSetSerial;
+
+    if (SettingsSerial == serial) return;
+    F->InvertWheel = NtMouseInvertWheel();
+    if (StickHeld(F)) return;
+    SettingsSerial = serial;
+    F->Pad.StickNoScroll = !RdcGetConfig(RDC_SET_StickMiddleScroll, RDC_SET_StickMiddleScroll_DEFAULT);
+}
+
 /* Called by the host at DISPATCH_LEVEL, serialized with device power and stop. */
 static BOOLEAN Poll(void)
 {
@@ -1236,6 +1390,7 @@ static BOOLEAN Poll(void)
     ULONG empty;
 
     if (F == NULL) return FALSE;
+    if (F->Native) FilterSettingsAgain(F);
     bare = (BOOLEAN)(F->Pad.Gate == PS2_GATE_OWNED_BARE);
     if (!F->Native && !bare) {
         /* The native mode ended with a button down. The hook ends it at the
@@ -1276,6 +1431,10 @@ static BOOLEAN Poll(void)
             if (drops != F->DropsSeen) Ps2PadInputLost(&F->Pad, drops - F->DropsSeen);
 #ifdef RDC_NT_STATUS
             Ps2PadByteEpoch(&F->Pad, b, now, epoch);
+            if (Ps2LiveCounts(&F->Pad) && F->Pad.Packets != LivePackets) {
+                LivePackets = F->Pad.Packets;
+                rdch_live_touch(&rdch_live, &LivePad, OsTimeMs(), (rdch_u32)F->Pad.Ptp.PrevN);
+            }
 #else
             Ps2PadByteAt(&F->Pad, b, now);
 #endif
@@ -1655,11 +1814,16 @@ static VOID FltService(PDEVICE_OBJECT ClassDevice, PMOUSE_INPUT_DATA Start,
         ULONG routed = F->Routed, used = 0;
         PMOUSE_INPUT_DATA packet, sent = Start;     /* before it: the class has it */
 
+        if (!F->Native) FilterSettingsAgain(F);
+
         /* i8042prt retries the unconsumed prefix, possibly in a shorter
            span. Its flags and wheel data already have the routing edits. */
         for (packet = Start + (routed < count ? routed : count); packet < End; packet++) {
             USHORT flags;
             LONG detents, wheel, pan;
+#ifdef RDC_NT_STATUS
+            BOOLEAN seen = FALSE;
+#endif
 
             if (F->StickTp.Variant && !F->Native && !F->Pad.StickNoScroll &&
                 !(packet->Flags & MOUSE_MOVE_ABSOLUTE)) {
@@ -1677,9 +1841,16 @@ static VOID FltService(PDEVICE_OBJECT ClassDevice, PMOUSE_INPUT_DATA Start,
                     sent = packet;
                     used = 0;
                 }
+#ifdef RDC_NT_STATUS
+                LivePacket(packet);     /* the stick's own motion */
+                seen = TRUE;
+#endif
                 ScrollPacket(F, packet);
             }
             flags = packet->ButtonFlags;
+#ifdef RDC_NT_STATUS
+            if (!seen) LivePacket(packet);
+#endif
             if (F->InvertWheel && !(packet->Flags & MOUSE_MOVE_ABSOLUTE) &&
                 (flags & (UMOU_WHEEL | MOUSE_HWHEEL)))
                 packet->ButtonData = (USHORT)(SHORT)-(SHORT)packet->ButtonData;
@@ -1719,6 +1890,9 @@ static NTSTATUS FilterAttach(WDM_EXT *X)
 {
     PFLT *f = (PFLT *)(X + 1);
 
+#ifdef RDC_NT_STATUS
+    Ps2LiveEpochs = TRUE;
+#endif
     Ps2NtClockInit();
     VmwHostStart();                     /* VMware Tools' mouse driver keeps the backdoor */
     f->X = X;

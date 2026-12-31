@@ -101,8 +101,20 @@ static int port_mutex_result(void)
 typedef BOOL (WINAPI *restrict_fn)(HANDLE, DWORD, DWORD, PSID_AND_ATTRIBUTES,
     DWORD, PLUID_AND_ATTRIBUTES, DWORD, PSID_AND_ATTRIBUTES, PHANDLE);
 
+/* Whether this process belongs to a group: a job sent over the network has
+ * NETWORK, which the pipe refuses, and not INTERACTIVE, which it lets in. */
+static int member(PSID group)
+{
+    typedef BOOL (WINAPI *member_fn)(HANDLE, PSID, PBOOL);
+    member_fn check = (member_fn)GetProcAddress(GetModuleHandleA("advapi32.dll"), "CheckTokenMembership");
+    BOOL is = FALSE;
+
+    return check && check(NULL, group, &is) && is;
+}
+
 static void pipe_security(void)
 {
+    int at_the_pc;
     SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
     PSID admin, system, local, network;
     SECURITY_DESCRIPTOR sd;
@@ -153,8 +165,14 @@ static void pipe_security(void)
                          FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                          NULL);
     assert(RevertToSelf());
-    assert(client != INVALID_HANDLE_VALUE);
-    CloseHandle(client);
+    at_the_pc = member(local) && !member(network);
+    if (at_the_pc) {
+        assert(client != INVALID_HANDLE_VALUE);
+        CloseHandle(client);
+    } else {
+        assert(client == INVALID_HANDLE_VALUE);
+        puts("SKIP serial pipe opened by a restricted token: only in a session at the PC itself");
+    }
     CloseHandle(filtered);
     CloseHandle(token);
     CloseHandle(server);
@@ -178,7 +196,8 @@ static void pipe_security(void)
     FreeSid(local);
     FreeSid(system);
     FreeSid(admin);
-    puts("PASS production pipe DACL restricted-token open and mutex security decisions");
+    puts(at_the_pc ? "PASS production pipe DACL restricted-token open and mutex security decisions" :
+                     "PASS production pipe DACL refuses a network session, and mutex security decisions");
 }
 
 static HANDLE opening, resume_open;

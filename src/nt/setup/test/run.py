@@ -2,13 +2,16 @@
 """Build and run the C89 PLAN and APPLY fixtures with python -I."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import io
 import os
 from pathlib import Path
 import re
 import runpy
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory, gettempdir
+import threading
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
@@ -43,6 +46,164 @@ def invoke(args, cwd, env):
                           timeout=INVOKE_TIMEOUT, creationflags=flags)
 
 
+# How many builds and runs of a list of planted faults go at once. Each has a
+# folder of its own; the fixtures share nothing else of the machine.
+WORKERS = max(1, int(os.environ.get("RDCH_JOBS") or 4))
+
+
+class ThreadOutput:
+    """Stands in for sys.stdout while faults run side by side: what a worker
+    prints is kept, to be printed whole and in the faults' order."""
+
+    def __init__(self, stream):
+        self.stream, self.kept = stream, threading.local()
+
+    def write(self, text):
+        return getattr(self.kept, "text", self.stream).write(text)
+
+    def flush(self):
+        getattr(self.kept, "text", self.stream).flush()
+
+
+def side_by_side(build, items, work):
+    """work(folder, item) for every item, WORKERS at a time, each with a new
+    folder under build. The first failure in the items' order ends the run,
+    as it does one after another; the items not begun by then are left out."""
+    items = list(items)
+    group = len(list(build.glob("side-*")))
+    folders = [build / f"side-{group}-{index}" for index in range(len(items))]
+    for folder in folders:
+        folder.mkdir()
+    output = ThreadOutput(sys.stdout)
+
+    def one(folder, item):
+        output.kept.text = io.StringIO()
+        try:
+            work(folder, item)
+            return output.kept.text.getvalue(), None
+        except BaseException as failure:
+            return output.kept.text.getvalue(), failure
+        finally:
+            del output.kept.text
+
+    sys.stdout = output
+    try:
+        with ThreadPoolExecutor(max_workers=WORKERS) as workers:
+            jobs = [workers.submit(one, folder, item) for folder, item in zip(folders, items)]
+            try:
+                for job in jobs:
+                    text, failure = job.result()
+                    print(text, end="", flush=True)
+                    if failure is not None:
+                        raise failure
+            finally:
+                for job in jobs:
+                    job.cancel()
+    finally:
+        sys.stdout = output.stream
+
+
+# setupapply.c reads its records back all the time, and three quarters of a
+# fixture's time went to its four-bit checksum. The builds with a planted fault
+# take this one, which gives the same sums from eight bytes at once; the
+# readings of the unchanged sources keep the product's own.
+QUICK_CHECKSUM = """static unsigned long checksum(const void *p, unsigned length)
+{
+    static unsigned long table[8][256];
+    const unsigned char *bytes = p;
+    const unsigned first = offsetof(struct setup_header, checksum);
+    unsigned long crc = U32_MAXIMUM, low, high;
+    unsigned i, k;
+    if (!table[0][1]) {
+        for (i = 0; i < 256; ++i) {
+            for (low = i, k = 0; k < 8; ++k)
+                low = low & 1 ? (low >> 1) ^ 0xedb88320UL : low >> 1;
+            table[0][i] = low;
+        }
+        for (k = 1; k < 8; ++k)
+            for (i = 0; i < 256; ++i)
+                table[k][i] = (table[k - 1][i] >> 8) ^ table[0][table[k - 1][i] & 255];
+    }
+    for (i = 0; i < length && (i < first + sizeof(unsigned long) || (i & 7)); ++i) {
+        if (i < first || i >= first + sizeof(unsigned long))
+            crc ^= bytes[i];
+        crc = (crc >> 8) ^ table[0][crc & 255];
+    }
+    for (; length - i >= 8; i += 8) {
+        low = crc ^ *(const unsigned long *)(bytes + i);
+        high = *(const unsigned long *)(bytes + i + 4);
+        crc = table[7][low & 255] ^ table[6][(low >> 8) & 255] ^ table[5][(low >> 16) & 255] ^ table[4][low >> 24] ^
+              table[3][high & 255] ^ table[2][(high >> 8) & 255] ^ table[1][(high >> 16) & 255] ^ table[0][high >> 24];
+    }
+    for (; i < length; ++i)
+        crc = (crc >> 8) ^ table[0][(crc ^ bytes[i]) & 255];
+    return crc ^ U32_MAXIMUM;
+}
+"""
+CHECKSUM = re.compile(r"static unsigned long checksum\(const void \*p, unsigned length\)\n\{\n.*?\n\}\n", re.S)
+checksum_lock = threading.Lock()
+checksum_checked = False
+
+
+def product_checksum(source):
+    found = CHECKSUM.findall(source)
+    if len(found) != 1:
+        raise SystemExit("setupapply.c: expected one checksum function")
+    return found[0]
+
+
+def check_quick_checksum(build):
+    """Both sums of the same bytes, at every short length and some long ones."""
+    product = product_checksum((HERE.parent / "setupapply.c").read_text(encoding="ascii"))
+    folder = build / "quick-checksum"
+    folder.mkdir()
+    source = folder / "tchecksum.c"
+    source.write_text("""#include <stddef.h>
+#include <stdio.h>
+#include "setupcore.h"
+#define U32_MAXIMUM 0xffffffffUL
+""" + product.replace(" checksum(", " product_sum(", 1) + QUICK_CHECKSUM.replace(" checksum(", " quick_sum(", 1) + """
+static unsigned long bytes[10240];
+int main(void)
+{
+    unsigned i, length, compared = 0;
+    unsigned long seed = 1;
+    for (i = 0; i < 10240; ++i)
+        bytes[i] = seed = seed * 1664525UL + 1013904223UL;
+    for (length = 0; length <= sizeof(bytes); length += length < 2000 ? 1 : 977, ++compared) {
+        ((unsigned char *)bytes)[length / 2] ^= 1;
+        if (product_sum(bytes, length) != quick_sum(bytes, length))
+            return 1;
+    }
+    printf("quick checksum: %u lengths agree\\n", compared);
+    return compared < 2000;
+}
+""", encoding="ascii")
+    cmd, output_flag, include_flag, env = compiler()
+    env.update(TEMP=str(folder), TMP=str(folder), TMPDIR=str(folder))
+    exe = folder / "tchecksum.exe"
+    built = invoke(cmd + [include_flag + str(HERE.parent), str(source), output_flag + str(exe)], folder, env)
+    require_built(built)
+    reading = invoke([str(exe)], folder, env)
+    if reading.returncode or "lengths agree" not in reading.stdout:
+        raise SystemExit("The quick checksum differs from the product's.")
+
+
+def quicker_apply(build, apply):
+    """For a build with a planted fault: apply, or a copy with the quick checksum."""
+    global checksum_checked
+    if not apply or compiler()[1] != "/Fe":
+        return apply
+    with checksum_lock:
+        if not checksum_checked:
+            check_quick_checksum(build)
+            checksum_checked = True
+    source = apply.read_text(encoding="ascii")
+    quick = build / "apply-quick.c"
+    quick.write_text(source.replace(product_checksum(source), QUICK_CHECKSUM), encoding="ascii")
+    return quick
+
+
 def require_built(built, mutant=None):
     """Stop the suite on a build failure. A mutant that does not compile is
     never counted as caught: it must build and then fail its named check."""
@@ -59,6 +220,8 @@ def run(build, planner, apply=None, focused=False, use_fake=False, fake=None, fi
         # A planted fault may leave a helper or a parameter without its use.
         cmd += ["-Wno-error=unused-function", "-Wno-error=unused-parameter"]
     env.update(TEMP=str(build), TMP=str(build), TMPDIR=str(build))
+    if mutant:
+        apply = quicker_apply(build, apply)
     exe = build / "tplan.exe"
     binary = [output_flag + str(exe)] if output_flag == "/Fe" else [output_flag, str(exe)]
     test = HERE / ("tapply.c" if apply else "tplan.c")
@@ -76,19 +239,57 @@ def run(build, planner, apply=None, focused=False, use_fake=False, fake=None, fi
     return invoke([str(exe)] + ([fixture_arg] if fixture_arg else (["focused"] if focused else [])), build, env)
 
 
-def run_args(build):
+# setup_folder_text and setup_folder_fits, one condition at a time.
+FOLDER_MUTATIONS = (
+    ("a server's folder", "text[1] != ':' || text[2] != '\\\\'", "0"),
+    ("a drive letter", "lower(text[0]) < 'a' || lower(text[0]) > 'z' || ", ""),
+    ("the final backslash", "if (n > 3 && text[n - 1] == '\\\\')", "if (0)"),
+    ("81 characters", "if (n > SETUP_FOLDER_LONGEST)", "if (n > SETUP_FOLDER_LONGEST + 1)"),
+    ("control and national characters", "if (text[i] < 32 || text[i] > 126)", "if (0)"),
+    ("a barred character", "if (text[i] == *p)", "if (0)"),
+    ("an empty name", "if (i == start || ", "if ("),
+    ("a leading blank", "text[start] == ' ' || ", ""),
+    ("a final dot", "text[i - 1] == '.' || ", ""),
+    ("a final blank", "text[i - 1] == ' ' ||\n", "\n"),
+    ("a device", "device_name(text + start, i - start))", "0)"),
+    ("a device's extension", "n < length && name[n] != '.'", "n < length"),
+    ("the port's number", "n == k + 1 && name[k] >= '1' && name[k] <= '9'", "n == k + 1"),
+    ("the blanks of NT 3.x", "if (*p == ' ' && !blanks)", "if (0)"),
+    ("the volume's longest name", "if (name > longest ||", "if ("),
+    ("8.3", "(longest <= 12 && ", "(0 && "),
+    ("two dots", "dots > 1 || ", ""),
+    ("a whole name", "return !*path || *path == '\\\\';", "return 1;"),
+    ("/dir= with a removal", "((flags & FOLDER) && (provider || (flags & (UNINSTALL | CONTINUATION)))) ||", ""),
+)
+
+
+def build_args(build, source):
     cmd, output_flag, include_flag, env = compiler()
     env.update(TEMP=str(build), TMP=str(build), TMPDIR=str(build))
     exe = build / "targs.exe"
     binary = [output_flag + str(exe)] if output_flag == "/Fe" else [output_flag, str(exe)]
-    sources = [str(HERE / "targs.c"), str(HERE.parent / "setupargs.c")]
-    built = invoke(cmd + [include_flag + str(HERE.parent)] + sources + binary, build, env)
+    built = invoke(cmd + [include_flag + str(HERE.parent), str(HERE / "targs.c"), str(source)] + binary, build, env)
     if built.returncode:
         raise SystemExit(built.stdout + built.stderr)
-    reading = invoke([str(exe)], build, env)
+    return invoke([str(exe)], build, env)
+
+
+def run_args(build):
+    source = HERE.parent / "setupargs.c"
+    reading = build_args(build, source)
     print(reading.stdout, end="")
     if reading.returncode:
         raise SystemExit(reading.stderr or reading.returncode)
+    original = source.read_text(encoding="ascii")
+    for name, before, after in FOLDER_MUTATIONS:
+        if original.count(before) != 1:
+            raise SystemExit(f"{name}: expected one mutation site")
+        changed = build / "setupargs-mutant.c"
+        changed.write_text(original.replace(before, after), encoding="ascii")
+        reading = build_args(build, changed)
+        if not reading.returncode or "FAIL line" not in reading.stdout:
+            raise SystemExit(f"{name}: the mutant passed")
+    print(f"{len(FOLDER_MUTATIONS)} folder mutations rejected", flush=True)
 
 
 MUTATIONS = (
@@ -671,8 +872,10 @@ FAKE_REGISTRY_MUTATIONS = (
 
 def reject_fake_registry_mutations(build, planner, apply):
     source = (HERE / "fakesys.c").read_text(encoding="ascii")
-    changed = build / "fake-registry-mutant.c"
-    for name, fixture, assertion, before, after in FAKE_REGISTRY_MUTATIONS:
+
+    def reject(build, mutation):
+        name, fixture, assertion, before, after = mutation
+        changed = build / "fake-registry-mutant.c"
         if source.count(before) != 1:
             raise SystemExit(f"{name}: expected one fake registry mutation site")
         changed.write_text(source.replace(before, after), encoding="ascii")
@@ -683,6 +886,8 @@ def reject_fake_registry_mutations(build, planner, apply):
                 for line in failures):
             raise SystemExit(f"{name}: rejection missing\n{reading.stdout}{reading.stderr}")
         print(f"Rejected {name} in {fixture} ({len(failures)} failing checks)")
+
+    side_by_side(build, FAKE_REGISTRY_MUTATIONS, reject)
 
 
 
@@ -1165,14 +1370,8 @@ def reject_provider_mutation(build, planner, apply, mutation):
 
 
 def reject_provider_mutations(build, planner, apply):
-    with ThreadPoolExecutor(max_workers=4) as workers:
-        jobs = []
-        for index, mutation in enumerate(PROVIDER_MUTATIONS):
-            directory = build / f"provider-{index}"
-            directory.mkdir()
-            jobs.append(workers.submit(reject_provider_mutation, directory, planner, apply, mutation))
-        for job in jobs:
-            print(job.result(), flush=True)
+    side_by_side(build, PROVIDER_MUTATIONS, lambda folder, mutation: print(
+        reject_provider_mutation(folder, planner, apply, mutation)))
     print(f"{len(PROVIDER_MUTATIONS)} provider mutations rejected", flush=True)
 
 
@@ -1181,13 +1380,10 @@ def run_legacy_exact(build):
     build.mkdir()
     run_registry_ports(build, legacy_only=True)
     run_restart_fixtures(build, legacy_only=True)
-    for mutation in LEGACY_RELEASE_MUTATIONS:
-        run_restart_fixtures(build, legacy_only=True, mutation=mutation)
-    run_real_facts(build, takeover="legacy-exact")
-    for mutation in LEGACY_EXACT_MUTATIONS:
-        folder = build / re.sub(r"[^A-Za-z0-9_-]", "-", mutation[0])
-        folder.mkdir()
-        run_real_facts(folder, mutation=mutation, takeover="legacy-exact")
+    side_by_side(build, LEGACY_RELEASE_MUTATIONS, lambda folder, mutation: run_restart_fixtures(
+        folder, legacy_only=True, mutation=mutation))
+    side_by_side(build, (None,) + tuple(LEGACY_EXACT_MUTATIONS), lambda folder, mutation: run_real_facts(
+        folder, mutation=mutation, takeover="legacy-exact"))
 
 
 def run_recorded(build, only=""):
@@ -1196,13 +1392,8 @@ def run_recorded(build, only=""):
         raise SystemExit(f"--recorded: no planted fault is named {only}")
     build = build / "recorded"
     build.mkdir()
-    run_real_facts(build, takeover="recorded")
-    for mutation in RECORDED_MUTATIONS:
-        if only not in mutation[0]:
-            continue
-        folder = build / re.sub(r"[^A-Za-z0-9_-]", "-", mutation[0])
-        folder.mkdir()
-        run_real_facts(folder, mutation=mutation, takeover="recorded")
+    side_by_side(build, (None,) + tuple(m for m in RECORDED_MUTATIONS if only in m[0]),
+                 lambda folder, mutation: run_real_facts(folder, mutation=mutation, takeover="recorded"))
 
 
 REC_REASON = "the PS/2 driver is admitted or refused for the right reason"
@@ -1460,11 +1651,8 @@ LKG_MUTATIONS = (
 def run_last_known_good(build):
     build = build / "last-known-good"
     build.mkdir()
-    run_real_facts(build, takeover="last-known-good")
-    for mutation in LKG_MUTATIONS:
-        folder = build / mutation[0]
-        folder.mkdir()
-        run_real_facts(folder, mutation=mutation, takeover="last-known-good")
+    side_by_side(build, (None,) + tuple(LKG_MUTATIONS), lambda folder, mutation: run_real_facts(
+        folder, mutation=mutation, takeover="last-known-good"))
 
 
 SHELL_MUTATIONS = (
@@ -1649,9 +1837,9 @@ def run_shell_items(build):
     if compiler()[1] == "/Fe":
         run_shell_fixtures(build)
         run_real_facts(build, takeover="shell-items")
-    for index, (name, fixture, source, before, after) in enumerate(SHELL_MUTATIONS):
-        folder = build / f"shell-mutant-{index}"
-        folder.mkdir()
+
+    def reject(folder, mutation):
+        name, fixture, source, before, after = mutation
         original = (HERE.parent / source).read_text(encoding="ascii")
         if original.count(before) != 1:
             raise SystemExit(f"{name}: expected one mutation site")
@@ -1663,6 +1851,8 @@ def run_shell_items(build):
             raise SystemExit(f"{name}: missing failure for {fixture}\n"
                              + reading.stdout + reading.stderr)
         print(f"Rejected {name}")
+
+    side_by_side(build, SHELL_MUTATIONS, reject)
 
 
 # Record 0011 section 7.6.9 planted faults: (name, fixture, source, before, after).
@@ -2038,15 +2228,15 @@ def run_legacy_touch(build):
     if reading.returncode:
         raise SystemExit(reading.stderr or reading.returncode)
     serial_parity(reading.stdout)
-    for index, (name, before, after) in enumerate(SERIAL_ROW_MUTATIONS):
-        folder = build / f"serial-row-{index}"
-        folder.mkdir()
+
+    def reject_row(folder, mutation):
+        name, before, after = mutation
         original = planner.read_text(encoding="ascii")
         if original.count(before) != 1:
             raise SystemExit(f"{name}: expected one mutation site")
         changed = folder / planner.name
         changed.write_text(original.replace(before, after), encoding="ascii")
-        reading = run(folder, changed, apply, fixture_arg="legacy-touch")
+        reading = run(folder, changed, apply, fixture_arg="legacy-touch", mutant=name)
         if not re.search(r"^TSER [0-9a-f]+$", reading.stdout, re.M):
             raise SystemExit(f"{name}: no compiled service row\n{reading.stdout[-2000:]}{reading.stderr}")
         try:
@@ -2057,9 +2247,9 @@ def run_legacy_touch(build):
             print(f"Rejected {name}")
         else:
             raise SystemExit(f"{name}: the service row check accepted the change")
-    for index, (name, fixture, source, before, after) in enumerate(TOUCH_MUTATIONS):
-        folder = build / f"touch-mutant-{index}"
-        folder.mkdir()
+
+    def reject(folder, mutation):
+        name, fixture, source, before, after = mutation
         original = (HERE.parent / source).read_text(encoding="ascii")
         if original.count(before) != 1:
             raise SystemExit(f"{name}: expected one mutation site")
@@ -2073,13 +2263,16 @@ def run_legacy_touch(build):
             else:
                 raise SystemExit(f"{name}: the ID inventory check accepted the change")
         reading = run(folder, changed if source == planner.name else planner,
-                      changed if source == apply.name else apply, fixture_arg="legacy-touch")
+                      changed if source == apply.name else apply, fixture_arg="legacy-touch", mutant=name)
         if reading.returncode != 1 or not any(
                 line.startswith(f"FAIL fixture {fixture} line ") and
                 line.endswith(": " + TOUCH_ASSERTIONS[name]) for line in reading.stdout.splitlines()):
             raise SystemExit(f"{name}: missing failure for {fixture}\n"
                              + reading.stdout[-4000:] + reading.stderr)
         print(f"Rejected {name}")
+
+    side_by_side(build, SERIAL_ROW_MUTATIONS, reject_row)
+    side_by_side(build, TOUCH_MUTATIONS, reject)
     print(f"{len(TOUCH_MUTATIONS)} early-NT touch mutations rejected")
 
 
@@ -2217,12 +2410,12 @@ def main():
                 if real_facts_available:
                     run_real_facts(build, focused=True)
                 run_real_facts(build)
-                for mutation in REAL_FACT_MUTATIONS:
-                    run_real_facts(build, mutation=mutation)
+                side_by_side(build, REAL_FACT_MUTATIONS, lambda folder, mutation: run_real_facts(
+                    folder, mutation=mutation))
                 run_real_facts(build, mutation=I2C_FILE_OWNERSHIP_MUTATION, takeover=True)
                 if real_facts_available:
-                    for mutation in I2C_FACT_MUTATIONS:
-                        run_real_facts(build, focused=True, mutation=mutation)
+                    side_by_side(build, I2C_FACT_MUTATIONS, lambda folder, mutation: run_real_facts(
+                        folder, focused=True, mutation=mutation))
                     print(f"{len(I2C_FACT_MUTATIONS)} I2C fact mutations rejected", flush=True)
             if part("ports"):
                 run_setup_log(build)
@@ -2234,11 +2427,9 @@ def main():
                     run_probe_fixture(build)
                 run_file_routes(build)
                 run_real_file_routes(build)
-                for mutation in FILE_PORT_MUTATIONS:
-                    run_file_fixture(build, mutation)
+                side_by_side(build, FILE_PORT_MUTATIONS, run_file_fixture)
                 run_file_swap_fixture(build)
-                for mutation in FILE_SWAP_MUTATIONS:
-                    run_file_swap_fixture(build, mutation)
+                side_by_side(build, FILE_SWAP_MUTATIONS, run_file_swap_fixture)
                 run_calibration_fixture(build)
             entry = dict(zip(ENTRY_STEPS, (
                 lambda: run_entry(build),
@@ -2280,7 +2471,9 @@ def main():
                 return reading.returncode
         original = planner.read_text(encoding="ascii")
         default_parity(original)
-        for name, before, after in MUTATIONS:
+
+        def reject(build, mutation):
+            name, before, after = mutation
             if original.count(before) != 1:
                 raise SystemExit(f"{name}: expected one mutation site")
             changed = build / "mutant.c"
@@ -2293,7 +2486,9 @@ def main():
                 raise SystemExit(f"{name}: missing failure for {expected}\n" +
                                  "\n".join(failed) + result.stderr)
             print(f"Rejected {name} ({match[2]} failing checks)")
-        for name, before, after in PARITY_MUTATIONS:
+
+        def reject_parity(build, mutation):
+            name, before, after = mutation
             if original.count(before) != 1:
                 raise SystemExit(f"{name}: expected one parity mutation site")
             changed = build / "mutant.c"
@@ -2308,20 +2503,17 @@ def main():
                 print(f"Rejected {name} ({failure})")
             else:
                 raise SystemExit(f"{name}: compiled parity rejection missing")
+
+        side_by_side(build, MUTATIONS, reject)
+        side_by_side(build, PARITY_MUTATIONS, reject_parity)
         print(f"{len(MUTATIONS) + len(PARITY_MUTATIONS)} PLAN mutations rejected")
         if args.plan_only:
             return 0
         reject_provider_mutations(build, planner, apply)
         reject_fake_registry_mutations(build, planner, apply)
-        original = apply.read_text(encoding="ascii")
-        with ThreadPoolExecutor(max_workers=4) as workers:
-            jobs = []
-            for index, mutation in enumerate(APPLY_MUTATIONS):
-                directory = build / f"apply-{index}"
-                directory.mkdir()
-                jobs.append(workers.submit(reject_apply_mutation, directory, planner, original, mutation))
-            for job in jobs:
-                print(job.result(), flush=True)
+        apply_source = apply.read_text(encoding="ascii")
+        side_by_side(build, APPLY_MUTATIONS, lambda folder, mutation: print(
+            reject_apply_mutation(folder, planner, apply_source, mutation)))
         print(f"{len(APPLY_MUTATIONS)} APPLY mutations rejected")
     return 0
 
@@ -2559,11 +2751,10 @@ SHELL_WRITER_MUTATIONS = (
     ("personal create", 'add(macro, sizeof(macro), ",0)]")',
      'add(macro, sizeof(macro), ",1)]")'),
     ("common scope rejected", '(*rest && lstrcmpA(rest, "0"))', "(*rest && !name[0])"),
-    ("group collision", "if (!remove && (is_group ? state.present : status == PORT_PENDING))\n"
-     "        return PORT_CONFLICT;", "if (!remove && (is_group ? state.present : status == PORT_PENDING))\n"
-     "        return PORT_OK;"),
-    ("scoped add", '"ShowGroup", item->group, "", ",1,0)]"',
-     '"ShowGroup", item->group, "", ",1,1)]"'),
+    ("group collision", "listed_command(state.command, item);\n        return PORT_CONFLICT;",
+     "listed_command(state.command, item);\n        return PORT_OK;"),
+    ("scoped add", '"ShowGroup", item->group, "", ",1,0)]"))\n            return PORT_FAILURE;',
+     '"ShowGroup", item->group, "", ",1,1)]"))\n            return PORT_FAILURE;'),
     ("nonempty group", "if (remove && state.count)\n            return PORT_PENDING;",
      "if (remove && state.count)\n            return PORT_OK;"),
     ("rejected delete still present", "status = read_back(d, item, &state, remove);\n"
@@ -2578,8 +2769,8 @@ SHELL_WRITER_MUTATIONS = (
      "            return PORT_OK;\n    }\n    status = read_back"),
     ("timed-out add stays listed", "            *created = 1;\n",
      "            *created = 0;\n"),
-    ("schedule even with monitor disabled", "rec->wanted |= 1UL << HELPER;",
-     "if (monitor)\n            rec->wanted |= 1UL << HELPER;"),
+    ("schedule even with monitor disabled", "rec->pending = 1;\n        rec->wanted |= 1UL << HELPER;",
+     "rec->pending = 1;\n        if (monitor)\n            rec->wanted |= 1UL << HELPER;"),
     ("foreign helper account", "if (program_manager && !same_account(rec))",
      "if (program_manager && work != RUN_SHELL && !same_account(rec))"),
     ("cancel before foreign deletion", "if (work == REMOVE_SHELL && rec->pending)",
@@ -2671,7 +2862,7 @@ SHELL_WRITER_MUTATIONS = (
     ("NT 3.50: the logon run asks for no group",
      "    if (d->blind) {\n        /* The group is there", "    if (0) {\n        /* The group is there"),
     ("NT 3.50: removal from a person's group keeps their item",
-     "        (stored_items(item, &own, &other) < 0 || other || !(most = own)))", "        0)"),
+     "        (stored_items(item, &own, &other, 0) < 0 || other || !(most = own)))", "        0)"),
     ("NT 3.50: a person's Read Me not stored yet is not taken by the repeat",
      "if (most && !--most)", "if (0)"),
     ("NT 3.50: removal deletes the items and asks for no group",
@@ -2680,22 +2871,40 @@ SHELL_WRITER_MUTATIONS = (
      "    if (remove && is_group)\n        return PORT_OK;",
      "    if (remove && is_group)\n        return execute_group(d, \"DeleteGroup\", item->group) ? PORT_OK : PORT_FAILURE;"),
     ("NT 3.50: a reinstallation adds no second Read Me",
-     "stored_items(item, &own, &other) >= 0 && own) {", "0) {"),
+     "stored_items(item, &own, &other, 0) >= 0 && own) {", "0) {"),
     ("NT 3.50: a stored item other than Read Me is sent",
      "if (!remove && !lstrcmpiA(item->name, \"Read Me\") && state.present &&", "if (!remove && !is_group && state.present &&"),
     ("NT 3.50: every copy of the helper goes",
      "                if (!--more)\n                    return PORT_FAILURE;\n            }", "                break;\n            }"),
     ("NT 3.50: a listed helper is sent again before a restart",
      "                if (d.blind) {", "                if (0) {"),
-    ("a connect that does not come back holds nothing up",
-     "        !shell_probe() ||", "        0 ||"),
+    ("a repair keeps another item of the name", "if (own < 2 || other)", "if (own < 2)"),
+    ("a repair takes one of two away", "                unread |= !drop_doubles(&d, &rec.items[i]);", "                ;"),
+    ("a repair makes an item that is gone", "                gone |= bit;\n", "                ;\n"),
+    ("a repair leaves waiting work to the logon", "!shell_list_valid(r, &rec) || rec.pending ||",
+     "!shell_list_valid(r, &rec) ||"),
+    ("an item of Setup's own is listed again, not doubled",
+     "        dde_ours = is_group || listed_command(state.command, item);", "        dde_ours = is_group;"),
+    ("a group that is there takes the items, and stays", "            if (!item->name[0])\n                return PORT_NO_CHANGE;\n", ""),
+    ("and is not tried again in this run",
+     "        shell_unreachable ||", "        0 ||"),
     ("the logon run waits for the next logon when it cannot connect",
      "            if (defer_run && shell_unreachable) {", "            if (0) {"),
     ("helper run without DDE keeps pending",
-     "    if (program_manager) {\n        if (r->shell != SHELL_PROGRAM_MANAGER) {",
-     "    if (work == RUN_SHELL && rec->pending) {\n        rec->pending = 0;\n"
-     "        real_shell_record(r, rec, sizeof(*rec), 1);\n    }\n"
-     "    if (program_manager) {\n        if (r->shell != SHELL_PROGRAM_MANAGER || !dde_open(&d)) {"),
+     "            result = PORT_FAILURE;\n            goto done;\n        }\n        opened = 1;\n",
+     "            rec->pending = 0;\n            real_shell_record(r, rec, sizeof(*rec), 1);\n"
+     "            result = PORT_FAILURE;\n            goto done;\n        }\n        opened = 1;\n"),
+    ("reverse takes a helper that was not listed yet",
+     "rec->prior_pending == NO_LIST && !rec->created && same_account(rec))", "0)"),
+    ("an undo leaves a person's item of the helper's name",
+     "stored_items(item, &own, &other, EXACT) < 0", "stored_items(item, &own, &other, 0) < 0"),
+    ("an undo leaves both items of the helper's name where one is a person's",
+     "return other ? PORT_CONFLICT : own", "return own"),
+    ("an undo without such a helper ends",
+     "result = unlisted ? PORT_OK : real_shell_record(", "result = real_shell_record("),
+    ("an undo leaves an item whose command it cannot read",
+     "                shell_note(r, HELPER, PORT_FAILURE);\n                goto erase;\n",
+     "                goto erase;\n"),
     ("reverse removes the created list",
      "(work == REMOVE_SHELL || rec->prior_pending == NO_LIST))", "(work == REMOVE_SHELL))"),
     ("reverse of another plan changes nothing",
@@ -2753,6 +2962,40 @@ SHELL_WRITER_MUTATIONS = (
      "    if (rec->route != SHELL_PROGRAM_MANAGER)\n        rec->unsettled = 0;\n    if (work", "    if (work"),
     ("removal drops a staged link", "    if (remove && item->name[0] && !drop_stages(item, path))",
      "    if (0)"),
+    ("a helper that a power cut brought back goes at its next run",
+     "    if (program_manager && (work == RUN_SHELL || work == REMOVE_SHELL) &&\n        !(rec->created",
+     "    if (program_manager && work == REMOVE_SHELL &&\n        !(rec->created"),
+    ("a removal takes a helper that a power cut brought back",
+     "    if (program_manager && (work == RUN_SHELL || work == REMOVE_SHELL) &&\n        !(rec->created",
+     "    if (program_manager && work == RUN_SHELL &&\n        !(rec->created"),
+    ("a person's item of the helper's name stays", "&own, &other, 0) > 0 && own && !other) {", "&own, &other, 0) > 0) {"),
+    ("a removal leaves none of its items in the stored Startup group",
+     "                        if (take == 1) {\n", "                        if (0) {\n"),
+    ("a removal leaves none of its items in the stored Startup group",
+     "(i == HELPER || i == MONITOR || (d->blind && i != PRODUCT))",
+     "(i == HELPER || (d->blind && i != PRODUCT && i != MONITOR))"),
+    ("NT 3.50: a removal leaves none of its items in the stored product group",
+     "(i == HELPER || i == MONITOR || (d->blind && i != PRODUCT))",
+     "(i == HELPER || i == MONITOR)"),
+    ("NT 3.50: what stays in the group stays in the stored one",
+     "if (!shared_name(item) || (stored_items(item, &own, &other, 0) > 0 && !other))", "if (1)"),
+    ("NT 3.50: an item leaves the stored group before Setup's list",
+     "            stored_forget(item);\n#endif\n        rec->created ^= bit;",
+     "        {   rec->created ^= bit; real_shell_record(r, rec, sizeof(*rec), 1); stored_forget(item); rec->created ^= bit; }\n"
+     "#endif\n        rec->created ^= bit;"),
+    ("an item that leaves the stored group takes its tags along, and no other's",
+     "if (group_word(data + at + 4) == slot) {", "if (0) {"),
+    ("an item that leaves the stored group takes its tags along, and no other's",
+     "if (group_word(data + at + 4) == slot) {", "if (group_word(data + at + 4) != 0xffffffffUL) {"),
+    ("a stored group with tags that are not understood is left alone",
+     "                            if (!size) {\n", "                            if (0) {\n"),
+    ("a removal leaves a person's item for another copy of the program",
+     "                    if (take ?\n", "                    if (0 ?\n"),
+    ("NT 3.50: a removal leaves none of its items in the stored product group",
+     "(moved[0] && group_text(", "(0 && group_text("),
+    ("a removal leaves an item in the stored Startup group that is not listed",
+     "    if (remove ? !(rec->created & bit) : (!(rec->wanted & bit) || (rec->created & bit & ~again)))",
+     "    if (remove ? 0 : (!(rec->wanted & bit) || (rec->created & bit & ~again)))"),
     ("settle waits for a staged link", "            if (own_stage(&rec->items[i], rec->paths[i], stage) ||",
      "            if ((own_stage(&rec->items[i], rec->paths[i], stage) && 0) ||"),
     ("initialization failure leaves work", "d->init(&d->instance, dde_callback, APPCMD_CLIENTONLY, 0) != DMLERR_NO_ERROR",
@@ -2794,12 +3037,55 @@ def run_shell_writer(build):
         print(f"Rejected shell writer mutant: {name}")
 
 
+DDE_MUTATIONS = (
+    ("a late answer is taken for the next one", "        ++owed;\n", "        ;\n", "Fresh"),
+    ("a refusal is taken for a yes", "good ? 1 : -1", "1", "DMLERR_NOTPROCESSED"),
+    ("a connect waits without a limit", "timed_out = GetTickCount() - began >= CONNECT_WAIT;", "timed_out = 0;",
+     "progdde_timed_out()"),
+    ("the end of the conversation is waited out",
+     "            if (answer.wanted && !answer.came)\n                answer.came = -1;\n", "", "[Bye]"),
+)
+
+
+def run_dde(build):
+    """Program Manager's conversation against a window of the test's own."""
+    cmd, flag, _, env = compiler()
+    cmd.remove("/Za")
+    env.update(TEMP=str(build), TMP=str(build), TMPDIR=str(build))
+    exe = build / "tprogdde.exe"
+
+    def check(fixture):
+        built = invoke(cmd + ["/I" + str(HERE.parent), str(fixture), flag + str(exe),
+                              "/link", "kernel32.lib", "user32.lib"], build, env)
+        if built.returncode:
+            raise SystemExit(built.stdout + built.stderr)
+        return invoke([str(exe)], build, env)
+
+    reading = check(HERE / "tprogdde.c")
+    print(reading.stdout, end="")
+    if reading.returncode:
+        raise SystemExit(reading.stderr or reading.returncode)
+    source = (HERE.parent / "progdde.c").read_text(encoding="ascii")
+    fixture = (HERE / "tprogdde.c").read_text(encoding="ascii")
+    wrapper = build / "dde-fixture.c"
+    wrapper.write_text(fixture.replace('"../progdde.c"', '"dde-mutant.c"'), encoding="ascii")
+    for name, before, after, expected in DDE_MUTATIONS:
+        if source.count(before) != 1:
+            raise SystemExit(f"Conversation mutation anchor changed: {name}")
+        (build / "dde-mutant.c").write_text(source.replace(before, after), encoding="ascii")
+        reading = check(wrapper)
+        if not reading.returncode or expected not in reading.stdout:
+            raise SystemExit(f"Conversation mutant escaped {name}\n{reading.stdout}{reading.stderr}")
+        print(f"Rejected conversation mutant: {name}")
+
+
 def run_shell_fixtures(build):
     cmd, output_flag, _, env = compiler()
     if output_flag != "/Fe":
         return
     cmd.remove("/Za")  # The SDK headers require MSVC extensions.
     env.update(TEMP=str(build), TMP=str(build), TMPDIR=str(build))
+    run_dde(build)
     run_shell_writer(build)
     exe = build / "trealsys.exe"
     built = invoke(cmd + [str(HERE / "trealsys.c"), output_flag + str(exe),
@@ -3182,8 +3468,8 @@ FILE_ROUTE_MUTATIONS = (
 def run_file_routes(build):
     run_file_fixture(build)
     if compiler()[1] == "/Fe":
-        for name, case, before, after in FILE_ROUTE_MUTATIONS:
-            run_file_fixture(build, (name, case, before, after, "portfile.c"))
+        side_by_side(build, FILE_ROUTE_MUTATIONS, lambda folder, mutation: run_file_fixture(
+            folder, mutation + ("portfile.c",)))
 
 
 def run_file_fixture(build, mutation=None):
@@ -3231,8 +3517,8 @@ def rows(*cases, only=BOTH):
 FILE_SWAP_MUTATIONS = (
     ("count the moved running file's name one character short",
      ("nt40 running-program-removed",),
-     "        rename.length = (k - 1) * sizeof(WCHAR);\n        rename.root = held->dir[held->count - 2];",
-     "        rename.length = (k - 2) * sizeof(WCHAR);\n        rename.root = held->dir[held->count - 2];"),
+     "        rename.length = (k - 1) * sizeof(WCHAR);\n        rename.root = root != INVALID_HANDLE_VALUE ? root : held->dir[held->count - 2];",
+     "        rename.length = (k - 2) * sizeof(WCHAR);\n        rename.root = root != INVALID_HANDLE_VALUE ? root : held->dir[held->count - 2];"),
     ("hold every legacy image replacement", rows("upgrade", "uninstall", "first-placement-rollback"),
      "     * NT 3.1 export, so its unlink and rename act on checked handles. */\n",
      "     * NT 3.1 export, so its unlink and rename act on checked handles. */\n"
@@ -3357,8 +3643,7 @@ def run_real_file_route(build, mutation=None):
 
 def run_real_file_routes(build):
     run_real_file_route(build)
-    for mutation in REAL_FILE_ROUTE_MUTATIONS:
-        run_real_file_route(build, mutation)
+    side_by_side(build, REAL_FILE_ROUTE_MUTATIONS, run_real_file_route)
 
 
 def run_calibration_fixture(build):
@@ -3504,13 +3789,10 @@ BOOT_MUTATIONS = (
 
 
 def reject_boot_mutations(build):
-    for mutation in BOOT_FACT_MUTATIONS:
-        run_real_facts(build, mutation=mutation)
-    for mutation in BOOT_MUTATIONS:
-        if mutation[-1] == "portfile.c":
-            run_file_fixture(build, mutation)
-        else:
-            run_restart_fixtures(build, legacy_only=True, mutation=mutation)
+    side_by_side(build, BOOT_FACT_MUTATIONS, lambda folder, mutation: run_real_facts(folder, mutation=mutation))
+    side_by_side(build, BOOT_MUTATIONS, lambda folder, mutation: run_file_fixture(folder, mutation)
+                 if mutation[-1] == "portfile.c" else
+                 run_restart_fixtures(folder, legacy_only=True, mutation=mutation))
 
 
 def run_boot_token(build, planner):
@@ -3675,8 +3957,8 @@ def run_agent_cleanup(build, restart_already_run=False):
     if compiler()[1] == "/Fe":
         if not restart_already_run:
             run_restart_fixtures(build, legacy_only=True)
-        for mutation in AGENT_MUTATIONS:
-            run_restart_fixtures(build, legacy_only=True, mutation=mutation)
+        side_by_side(build, AGENT_MUTATIONS, lambda folder, mutation: run_restart_fixtures(
+            folder, legacy_only=True, mutation=mutation))
     elif not restart_already_run:
         raise SystemExit("--agent-cleanup requires MSVC 6.0 for the restart port fixture.")
     planner = HERE.parent / "setupplan.c"
@@ -3694,6 +3976,13 @@ def run_agent_cleanup(build, restart_already_run=False):
          '!find(OBJ_FILE, "RDCHID\\\\SETUP.EXE", "", 0)'),
         (planner, "upgrade_agent", "stop_monitor(p, e);", "(void)e;",
          "stop && replace && stop->id < replace->id && replace->action == STEP_WRITE"),
+        (apply, "undo_with_agent", "(undo && placed_agent(&steps[at])",
+         "(undo < 0 && placed_agent(&steps[at])",
+         "result.reason == REASON_RECOVERY && result.undone && result.restart == (holds == 2)"),
+        (apply, "undo_with_agent", "if (!stopped && !same(&now, &steps[at].intended))", "if (0)",
+         "fake.agent.presence == STATE_PRESENT && state(&image) == now.bytes[0]"),
+        (apply, "undo_with_agent", "done.restart = done.restart || owed;", ";",
+         "result.reason == REASON_RECOVERY && result.undone && result.restart == (holds == 2)"),
         (planner, "leftover_setup",
          "if (leftover)\n            change(p, worker", "if (0 && leftover)\n            change(p, worker",
          "step && step->action == STEP_INVENTORY && !step->owners_after"),
@@ -4261,6 +4550,7 @@ def run_real_facts(build, focused=False, mutation=None, takeover=False):
             changed = fixture / "facts-mutant.c"
             flags = ['/DTEST_FACTS_SOURCE="facts-mutant.c"', include_flag + str(fixture)]
         changed.write_text(source.replace(before, after), encoding="ascii")
+        apply_core = quicker_apply(fixture, apply_core)
     env.update(TEMP=str(fixture), TMP=str(fixture), TMPDIR=str(fixture))
     sources = [HERE / "trealapply.c", HERE / "trecordscm.c", HERE / "fakesys.c", HERE / "trestartport.c",
                entry_port, planner, apply_core, HERE.parent / "setupargs.c"]

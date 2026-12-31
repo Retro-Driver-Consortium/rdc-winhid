@@ -110,7 +110,7 @@ typedef struct _PS2PAD {
     LONG    XRes, YRes;
     UCHAR   PadButtons, StickButtons, StickMid, StickScrolled;
     UCHAR   LastOut, CompanionAddress;
-    UCHAR   Gate, Pad6;         /* PS2_GATE_*; detection keeps it */
+    UCHAR   Gate, Pressure;        /* PS2_GATE_*, kept by detection; the last absolute packet's pressure */
     LONG    StickAcc;
     PTP_OUT Out;
     void   *OutCtx;
@@ -144,7 +144,9 @@ typedef struct _PS2PAD {
     PTP_STATE Ptp;
     /* Status stick row (record 0013, sections 14.1 and 14.3). */
     ULONG StickFrameMs, StickEpoch;
-    UCHAR StickGuest, StickSeen, Pad8[2];
+    UCHAR StickGuest, StickSeen;
+    UCHAR GuestNamed;           /* a TrackPoint behind the port told its kind (Ps2StickSetup) */
+    UCHAR Pad8;
 #endif
 } PS2PAD;
 
@@ -217,6 +219,18 @@ BOOLEAN Ps2PadHasStick(const PS2PAD *P);
    wrapped clock cannot revive it; losing a frame that races the read only
    delays the next one. */
 BOOLEAN Ps2StickTouching(PS2PAD *P, ULONG Now);
+#ifdef RDC_NT_STATUS
+/* Live data of the stick behind the port's pad (record 0047), under the lock
+   of Ps2PadByteAt. The adapter clears it when the pad is set up. While
+   Ps2InStick is set the pointer output of the pad is the stick's. */
+extern struct rdch_live_data Ps2StickLive;
+extern UCHAR Ps2InStick;
+/* Set by an adapter that gives each byte's console epoch. A packet of another
+   session than the one that asked, or of two, then counts for nobody. */
+extern BOOLEAN Ps2LiveEpochs;
+BOOLEAN Ps2LiveCounts(const PS2PAD *P);     /* a program asks, for this packet's session */
+BOOLEAN Ps2PadHasPressure(const PS2PAD *P);
+#endif
 #endif
 #ifndef PS2_DOS9X
 /* a pointer event of Out (buttons state) as a USB_MOUSE_EVENT; *Prev keeps the buttons */

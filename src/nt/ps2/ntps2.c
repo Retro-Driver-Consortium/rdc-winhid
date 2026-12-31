@@ -34,6 +34,9 @@
 #include "rdchset.h"
 #include "wh_transport.h"
 #include "wh_host.h"
+#ifdef RDC_NT_STATUS
+#include "rdchlive.h"
+#endif
 
 wh_s32 wh_stall_us(wh_u32 host, wh_u16 us)
 {
@@ -42,9 +45,11 @@ wh_s32 wh_stall_us(wh_u32 host, wh_u16 us)
     return WH_OK;
 }
 
+/* The clock of the bytes and of Ps2PadTickAt, which end what this one starts;
+   OsTimeMs counts from another start. */
 ULONG Ps2ProbeTimeMs(void)
 {
-    return OsTimeMs();
+    return Ps2NtWireMs();
 }
 #include "smbtp.h"
 
@@ -117,6 +122,12 @@ typedef struct _PS2 {
     BOOLEAN     StickAlone, StickSeen;
     ULONG       StickFrameMs;
     STICK_SCROLL Scroll;            /* the lone stick's middle button */
+#ifdef RDC_NT_STATUS
+    /* Record 0047, under DpcLock. LiveRel: the mouse or lone stick. */
+    struct rdch_live_data LivePad, LiveRel, LiveKbd;
+    ULONG       LivePackets, RelGeneration;
+    UCHAR       StickVariant;
+#endif
 } PS2;
 
 static PS2 Ps;
@@ -206,6 +217,55 @@ ULONG NtPs2StatusRows(struct rdch_st_row *Rows, ULONG Max, BOOLEAN Stopped)
     if (!hasStick) return 1;
     Rows[1] = stick;
     return 2;
+}
+
+/* Record 0047: the rows of Status, the mouse on the relative route and the
+   keyboard. The caller's gate serializes the reads, AuxWorker the set-ups. */
+ULONG NtPs2LiveRows(struct rdch_live_row *Rows, ULONG Max, BOOLEAN Stopped)
+{
+    struct rdch_st_row status[2];
+    ULONG count, i, now = OsTimeMs();
+    BOOLEAN mouse;
+    KIRQL old;
+
+    if (Max < 4) return 0;
+    count = NtPs2StatusRows(status, 2, Stopped);
+    KeAcquireSpinLock(&Ps.DpcLock, &old);
+    for (i = 0; i < count; i++) {
+        const struct rdch_st_row *st = &status[i];
+        struct rdch_live_row *row = &Rows[i];
+
+        rdch_live_row(row, st->id, st->generation, st->kind, (st->state & RDCH_ST_S_ENABLED) != 0);
+        if (!(st->state & RDCH_ST_S_ACTIVITY_AVAILABLE)) continue;
+        if (st->kind == RDCH_ST_KIND_STICK) {
+            rdch_live_fill(row, &rdch_live, Ps.StickAlone ? &Ps.LiveRel : &Ps2StickLive, now);
+            row->hw_buttons = Ps.StickAlone ? Ps.Mouse.buttons :
+                              (ULONG)(Ps.Pad.StickButtons | (Ps.Pad.StickMid ? 4 : 0));
+            row->flags |= RDCH_LV_S_HW_BUTTONS;
+            if (Ps.StickVariant == TP_VARIANT_IBM) row->flags |= RDCH_LV_S_IBM_STICK;
+            continue;
+        }
+        rdch_live_fill(row, &rdch_live, &Ps.LivePad, now);
+        PtpLive(&Ps.Pad.Ptp, row, (BOOLEAN)((st->state & RDCH_ST_S_TOUCHING) != 0));
+        if (Ps2PadHasPressure(&Ps.Pad)) {
+            row->flags |= RDCH_LV_S_PRESSURE;
+            row->pressure_max = Ps.Pad.Proto == PS2PAD_SYNAPTICS ? 255 : 127;
+            if (row->contacts) row->c[0].pressure = Ps.Pad.Pressure;
+        }
+    }
+    mouse = (BOOLEAN)(Ps.Present && Ps.Aux && !Ps.StickAlone && !Stopped && !Ps.AuxSmbus && count == 0);
+    if (mouse) {
+        rdch_live_row(&Rows[count], RDCH_LV_ID_MOUSE, Ps.RelGeneration + 1, RDCH_LV_KIND_MOUSE, 1);
+        rdch_live_fill(&Rows[count], &rdch_live, Ps.Native ? &Ps.LivePad : &Ps.LiveRel, now);
+        Rows[count].hw_buttons = Ps.Native ? Ps.PadPrev : Ps.Buttons;
+        Rows[count++].flags |= RDCH_LV_S_HW_BUTTONS;
+    }
+    if (Ps.Present && Ps.Kbd && !Ps.KbdSilent) {
+        rdch_live_row(&Rows[count], RDCH_LV_ID_KEYBOARD, 1, RDCH_LV_KIND_KEYBOARD, 1);
+        rdch_live_fill(&Rows[count++], &rdch_live, &Ps.LiveKbd, now);
+    }
+    KeReleaseSpinLock(&Ps.DpcLock, old);
+    return count;
 }
 #endif
 
@@ -441,6 +501,10 @@ static void PadOut(void *Ctx, UCHAR Buttons, LONG Dx, LONG Dy, SHORT Wheel, SHOR
 {
     USB_MOUSE_EVENT e;
     (void)Ctx;
+#ifdef RDC_NT_STATUS
+    if (RDCH_LIVE_ON(&rdch_live) && !Ps2InStick)
+        rdch_live_pointer(&rdch_live, &Ps.LivePad, OsTimeMs(), Buttons, Dx, Dy, Wheel, Pan);
+#endif
     if (Ps2PadEvent(&Ps.PadPrev, Buttons, Dx, Dy, Wheel, Pan, &e)) {
         Ps.MouseCount++;
         OsMouseInput(&e);
@@ -453,6 +517,10 @@ static void PadAbs(void *Ctx, UCHAR Buttons, ULONG X, ULONG Y, SHORT Wheel)
     USB_MOUSE_EVENT e;
 
     (void)Ctx;
+#ifdef RDC_NT_STATUS
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, &Ps.LivePad, OsTimeMs(), Buttons, 0, 0, Wheel, 0);
+#endif
     RtlZeroMemory(&e, sizeof(e));
     Ps2PadEvent(&Ps.PadPrev, Buttons, 0, 0, Wheel, 0, &e);
     e.Absolute = 1;
@@ -514,11 +582,18 @@ static BOOLEAN SetupRelative(void)
     TP_INFO stick;
     BOOLEAN identified;
 
+#ifdef RDC_NT_STATUS
+    if (++Ps.RelGeneration == 0xFFFFFFFFUL) Ps.RelGeneration = 0;
+    Ps.StickVariant = 0;
+#endif
     Ps.StickAlone = FALSE;
     Ps.Scroll.Held = 0;
     if (!Send(TRUE, 0xF6) ||
         wh_ps2_mouse_mode(&PadIo, WH_PS2_MOUSE_PROBE, &Ps.Mouse.id) != WH_OK) return FALSE;
     identified = TpDetectRoute(TP_DIRECT, &PadIo, NULL, Ps.Mouse.id, &stick) != 0;
+#ifdef RDC_NT_STATUS
+    if (identified) Ps.StickVariant = stick.Variant;
+#endif
     if (identified) {
         TP_SETTINGS settings;
         char name[64];
@@ -588,6 +663,9 @@ static BOOLEAN PadStart(void)
     StickSettings(&settings);
     if (!Ps2StickSetup(&Ps.Pad, &PadIo, &settings, &guest))
         Ps.Pad.Stick = 0;                       /* no Enable for the guest; the pad goes on */
+#ifdef RDC_NT_STATUS
+    Ps.StickVariant = guest.Variant;
+#endif
     if (guest.Variant) {
         char name[64];
 
@@ -598,6 +676,21 @@ static BOOLEAN PadStart(void)
     }
     Ps2PadStarted(&Ps.Pad, &PadIo);
     return TRUE;
+}
+
+/* Under DpcLock: a changed StickMiddleScroll while the middle button is up. */
+static ULONG StickSerial;
+
+BOOLEAN NtPs2StickHeld(void)
+{
+    return (BOOLEAN)(Ps.Scroll.Held || Ps.Pad.StickMid || ((Ps.Buttons | Ps.PadPrev | Ps.Pad.StickButtons) & 4));
+}
+
+static void StickSettingsAgain(void)
+{
+    if (StickSerial == RdcSetSerial || NtPs2StickHeld()) return;
+    StickSerial = RdcSetSerial;
+    Ps.Pad.StickNoScroll = !RdcGetConfig(RDC_SET_StickMiddleScroll, RDC_SET_StickMiddleScroll_DEFAULT);
 }
 
 static BOOLEAN MouseSetup(void)
@@ -683,6 +776,9 @@ static void KbdByte(UCHAR b)
     if ((e.Flags & UKEY_E0) && (e.MakeCode == 0x2A || e.MakeCode == 0x36)) return;
     Ps.KeyCount++;
     OsKbdInput(&e, 1);
+#ifdef RDC_NT_STATUS
+    if (RDCH_LIVE_ON(&rdch_live)) rdch_live_key(&rdch_live, &Ps.LiveKbd, OsTimeMs());
+#endif
 }
 
 static void RelativeOut(void *ctx, UCHAR buttons, LONG x, LONG y, SHORT wheel, SHORT pan)
@@ -690,6 +786,10 @@ static void RelativeOut(void *ctx, UCHAR buttons, LONG x, LONG y, SHORT wheel, S
     USB_MOUSE_EVENT e;
 
     (void)ctx;
+#ifdef RDC_NT_STATUS
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, &Ps.LiveRel, OsTimeMs(), buttons, x, y, wheel, pan);
+#endif
     if (Ps.StickAlone) {
         Ps.StickFrameMs = OsTimeMs();
         Ps.StickSeen = TRUE;
@@ -712,10 +812,17 @@ static void RelativeOut(void *ctx, UCHAR buttons, LONG x, LONG y, SHORT wheel, S
 static void MouseByte(UCHAR b, ULONG now)
 {
     if (Ps.AuxSmbus || Ps.AuxReset) return;
+    StickSettingsAgain();
     if (Ps.Native) {
         Ps.AuxLast2 = (USHORT)((Ps.AuxLast2 << 8) | b);
         Ps.AuxLastMs = now;
         Ps2PadByteAt(&Ps.Pad, b, now);
+#ifdef RDC_NT_STATUS
+        if (RDCH_LIVE_ON(&rdch_live) && Ps.Pad.Packets != Ps.LivePackets) {
+            Ps.LivePackets = Ps.Pad.Packets;
+            rdch_live_touch(&rdch_live, &Ps.LivePad, OsTimeMs(), (rdch_u32)Ps.Pad.Ptp.PrevN);
+        }
+#endif
         return;
     }
     if (Ps.AuxTimeUnknown) {

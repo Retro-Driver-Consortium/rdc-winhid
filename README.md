@@ -14,16 +14,20 @@ This is a community project with AI assistance, so bugs are not unexpected.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/usage/setup-xp-devices.png" alt="RDC WinHID Setup, Devices page: a PS/2 mouse and a USB touch screen found and ticked." width="100%"><br>Setup on Windows XP: the Devices page, with a USB touch screen found.</td>
+<td width="50%" valign="top"><img src="docs/images/usage/setup-xp-devices.png" alt="RDC WinHID Setup 0.1.1.0, Devices page: a PS/2 touch pad and two USB touch screens found and ticked." width="100%"><br>Setup on Windows XP: the devices it found.</td>
+<td width="50%" valign="top"><img src="docs/images/usage/setup-check-98se.png" alt="RDC WinHID Setup on Windows 98 SE, Check page: what Setup will install, and what to note before it starts." width="100%"><br>Setup on Windows 98 SE shows what it will do before it does it.</td>
+</tr>
+<tr>
 <td width="50%" valign="top"><img src="docs/images/usage/setup-nt31-devices.png" alt="RDC WinHID Setup on Windows NT 3.1, Devices page." width="100%"><br>Setup on Windows NT 3.1.</td>
+<td width="50%" valign="top"><img src="docs/images/usage/touchpad-live-xp.png" alt="RDC WinHID Settings, live view of a touch pad: two fingers drawn at their places, with their positions beside them." width="100%"><br>Live view: two fingers on a touch pad, on Windows XP.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/usage/touchpad-settings-xp.png" alt="RDC WinHID Settings, Scrolling page of a touch pad: the settings, a picture that explains them, and two fingers in a small live view." width="100%"><br>Touch pad settings on Windows XP.</td>
+<td width="50%" valign="top"><img src="docs/images/usage/touch-screen-live-xp.png" alt="RDC WinHID Settings, live view of a touch screen with the fingers that touch it." width="100%"><br>Live view: fingers on a USB touch screen.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/usage/calibrate-98se.png" alt="Calibration screen: a red target near the top left corner and the instruction to touch and hold it." width="100%"><br>Calibration: touch each target as it appears.</td>
 <td width="50%" valign="top"><img src="docs/images/usage/status-icon-xp.png" alt="Menu of the RDC WinHID status icon beside the clock: Touch pad, Touch screen, Settings, Calibrate and other entries." width="100%"><br>The status icon and its menu.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/images/usage/touch-paint-xp.png" alt="Paint on Windows XP with a house and a sun drawn by touch." width="100%"><br>A USB touch screen drawing in Paint.</td>
-<td width="50%" valign="top"><img src="docs/images/usage/touchpad-settings-xp.png" alt="RDC WinHID Touch Pad: tapping, right-click, swiping and scrolling settings of a PS/2 touch pad, with sliders for pointer and scroll speed." width="100%"><br>Touch pad settings on Windows XP.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/usage/quick-save-98se.png" alt="Message above the clock on Windows 98 SE: the report was saved, with the name of the folder." width="100%"><br>Quick save on Windows 98 SE: click the message to open the folder.</td>
@@ -83,7 +87,6 @@ To uninstall, use Add/Remove Programs (Programs and Features on Vista and 7), or
 
 **Setup**
 
-- You cannot choose which folder Setup installs to.
 - Windows 95 to Me: an I2C device that is not set up yet starts unticked where Setup cannot look for it. Tick it again.
 - Windows 2000 to 7: on some computers you can tick an ELAN I2C touch screen only after the I2C controller is installed. Tick the controller, finish Setup, restart, and run Setup again.
 - Windows 2000 to 7: if Setup reports that it could not copy a driver, it can still show the device as "Installed already" the next time. Run Setup again, or remove RDC WinHID and install it again.
@@ -99,7 +102,7 @@ To uninstall, use Add/Remove Programs (Programs and Features on Vista and 7), or
 
 ## The settings program
 
-"RDC WinHID Settings" lists your input devices, calibrates touch screens and saves a report. For touch pads and pointing sticks it sets tapping, scrolling, swiping and speed. Most changes take effect after a restart. On Windows 95, 98 and Me, built-in touch pads have no drag lock, pinch to zoom or pointer acceleration.
+"RDC WinHID Settings" lists your input devices on the left. Each has its own pages, with a picture and an explanation for each setting, and most have a live page that shows the position, the touches and the buttons as you use the device. It also calibrates touch screens and saves a report. Most changes take effect at once; the window says when one needs a restart or the device plugged in again. After you change the direction of a touch screen, it asks if it is right, and puts the old one back after 15 seconds without an answer.
 
 For a right click, tap or press the touch pad with two fingers. If the whole pad clicks when you press it (a clickpad), you can also press its bottom right corner. You can switch off each of the two.
 

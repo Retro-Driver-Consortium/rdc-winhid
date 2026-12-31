@@ -84,6 +84,21 @@ struct cf_seen {
 extern void (*cf_device_seen)(const struct cf_seen *);
 /* The Devices list of the window. */
 int cf_view_devices(struct cf_output *);
+/* The same list for a program that draws its lines itself. */
+enum cf_by { CF_BY_RDC, CF_BY_WINDOWS, CF_BY_OTHER, CF_BY_NONE, CF_BY_UNKNOWN };
+#define CF_NO_SOURCE 10
+struct cf_viewed {
+    const char *name;
+    enum cf_by who;
+    int state;                      /* as in cf_seen */
+    int off;                        /* a setting switched its input off */
+    unsigned source;                /* enum cal_source, 7 rdcutpad, 8 rdcupad, CF_NO_SOURCE */
+    int pointer, keyboard;
+    rdch_u32 row;                   /* the Status row it stands for, 0 none */
+    unsigned kind;                  /* of a Status row: said is what it says, name is NULL */
+    const char *said;
+};
+int cf_view_list(void (*)(void *, const struct cf_viewed *), void *);
 int cf_save_report(const char *, const char *, DWORD);
 typedef int (*cf_detail_fn)(void *, unsigned, rdch_u32, rdch_u32,
                             const struct rdch_evidence *, const BYTE *, unsigned, rdch_u32,
@@ -94,13 +109,16 @@ int cf_visit_details(cf_detail_fn, void *, unsigned *, enum cf_export_mode);
 int cf_snapshots(const char *, char *, DWORD);
 int cf_snapshot_present(void);
 int cf_quicksave(char *);
-int cf_window(int diagnostics);
-/* The window with the touch pad page open over it, at the device of that
-   storage place (padmodel.h) where there is one. */
-int cf_window_pad(unsigned place);
-/* Record 0013, section 14.4: the Devices page with the first entry of a
-   Status kind selected. */
+/* The settings window (record 0049). action: UA_REPORT or the like to begin
+ * with, 0xff for none. */
+int cf_window(unsigned action);
+/* /padsettings P[.T[.U]]: the pad or stick of that storage place (padmodel.h),
+ * page T of the window, and whose program asked for it. */
+int cf_window_page(const char *text);
+/* The window at the device of a Status kind. */
 int cf_window_select(unsigned kind);
+/* The status program beside this one. A second start ends at once. */
+void cf_start_status_program(void);
 /* The Status kind of /touchpad, /trackpoint, /touchscreen or /pen, zero for
  * another option. */
 unsigned cf_type_switch(const char *option);

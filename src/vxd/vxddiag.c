@@ -1294,6 +1294,11 @@ static void hid_copy_ring(char *dst, rdch_u32 max, rdch_u32 *outlen)
 
 #ifdef WIN9X
 #include "vxdstatus.inc"
+#ifdef HID_LIVE
+#include "rdchreload.h"
+#include "vxdlive.h"
+#include "vxdlive.inc"
+#endif
 #endif
 
 #if defined(WIN9X) && defined(PKG_HID)
@@ -1512,6 +1517,18 @@ u32 hid_device_io(const void *params)
         if (!(hid_version_caps(&driver, 1) & RDCHCAP_STATUS)) return ERROR_NOT_SUPPORTED;
         return hid_status_answer((u8 *)p->out, p->out_size, p->returned);
     }
+#ifdef HID_LIVE
+    if (code == RDCHCTL_LIVE) {
+        if (p->in_size) return ERROR_INVALID_PARAMETER;
+        if (!(hid_version_caps(&driver, 1) & RDCHCAP_LIVE)) return ERROR_NOT_SUPPORTED;
+        return hid_live_answer((u8 *)p->out, p->out_size, p->returned);
+    }
+    if (code == RDCHCTL_RELOAD) {
+        if (p->in_size) return ERROR_INVALID_PARAMETER;
+        if (!(hid_version_caps(&driver, 1) & RDCHCAP_RELOAD)) return ERROR_NOT_SUPPORTED;
+        return hid_reload_answer((u8 *)p->out, p->out_size, p->returned);
+    }
+#endif
 #endif
     if (code != RDCHCTL_GET_VERSION) {
         result = hid_diag_control(code, p->in, p->in_size, (u8 *)p->out,

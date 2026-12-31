@@ -13,6 +13,9 @@
 
 #include "usbinput.h"
 #include "ptp.h"
+#ifdef PTP_LIVE
+#include "rdchlive.h"
+#endif
 
 #define UPAD_QUEUE          32          /* events the presented device has not yet read */
 #define UPAD_GAP_MS         100         /* between two button changes, for a host that wants it (Gap) */
@@ -58,6 +61,12 @@ typedef struct _UPAD {
     UCHAR             (*Zoom)(void *Context, SHORT Detents);   /* the host's, set after upad_open, or NULL: it
                                            takes a pinch's detents, or says 0 */
     UPAD_EVENT          Queue[UPAD_QUEUE];
+    UCHAR               Taken;          /* the report at hand: 1 contacts, 2 mouse */
+#ifdef PTP_LIVE
+    struct rdch_live_data Live;         /* record 0047 */
+    ULONG   LivePeriod;                 /* a whole frame of contacts was taken in this one */
+    ULONG   ButtonPeriod;               /* that, or a report of the pad in mouse mode */
+#endif
 } UPAD;
 
 /* 0: a precision touch pad with an Input Mode feature, or a device with a relative mouse,
@@ -113,6 +122,13 @@ ULONG   upad_take(UPAD *p, UCHAR *Out, ULONG Max);
 int     upad_pending(const UPAD *p);
 /* With Gap: a report or a step is still owed, so that upad_tick has to come. */
 int     upad_owed(const UPAD *p);
+
+#ifdef PTP_LIVE
+/* Live data (record 0047): after each input report, for the count of touches; and the
+   pad's part of a row. */
+void    upad_live_input(UPAD *p);
+void    upad_live(const UPAD *p, struct rdch_live_row *Row, ULONG Now);
+#endif
 
 /* The presented report descriptor; the length, 0 when Max is too small. */
 ULONG   upad_report_descriptor(const UPAD *p, UCHAR *Out, ULONG Max);

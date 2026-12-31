@@ -437,6 +437,7 @@ static NTSTATUS UtPnp(PDEVICE_OBJECT fdo, PIRP irp)
          * its own resources. */
         StopPad(dev, FALSE);
         WaitClosed(dev);
+        UtLiveRemoved(dev);
         UtUsbFree(dev);
         CountPad(-1);
         irp->IoStatus.Status = STATUS_SUCCESS;
@@ -580,6 +581,7 @@ static NTSTATUS UtAddDevice(PDRIVER_OBJECT driver, PDEVICE_OBJECT fdo)
     InitializeListHead(&dev->Reads);
     fdo->Flags &= ~DO_DEVICE_INITIALIZING;
     CountPad(1);
+    UtLiveAdded(dev);
     return STATUS_SUCCESS;
 }
 
@@ -625,5 +627,7 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath)
         ClassPnp = driver->MajorFunction[IRP_MJ_PNP];
         driver->MajorFunction[IRP_MJ_PNP] = UtHostPnp;
     }
+    if (NT_SUCCESS(status))
+        UtLiveInit(driver);
     return status;
 }

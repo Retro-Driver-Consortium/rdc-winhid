@@ -8,6 +8,8 @@ struct touchhost {
     void *ctx;
     TOUCHHOST_GATE gate;
     void *gate_ctx;
+    TOUCHHOST_SEEN seen;
+    void *seen_ctx;
     tw_u32 gate_epoch;
     int active;
     tw_u16 x, y;
@@ -79,6 +81,8 @@ static void init_engine(struct touchhost *host, const struct tw_config *cfg,
     host->ctx = ctx;
     host->gate = NULL;
     host->gate_ctx = NULL;
+    host->seen = NULL;
+    host->seen_ctx = NULL;
     host->x = host->engine.px;
     host->y = host->engine.py;
     host->buttons = host->modifiers = host->key = host->app = host->activity = 0;
@@ -120,6 +124,7 @@ static int accept_frame(struct touchhost *host, const struct tw_frame *frame, tw
         if (TouchHostBusy(host)) tw_engine_reset(&host->engine);
         host->app = frame->app;
     }
+    if (host->seen) host->seen(host->seen_ctx, frame);
     TouchFrame(&host->engine, frame, now_ms);
     host->activity = 0;
     if (frame->app == TW_APP_TOUCHSCREEN) {
@@ -251,6 +256,20 @@ void TouchHostSetGate(void *state, TOUCHHOST_GATE gate, void *ctx)
     struct touchhost *host = state;
     host->gate = gate;
     host->gate_ctx = ctx;
+}
+
+void TouchHostSetSeen(void *state, TOUCHHOST_SEEN seen, void *ctx)
+{
+    struct touchhost *host = state;
+    host->seen = seen;
+    host->seen_ctx = ctx;
+}
+
+/* Empty for a host of decoded frames. */
+const struct tw_hid *TouchHostHid(const void *state)
+{
+    const struct touchhost *host = state;
+    return &host->hid;
 }
 
 int TouchHostSetFit(void *state, const struct rdch_cal_record *record)

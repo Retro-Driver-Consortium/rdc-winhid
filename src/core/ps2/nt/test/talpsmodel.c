@@ -39,8 +39,7 @@ wh_s32 wh_stall_us(wh_u32 host, wh_u16 us)
 }
 ULONG RdcGetConfig(const char *Name, ULONG Default)
 {
-    (void)Name;
-    return Default;
+    return OsGetConfig(Name, Default);
 }
 #ifndef RDC_WDM_PINCH
 BOOLEAN RdcLegacyPinchPath(void) { return TRUE; }

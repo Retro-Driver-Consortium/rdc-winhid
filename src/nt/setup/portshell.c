@@ -4,6 +4,7 @@
 #include <objbase.h>
 #include <shlobj.h>
 #include "setupreal.h"
+#include "progdde.h"
 
 #define DDE_WAIT 2000
 #define DDE_TEXT 16384
@@ -359,111 +360,18 @@ static HDDEDATA CALLBACK dde_callback(UINT type, UINT format, HCONV conv,
 }
 
 #ifndef SETUP_INF_ENGINE
-/* DdeConnect sends to every top window and waits for each answer, without a
- * limit: one program that does not answer holds it for good. A thread of its
- * own connects first, and Setup connects only once that one came back. After
- * SHELL_CONNECT_WAIT the thread is left where it is, and Program Manager is
- * not talked to again in this run. */
-#define SHELL_CONNECT_WAIT 120000
-#define SHELL_CONNECT_STEP 500
-#define SHELL_SENT 0x0040 /* QS_SENDMESSAGE */
-
-typedef HANDLE (WINAPI *shell_thread_fn)(LPSECURITY_ATTRIBUTES, DWORD,
-                                         LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
-typedef DWORD (WINAPI *shell_msgwait_fn)(DWORD, LPHANDLE, BOOL, DWORD, DWORD);
-typedef BOOL (WINAPI *shell_peek_fn)(LPMSG, HWND, UINT, UINT, UINT);
-
-/* Static: a thread that is left behind must not use the caller's stack. */
-static struct {
-    shell_init_fn init;
-    shell_string_fn string;
-    shell_free_string_fn free_string;
-    shell_connect_fn connect;
-    shell_disconnect_fn disconnect;
-    shell_uninit_fn uninit;
-} probe;
+/* Program Manager did not answer in PROGDDE_CONNECT_WAIT: it is not talked to
+ * again in this run. */
 static int shell_unreachable;
-/* Set once the thread's connect has come back. */
-static volatile int probe_returned;
 
 int real_shell_unreachable(void)
 {
     return shell_unreachable;
 }
+#endif
 
-static DWORD WINAPI shell_probe_run(LPVOID unused)
-{
-    DWORD instance = 0;
-    HCONV conversation = 0;
-    HSZ name;
-    (void)unused;
-    if (probe.init(&instance, dde_callback, APPCMD_CLIENTONLY, 0) != DMLERR_NO_ERROR)
-        return 0;
-    name = probe.string(instance, "PROGMAN", CP_WINANSI);
-    if (name) {
-        conversation = probe.connect(instance, name, name, NULL);
-        probe_returned = 1;
-        probe.free_string(instance, name);
-    }
-    if (conversation)
-        probe.disconnect(conversation);
-    probe.uninit(instance);
-    return 0;
-}
-
-/* Zero unless the thread's connect came back in time. */
-static int shell_probe(void)
-{
-    shell_thread_fn start =
-        (shell_thread_fn)real_resolve("kernel32.dll", "CreateThread", OS_NT31);
-    shell_msgwait_fn wait =
-        (shell_msgwait_fn)real_resolve("user32.dll", "MsgWaitForMultipleObjects", OS_NT31);
-    shell_peek_fn peek = (shell_peek_fn)real_resolve("user32.dll", "PeekMessageA", OS_NT31);
-    HANDLE thread;
-    DWORD began, state, id;
-    MSG message;
-    if (shell_unreachable)
-        return 0;
-    probe.init = (shell_init_fn)real_resolve("user32.dll", "DdeInitializeA", OS_NT31);
-    probe.string =
-        (shell_string_fn)real_resolve("user32.dll", "DdeCreateStringHandleA", OS_NT31);
-    probe.free_string =
-        (shell_free_string_fn)real_resolve("user32.dll", "DdeFreeStringHandle", OS_NT31);
-    probe.connect = (shell_connect_fn)real_resolve("user32.dll", "DdeConnect", OS_NT31);
-    probe.disconnect =
-        (shell_disconnect_fn)real_resolve("user32.dll", "DdeDisconnect", OS_NT31);
-    probe.uninit = (shell_uninit_fn)real_resolve("user32.dll", "DdeUninitialize", OS_NT31);
-    if (!start || !wait || !peek || !probe.init || !probe.string || !probe.free_string ||
-        !probe.connect || !probe.disconnect || !probe.uninit)
-        return 0;
-    probe_returned = 0;
-    thread = start(NULL, 0, shell_probe_run, NULL, 0, &id);
-    if (!thread)
-        return 0;
-    began = GetTickCount();
-    for (;;) {
-        /* The thread's connect sends to this program's windows as well:
-         * they are answered while it is waited for. */
-        state = wait(1, &thread, FALSE, SHELL_CONNECT_STEP, SHELL_SENT);
-        if (state == WAIT_OBJECT_0 + 1)
-            (void)peek(&message, NULL, 0, 0, PM_NOREMOVE);
-        else if (state == WAIT_OBJECT_0)
-            break;
-        else if (state != WAIT_TIMEOUT) {
-            /* Not known to have ended: it counts as not come back. */
-            break;
-        }
-        if (GetTickCount() - began >= SHELL_CONNECT_WAIT)
-            break;
-    }
-    /* A thread that goes on is left to itself: closing does not end it. */
-    shell_unreachable = state != WAIT_OBJECT_0;
-    CloseHandle(thread);
-    if (shell_unreachable)
-        return 0;
-    /* A thread that ended without a connect has shown nothing. */
-    return probe_returned;
-}
+#ifndef PROGDDE
+#define PROGDDE progdde_resolve
 #endif
 
 static int dde_open(struct dde *d)
@@ -480,17 +388,17 @@ static int dde_open(struct dde *d)
      * alone, and its acknowledgement is all that a change is judged by. */
     d->blind = (BYTE)GetVersion() == 3 && (BYTE)(GetVersion() >> 8) == 50;
 #endif
-    d->init = (shell_init_fn)real_resolve("user32.dll", "DdeInitializeA", OS_NT31);
-    d->string = (shell_string_fn)real_resolve("user32.dll", "DdeCreateStringHandleA", OS_NT31);
-    d->free_string = (shell_free_string_fn)real_resolve("user32.dll", "DdeFreeStringHandle", OS_NT31);
-    d->connect = (shell_connect_fn)real_resolve("user32.dll", "DdeConnect", OS_NT31);
-    d->disconnect = (shell_disconnect_fn)real_resolve("user32.dll", "DdeDisconnect", OS_NT31);
-    d->uninit = (shell_uninit_fn)real_resolve("user32.dll", "DdeUninitialize", OS_NT31);
-    d->transaction = (shell_transaction_fn)real_resolve("user32.dll", "DdeClientTransaction", OS_NT31);
-    d->data = (shell_data_fn)real_resolve("user32.dll", "DdeGetData", OS_NT31);
-    d->free_data = (shell_free_data_fn)real_resolve("user32.dll", "DdeFreeDataHandle", OS_NT31);
-    d->info = (shell_info_fn)real_resolve("user32.dll", "DdeQueryConvInfo", OS_NT31);
-    d->error = (shell_error_fn)real_resolve("user32.dll", "DdeGetLastError", OS_NT31);
+    d->init = (shell_init_fn)PROGDDE("DdeInitializeA");
+    d->string = (shell_string_fn)PROGDDE("DdeCreateStringHandleA");
+    d->free_string = (shell_free_string_fn)PROGDDE("DdeFreeStringHandle");
+    d->connect = (shell_connect_fn)PROGDDE("DdeConnect");
+    d->disconnect = (shell_disconnect_fn)PROGDDE("DdeDisconnect");
+    d->uninit = (shell_uninit_fn)PROGDDE("DdeUninitialize");
+    d->transaction = (shell_transaction_fn)PROGDDE("DdeClientTransaction");
+    d->data = (shell_data_fn)PROGDDE("DdeGetData");
+    d->free_data = (shell_free_data_fn)PROGDDE("DdeFreeDataHandle");
+    d->info = (shell_info_fn)PROGDDE("DdeQueryConvInfo");
+    d->error = (shell_error_fn)PROGDDE("DdeGetLastError");
     d->owner = (shell_owner_fn)real_resolve("user32.dll", "GetWindowThreadProcessId", OS_NT31);
     if (!d->init || !d->string || !d->free_string || !d->connect ||
         !d->disconnect || !d->uninit || !d->transaction || !d->data ||
@@ -499,7 +407,7 @@ static int dde_open(struct dde *d)
     window = FindWindowA("Progman", NULL);
     if (!window || !d->owner(window, &pid) || !pid ||
 #ifndef SETUP_INF_ENGINE
-        !shell_probe() ||
+        shell_unreachable ||
 #endif
         d->init(&d->instance, dde_callback, APPCMD_CLIENTONLY, 0) != DMLERR_NO_ERROR)
         return 0;
@@ -518,6 +426,10 @@ static int dde_open(struct dde *d)
             return 1;
         }
     }
+#ifndef SETUP_INF_ENGINE
+    if (!d->conversation)
+        shell_unreachable = progdde_timed_out();
+#endif
     if (d->conversation)
         d->disconnect(d->conversation);
     d->uninit(d->instance);
@@ -1059,6 +971,9 @@ static int scoped(char *out, unsigned cap, const char *verb, const char *group,
  * the change, DDE_READS times at most; reading changes nothing. */
 /* Program Manager said no, or the group is not there: waiting changes nothing. */
 static int dde_refused;
+/* A create found the name taken: by a group, or by an item with Setup's own
+ * command (1), which a list that was lost no longer has. */
+static int dde_ours;
 
 #define DDE_READS 6
 #define DDE_READ_STEP 1000
@@ -1087,11 +1002,16 @@ static enum setup_status read_back(struct dde *d, const struct shell_item *item,
 #ifndef SETUP_INF_ENGINE
 /* NT 3.50's Program Manager keeps each personal group as one value of the
  * user's key: a header, a table of item offsets (0 = a free slot), and for each
- * item the offsets of its name and command in UTF-16. It is only read. */
+ * item the offsets of its name and command in UTF-16. After the size the header
+ * gives there can be a list of tags: each has its kind, its item's slot, its
+ * length and its data, as an item's program folder; the last is GROUP_LAST. A
+ * freed slot goes with its tags: the next item in it would take them over. */
 #define GROUP_KEY "UNICODE Program Groups\\"
 #define GROUP_VALUE 65536UL
 #define GROUP_MAGIC 0x43554D50UL
 #define GROUP_SLOTS 0x38UL
+#define GROUP_TAG 12UL
+#define GROUP_LAST 0xFFFFU
 
 static DWORD group_word(const unsigned char *p)
 {
@@ -1128,11 +1048,40 @@ static int group_ends(const unsigned char *data, DWORD size, DWORD at, const cha
            group_text(data, size, end - 2 * length, tail);
 }
 
-/* The number of items in the stored group, or -1 where it is not understood.
- * own and other count those of item's name with and without its command. */
-static int stored_items(const struct shell_item *item, unsigned *own, unsigned *other)
+/* The size of the group without the tags of slot, or 0 where they are not
+ * understood. */
+static DWORD drop_tags(unsigned char *data, DWORD size, DWORD slot)
 {
-    char key_name[sizeof(GROUP_KEY) + MAX_PATH], command[2 * MAX_PATH + 4];
+    DWORD at = group_word(data + 4), length, i;
+    if (at == size)
+        return size;
+    if (at < GROUP_SLOTS || at > size)
+        return 0;
+    while (size - at >= GROUP_TAG) {
+        if ((data[at] | (data[at + 1] << 8)) == GROUP_LAST)
+            return size;
+        length = data[at + 8] | (data[at + 9] << 8);
+        if (length < GROUP_TAG || (length & 3) || length > size - at)
+            return 0;
+        if (group_word(data + at + 4) == slot) {
+            size -= length;
+            for (i = at; i < size; ++i)
+                data[i] = data[i + length];
+        } else {
+            at += length;
+        }
+    }
+    return 0;
+}
+
+/* The number of items in the stored group, or -1 where it is not understood.
+ * own and other count those of item's name with and without its command.
+ * take: the ones with its command are taken out of the stored group.
+ * EXACT: nothing is taken, and the whole command has to be the item's. */
+#define EXACT 2
+static int stored_items(const struct shell_item *item, unsigned *own, unsigned *other, int take)
+{
+    char key_name[sizeof(GROUP_KEY) + MAX_PATH], command[2 * MAX_PATH + 4], moved[3 * MAX_PATH + 8];
     DWORD size = GROUP_VALUE, type = 0, slots, at, i;
     unsigned char *data;
     const char *tail = command, *p;
@@ -1142,14 +1091,20 @@ static int stored_items(const struct shell_item *item, unsigned *own, unsigned *
     lstrcpyA(key_name, GROUP_KEY);
     if (!add(key_name, sizeof(key_name), item->group) ||
         (item->name[0] && !program_command(command, sizeof(command), item)) ||
-        RegOpenKeyExA(HKEY_CURRENT_USER, key_name, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS)
+        RegOpenKeyExA(HKEY_CURRENT_USER, key_name, 0, KEY_QUERY_VALUE | (take == 1 ? KEY_SET_VALUE : 0),
+                      &key) != ERROR_SUCCESS)
         return -1;
     /* NT 3.50 stores the program under the item's working directory where
-     * it was given in the system one: it is compared from its file name on. */
-    if (item->name[0]) {
+     * it was given in the system one: it is counted from its file name on.
+     * What is taken out has the whole command, in either form on NT 3.50. */
+    moved[0] = 0;
+    if (item->name[0] && (!take || (BYTE)(GetVersion() >> 8) == 50)) {
         for (p = item->target; *p; ++p)
             if (*p == '\\')
                 tail = command + (p + 1 - item->target);
+        if (take && (!add(moved, sizeof(moved), item->directory) || !add(moved, sizeof(moved), "\\") ||
+                     !add(moved, sizeof(moved), tail)))
+            moved[0] = 0;
     }
     data = HeapAlloc(GetProcessHeap(), 0, GROUP_VALUE);
     if (data && RegQueryValueExA(key, "", NULL, &type, data, &size) == ERROR_SUCCESS &&
@@ -1170,19 +1125,56 @@ static int stored_items(const struct shell_item *item, unsigned *own, unsigned *
                 ++count;
                 if (item->name[0] &&
                     group_text(data, size, group_word(data + at + 0x14), item->name)) {
-                    if (group_ends(data, size, group_word(data + at + 0x18), tail))
+                    if (take ?
+                            group_text(data, size, group_word(data + at + 0x18), command) ||
+                            (moved[0] && group_text(data, size, group_word(data + at + 0x18), moved)) :
+                            group_ends(data, size, group_word(data + at + 0x18), tail)) {
                         ++*own;
-                    else
+                        if (take == 1) {
+                            data[GROUP_SLOTS + 4 * i] = data[GROUP_SLOTS + 4 * i + 1] =
+                                data[GROUP_SLOTS + 4 * i + 2] = data[GROUP_SLOTS + 4 * i + 3] = 0;
+                            size = drop_tags(data, size, i);
+                            if (!size) {
+                                count = -1;
+                                break;
+                            }
+                        }
+                    } else
                         ++*other;
                 }
             }
         }
     }
+    /* Program Manager 3.5 and 3.51 write a delete only when Windows ends. */
+    if (take == 1 && count > 0 && *own &&
+        (RegSetValueExA(key, "", 0, REG_BINARY, data, size) != ERROR_SUCCESS ||
+         RegFlushKey(key) != ERROR_SUCCESS))
+        count = -1;
     if (data)
         HeapFree(GetProcessHeap(), 0, data);
     RegCloseKey(key);
     return count;
 }
+
+/* Names a person may have used too: such an item goes only where every one of
+ * the name has Setup's command. */
+static int shared_name(const struct shell_item *item)
+{
+    return !lstrcmpiA(item->name, "Read Me") || !lstrcmpiA(item->name, "Touchpad settings");
+}
+
+#ifndef SETUP_INF_ENGINE
+/* An item that is gone from the Startup group must not come back after a power
+ * cut: it would name a program that is not there any more. The same for the
+ * product group of NT 3.50, which stays. It is done before the item leaves
+ * Setup's list. Where it fails, Windows still writes the group when it ends. */
+static void stored_forget(const struct shell_item *item)
+{
+    unsigned own, other;
+    if (!shared_name(item) || (stored_items(item, &own, &other, 0) > 0 && !other))
+        (void)stored_items(item, &own, &other, 1);
+}
+#endif
 
 /* One change without any readback. A command Program Manager refuses fails;
  * one it does not answer stays listed as for any other. A group that is there
@@ -1216,14 +1208,13 @@ static enum setup_status dde_blind(struct dde *d, const struct shell_item *item,
         return status;
     if (remove && !state.present)
         return PORT_NO_CHANGE;
-    if (remove && (!lstrcmpiA(item->name, "Read Me") ||
-                   !lstrcmpiA(item->name, "Touchpad settings")) &&
-        (stored_items(item, &own, &other) < 0 || other || !(most = own)))
+    if (remove && shared_name(item) &&
+        (stored_items(item, &own, &other, 0) < 0 || other || !(most = own)))
         return PORT_OK;
     /* Only "Read Me": the stored value can trail a delete made in this
      * session, and only a removal, which asks for a restart, deletes it. */
     if (!remove && !lstrcmpiA(item->name, "Read Me") && state.present &&
-        stored_items(item, &own, &other) >= 0 && own) {
+        stored_items(item, &own, &other, 0) >= 0 && own) {
         *created = 1;
         return PORT_OK;
     }
@@ -1325,8 +1316,10 @@ static enum setup_status dde_simple(struct dde *d, const struct shell_item *item
     *created = 0;
     if (status != PORT_OK && status != PORT_PENDING)
         return status;
-    if (!remove && (is_group ? state.present : status == PORT_PENDING))
+    if (!remove && (is_group ? state.present : status == PORT_PENDING)) {
+        dde_ours = is_group || listed_command(state.command, item);
         return PORT_CONFLICT;
+    }
     if (remove && (!state.present || (!is_group && status == PORT_OK)))
         return PORT_NO_CHANGE;
     if (is_group) {
@@ -1836,7 +1829,8 @@ static enum setup_status change_item(struct real_system *r, struct shell_record 
         return PORT_NO_CHANGE;
 #endif
     if (rec->route == SHELL_PROGRAM_MANAGER) {
-        if (!joined(backing, r->install_dir, "RDCWHID.GRP"))
+        /* Windows' drive, whatever folder was chosen: the record is there. */
+        if (!joined(backing, r->system_root, "RDCHID\\RDCWHID.GRP"))
             return PORT_FAILURE;
 #ifndef SETUP_INF_ENGINE
         /* Nothing is sent while a dialog is open: Program Manager can then
@@ -1851,7 +1845,16 @@ static enum setup_status change_item(struct real_system *r, struct shell_record 
 #ifndef SETUP_INF_ENGINE
         rec->created &= ~again;
 #endif
+        dde_ours = 0;
         status = dde_simple(d, item, backing, rec->group, remove, &created);
+        if (!remove && status == PORT_CONFLICT && !created && dde_ours) {
+            /* A group that is there takes the items, and a removal leaves it
+             * where it is. An item of Setup's own is listed again. */
+            if (!item->name[0])
+                return PORT_NO_CHANGE;
+            created = 1;
+            status = PORT_OK;
+        }
 #ifndef SETUP_INF_ENGINE
         if (created <= 0)
             rec->created |= again;
@@ -1885,6 +1888,12 @@ static enum setup_status change_item(struct real_system *r, struct shell_record 
     if (remove && status == PORT_NO_CHANGE && (rec->unsettled & bit))
         return PORT_PENDING;
     if (created > 0 || (remove && (status == PORT_OK || status == PORT_NO_CHANGE || created < 0))) {
+#ifndef SETUP_INF_ENGINE
+        if (remove && status != PORT_CONFLICT && rec->route == SHELL_PROGRAM_MANAGER &&
+            r->shell_work_kind != RUN_SHELL &&
+            (i == HELPER || i == MONITOR || (d->blind && i != PRODUCT)))
+            stored_forget(item);
+#endif
         rec->created ^= bit;
         if (remove) {
             rec->added &= ~bit;
@@ -1966,16 +1975,44 @@ static enum setup_status settle_listed(struct real_system *r, struct shell_recor
     return result;
 }
 
+/* The log tells what became of an item. */
+static void shell_note(struct real_system *r, unsigned i, enum setup_status status)
+{
+    r->shell_seen |= 1U << i;
+    r->shell_status[i] = status;
+}
+
 static enum setup_status shell_change(struct real_system *r, struct shell_record *rec,
                                       struct dde *d, unsigned i, int remove)
 {
     enum setup_status status = change_item(r, rec, d, i, remove);
-    if (status != PORT_NO_CHANGE) {
-        r->shell_seen |= 1U << i;
-        r->shell_status[i] = status;
-    }
+    if (status != PORT_NO_CHANGE)
+        shell_note(r, i, status);
     return status;
 }
+
+#ifndef SETUP_INF_ENGINE
+/* Whether a helper that Setup's list does not name is Setup's: PORT_PENDING
+ * where every item of its name has the whole command, PORT_OK where there is
+ * none, PORT_CONFLICT where one has another command. NT 3.50 tells only what
+ * is stored. */
+static enum setup_status helper_there(struct dde *d, const struct shell_item *item)
+{
+    struct group_state state;
+    enum setup_status status;
+    unsigned own, other;
+    if (d->blind) {
+        if (stored_items(item, &own, &other, EXACT) < 0)
+            return PORT_FAILURE;
+        return other ? PORT_CONFLICT : own ? PORT_PENDING : PORT_OK;
+    }
+    d->start = GetTickCount();
+    status = group_lookup(d, item, &state);
+    if (status == PORT_PENDING && !listed_command(state.command, item))
+        return PORT_CONFLICT;
+    return status;
+}
+#endif
 
 static enum setup_status shell_report(enum setup_status prior, enum setup_status next)
 {
@@ -2145,6 +2182,7 @@ static enum setup_status process_shell_work(struct real_system *r, enum shell_wo
     int program_manager = r->os < OS_NT40;
     int opened = 0;
     int failed = 0;
+    int unlisted = 0;
 
     if (!heap || r->os < OS_NT31 || r->os > OS_NT40)
         return PORT_FAILURE;
@@ -2203,6 +2241,14 @@ static enum setup_status process_shell_work(struct real_system *r, enum shell_wo
             result = PORT_NO_CHANGE;
             goto done;
         }
+#ifndef SETUP_INF_ENGINE
+        /* The power can go when Program Manager has the helper and Setup's
+         * list does not name it yet. The helper would stay without its
+         * program, so a first installation that had begun with it looks. */
+        if (rec->route == SHELL_PROGRAM_MANAGER && r->shell == SHELL_PROGRAM_MANAGER && rec->pending &&
+            rec->prior_pending == NO_LIST && !rec->created && same_account(rec))
+            unlisted = 1;
+#endif
         /* The helper an earlier install scheduled is still owed. */
         mask = rec->added;
         if (rec->prior_pending != NO_LIST && rec->prior_pending)
@@ -2211,12 +2257,13 @@ static enum setup_status process_shell_work(struct real_system *r, enum shell_wo
         rec->pending = rec->prior_pending == NO_LIST ? 0 : rec->prior_pending;
         if (rec->prior_pending != NO_LIST)
             rec->wanted = rec->prior_wanted;
-        result = real_shell_record(r, rec, sizeof(*rec), 1);
+        /* A run that is cut off before the helper is gone looks again. */
+        result = unlisted ? PORT_OK : real_shell_record(r, rec, sizeof(*rec), 1);
         if (result != PORT_OK)
             goto done;
-        if (rec->prior_pending == NO_LIST && !rec->created)
+        if (rec->prior_pending == NO_LIST && !rec->created && !unlisted)
             goto erase;
-        if (!mask) {
+        if (!mask && !unlisted) {
             result = PORT_OK;
             goto done;
         }
@@ -2227,6 +2274,18 @@ static enum setup_status process_shell_work(struct real_system *r, enum shell_wo
         if (result != PORT_OK)
             goto done;
     }
+#ifndef SETUP_INF_ENGINE
+    /* Program Manager stores a delete when Windows ends. After a power cut
+     * the helper is there again, although its entry has gone. */
+    if (program_manager && (work == RUN_SHELL || work == REMOVE_SHELL) &&
+        !(rec->created & (1UL << HELPER)) && same_account(rec)) {
+        unsigned own, other;
+        if (stored_items(&rec->items[HELPER], &own, &other, 0) > 0 && own && !other) {
+            rec->wanted |= 1UL << HELPER;
+            rec->created |= 1UL << HELPER;
+        }
+    }
+#endif
     /* With nothing listed, no account owes cleanup. */
     if (work == REMOVE_SHELL && !rec->created)
         goto erase;
@@ -2258,6 +2317,13 @@ static enum setup_status process_shell_work(struct real_system *r, enum shell_wo
                 goto done;
             }
 #endif
+#ifndef SETUP_INF_ENGINE
+            /* Nothing says that it is there: that does not hold the undo. */
+            if (unlisted) {
+                shell_note(r, HELPER, PORT_FAILURE);
+                goto erase;
+            }
+#endif
             result = PORT_FAILURE;
             goto done;
         }
@@ -2275,6 +2341,19 @@ static enum setup_status process_shell_work(struct real_system *r, enum shell_wo
         result = PORT_FAILURE;
         goto done;
     }
+#ifndef SETUP_INF_ENGINE
+    if (unlisted) {
+        status = helper_there(&d, &rec->items[HELPER]);
+        if (status != PORT_PENDING) {
+            if (status != PORT_OK)
+                shell_note(r, HELPER, status);
+            goto erase;
+        }
+        rec->created |= 1UL << HELPER;
+        rec->added |= 1UL << HELPER;
+        mask |= 1UL << HELPER;
+    }
+#endif
     if (work == REMOVE_SHELL || work == REVERSE_SHELL) {
         result = remove_listed(r, rec, &d, mask);
         if (!rec->created && (result == PORT_OK || result == PORT_CONFLICT) &&
@@ -2415,6 +2494,146 @@ enum setup_status real_shell_helper(struct real_system *r)
     real_unlock(r);
     return status;
 }
+
+#ifndef SETUP_INF_ENGINE
+/* The rows of item's name in its group: with Setup's command, and with
+ * another one. 0 when the group could not be read. */
+static int count_rows(struct dde *d, const struct shell_item *item, unsigned *own, unsigned *other)
+{
+    char *data = HeapAlloc(GetProcessHeap(), 0, DDE_TEXT), *p, *end, *next, name[MAX_PATH];
+    const char *rest;
+    int read;
+    *own = *other = 0;
+    if (!data)
+        return 0;
+    d->start = GetTickCount();
+    read = request(d, item->group, data);
+    for (p = data; read && *p; p = next) {
+        end = line_end(p);
+        next = next_line(end);
+        *end = 0;
+        /* The first row is the group's own. */
+        if (p == data)
+            continue;
+        rest = column(p, name, sizeof(name));
+        if (rest && !lstrcmpiA(name, item->name)) {
+            if (listed_command(rest, item))
+                ++*own;
+            else
+                ++*other;
+        }
+    }
+    HeapFree(GetProcessHeap(), 0, data);
+    return read;
+}
+
+/* Setup's own item stands more than once: one stays. With another item of the
+ * name in the group nothing is deleted, as the name alone does not say which
+ * one goes. 0 when Program Manager did not delete one. */
+static int drop_doubles(struct dde *d, const struct shell_item *item)
+{
+    char line[4 * MAX_PATH + 128];
+    unsigned own, other;
+    if (!count_rows(d, item, &own, &other))
+        return 0;
+    if (own < 2 || other)
+        return 1;
+    d->start = GetTickCount();
+    if (!scoped(line, sizeof(line), "ShowGroup", item->group, "", ",1,0)]") ||
+        !transact(d, line, 0, XTYP_EXECUTE) ||
+        !scoped(line, sizeof(line), "DeleteItem", item->name, "", ")]"))
+        return 0;
+    while (own-- > 1) {
+        d->start = GetTickCount();
+        if (!transact(d, line, 0, XTYP_EXECUTE))
+            return 0;
+    }
+    return 1;
+}
+
+/* Setup was run again over an installation that is complete: the menu items
+ * that could not be made then, or are gone since, are made now, and one that
+ * stands twice stands once. PORT_NO_CHANGE when all was in order. Items that
+ * wait for the next logon are left to it. */
+enum setup_status real_shell_repair(struct real_system *r)
+{
+    static struct shell_record rec;
+    struct dde d;
+    struct group_state state;
+    enum setup_status status;
+    DWORD bit, gone = 0;
+    int unread = 0;
+    unsigned i;
+    int start_menu = r->os == OS_NT40, monitor;
+    if (r->os < OS_NT31 || r->os > OS_NT40)
+        return PORT_NO_CHANGE;
+    status = real_lock(r);
+    if (status == PORT_PENDING)
+        real_unlock(r);
+    if (status != PORT_OK)
+        return PORT_NO_CHANGE;
+    status = PORT_NO_CHANGE;
+    if (real_shell_record(r, &rec, sizeof(rec), 0) != PORT_OK || !shell_list_valid(r, &rec) || rec.pending ||
+        r->shell != (start_menu ? SHELL_START_MENU : SHELL_PROGRAM_MANAGER) ||
+        (!start_menu && !same_account(&rec)))
+        goto done;
+    if (start_menu) {
+        for (i = 0; i <= MONITOR; ++i)
+            if ((rec.created & (1UL << i)) && GetFileAttributesA(rec.paths[i]) == (DWORD)-1 &&
+                absent_error(GetLastError()))
+                gone |= 1UL << i;
+    } else {
+        /* Unread items are not said to be in order. */
+        if (!real_shell_wait(r) || !dde_open(&d)) {
+            status = PORT_FAILURE;
+            goto done;
+        }
+        for (i = 0; i <= MONITOR && !d.blind; ++i) {
+            bit = 1UL << i;
+            if (!(rec.wanted & rec.created & bit))
+                continue;
+            d.start = GetTickCount();
+            status = group_lookup(&d, &rec.items[i], &state);
+            if (status == PORT_OK && (rec.items[i].name[0] || !state.present))
+                gone |= bit;
+            else if (status == PORT_CONFLICT && rec.items[i].name[0])
+                unread |= !drop_doubles(&d, &rec.items[i]);
+            else if (status == PORT_FAILURE)
+                unread = 1;
+        }
+        dde_close(&d);
+        status = unread ? PORT_FAILURE : PORT_NO_CHANGE;
+    }
+    rec.created &= ~gone;
+    rec.added &= ~gone;
+    rec.unsettled &= ~gone;
+    if (!(rec.wanted & ~rec.created & ~(1UL << HELPER)))
+        goto done;
+    if (!start_menu)
+        rec.pending = 1;
+    if (real_shell_record(r, &rec, sizeof(rec), 1) != PORT_OK) {
+        status = PORT_FAILURE;
+        goto done;
+    }
+    monitor = (rec.wanted & (1UL << MONITOR)) != 0;
+    status = start_menu ? shell_work(r, SCHEDULE_SHELL, monitor, rec.wanted & DEVICE_ITEMS, rec.transaction) :
+             shell_work(r, RUN_SHELL, monitor, 0, 0);
+    /* What could not be made is tried again at the next run, not at a logon:
+     * no helper brings that one. */
+    if (!start_menu && real_shell_record(r, &rec, sizeof(rec), 0) == PORT_OK && rec.pending &&
+        !(rec.created & (1UL << HELPER))) {
+        rec.pending = 0;
+        (void)real_shell_record(r, &rec, sizeof(rec), 1);
+    }
+    if (unread)
+        status = PORT_FAILURE;
+    if (status == PORT_NO_CHANGE || (status == PORT_CONFLICT && (rec.wanted & ~rec.created & ~(1UL << HELPER)) == 0))
+        status = PORT_OK;
+done:
+    real_unlock(r);
+    return status;
+}
+#endif
 
 int real_shell_monitor(struct real_system *r)
 {
@@ -2677,6 +2896,12 @@ void real_fill_trigger(struct real_system *r, struct setup_apply_port *p)
 /* One Start menu item of Setup on Windows 2000 and later. An item that is
  * there already with the same command stays, one with another is not
  * touched. The group goes with its last item. */
+int real_menu_there(const struct real_system *r, const char *name)
+{
+    char path[MAX_PATH];
+    return link_path(r, "RDC WinHID", name, path) && GetFileAttributesA(path) != (DWORD)-1;
+}
+
 enum setup_status real_menu_item(struct real_system *r, const char *name, const char *target,
                                  const char *args, int remove)
 {

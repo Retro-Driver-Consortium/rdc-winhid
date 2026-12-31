@@ -30,9 +30,32 @@ static void UnlockSmb(void)
 }
 
 #include "rdchstat.h"
+#include "rdchreload.h"
 #include "rdchctl_nt.h"
 
 ULONG SmbStatusRows(struct rdch_st_row *Rows, ULONG Max);
+ULONG SmbLiveRows(struct rdch_live_row *Rows, ULONG Max, ULONG Now);
+BOOLEAN SmbStickHeld(void);
+
+/* The engines read again by themselves (rdchsetrd.h). */
+void NtReload(struct rdch_reload *R)
+{
+    if (!(R->took & RDCH_RL_G_STICK) || SmbRefused) return;
+    LockSmb();
+    if (SmbStickHeld()) R->flags |= RDCH_RL_F_LATER;
+    UnlockSmb();
+}
+
+ULONG NtLiveRows(struct rdch_live_row *Rows, ULONG Max)
+{
+    ULONG count;
+
+    if (SmbRefused) return 0;
+    LockSmb();
+    count = SmbLiveRows(Rows, Max, OsTimeMs());
+    UnlockSmb();
+    return count;
+}
 
 ULONG NtStatusRows(struct rdch_st_row *Rows, ULONG Max)
 {

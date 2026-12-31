@@ -18,6 +18,68 @@ static int parse(const char *line, struct setup_args *args)
     return setup_parse_args(line, SETUP_NT34, 1, args);
 }
 
+/* Record 0050, section 4. */
+static void folders(void)
+{
+    static const char *const taken[][2] = {
+        { "D:\\RDC", "D:\\RDC" }, { "d:\\Tools\\", "D:\\Tools" }, { "C:\\Program Files\\RDC WinHID", "C:\\Program Files\\RDC WinHID" },
+        { "C:\\A.B\\C~1", "C:\\A.B\\C~1" }, { "C:\\com", "C:\\com" }, { "C:\\com0", "C:\\com0" }, { "C:\\com10", "C:\\com10" },
+        { "C:\\console", "C:\\console" }, { "C:\\x.con", "C:\\x.con" }, { "C:\\.x", "C:\\.x" }
+    };
+    static const char *const refused[] = {
+        "", "D", "D:", "D:\\", "D:\\\\", "D:RDC", "\\\\server\\share\\RDC", "\\\\?\\C:\\RDC", "RDC", "1:\\RDC", "D:/RDC",
+        "D:\\RDC\\\\", "D:\\a\\\\b", "D:\\.", "D:\\..", "D:\\a\\..\\b", "D:\\a.", "D:\\a \\b", "D:\\a ", "D:\\ a",
+        "D:\\a*", "D:\\a?", "D:\\a\"b", "D:\\a:b", "D:\\a<b", "D:\\a>b", "D:\\a|b", "D:\\a/b", "D:\\a,b", "D:\\a;b",
+        "D:\\a=b", "D:\\a[b", "D:\\a]b", "D:\\a+b", "D:\\%a%", "D:\\a\tb", "D:\\a\x7f", "D:\\\xe4",
+        "D:\\CON", "D:\\a\\nul.txt", "D:\\Prn\\b", "D:\\aux", "D:\\COM1", "D:\\lpt9.x", "D:\\clock$", "D:\\con .x"
+    };
+    struct setup_args a;
+    char out[SETUP_FOLDER], text[200];
+    unsigned i;
+
+    for (i = 0; i < sizeof(taken) / sizeof(taken[0]); ++i)
+        CHECK(setup_folder_text(taken[i][0], out) && !strcmp(out, taken[i][1]));
+    for (i = 0; i < sizeof(refused) / sizeof(refused[0]); ++i)
+        if (setup_folder_text(refused[i], out) || out[0]) {
+            printf("taken: %s\n", refused[i]);
+            CHECK(0);
+        }
+    /* 80 characters, with or without the final backslash, and no more. */
+    memset(text, 'x', sizeof(text));
+    memcpy(text, "D:\\", 3);
+    text[80] = 0;
+    CHECK(setup_folder_text(text, out) && strlen(out) == 80);
+    text[80] = '\\';
+    text[81] = 0;
+    CHECK(setup_folder_text(text, out) && strlen(out) == 80);
+    text[80] = 'x';
+    CHECK(!setup_folder_text(text, out));
+    text[81] = 'x';
+    text[199] = 0;
+    CHECK(!setup_folder_text(text, out));
+
+    CHECK(setup_folder_fits("D:\\EIGHTCHR.EXT\\A", 12, 0) && setup_folder_fits("D:\\EIGHTCHR", 12, 0));
+    CHECK(!setup_folder_fits("D:\\NINECHARS", 12, 0) && !setup_folder_fits("D:\\A\\NINECHARS", 12, 0));
+    CHECK(!setup_folder_fits("D:\\NINECHARS\\A", 12, 0) && !setup_folder_fits("D:\\NINECHARS.A", 12, 0));
+    CHECK(!setup_folder_fits("D:\\A.LONG", 12, 0) && !setup_folder_fits("D:\\A.B.C", 12, 0) && !setup_folder_fits("D:\\.ABC", 12, 0));
+    CHECK(setup_folder_fits("D:\\A.LONG.NAME", 255, 0) && !setup_folder_fits("D:\\A B", 255, 0) && setup_folder_fits("D:\\A B", 255, 1));
+    CHECK(setup_folder_fits("D:\\123456789012345", 15, 0) && !setup_folder_fits("D:\\1234567890123456", 15, 0));
+
+    CHECK(setup_folder_holds("C:\\WINNT", "c:\\winnt") && setup_folder_holds("C:\\WINNT", "C:\\winnt\\x"));
+    CHECK(!setup_folder_holds("C:\\WINNT", "C:\\WINNT2") && !setup_folder_holds("C:\\WINNT", "C:\\WIN") &&
+          !setup_folder_holds("C:\\WINNT", "D:\\WINNT"));
+
+    CHECK(parse("setup /DIR=\"D:\\My Tools\\RDC\" /yes", &a) && !strcmp(a.folder, "D:\\My Tools\\RDC"));
+    CHECK(parse("setup \"/dir=d:\\My Tools\" /list", &a) && !strcmp(a.folder, "D:\\My Tools"));
+    CHECK(setup_parse_args("setup /Dir=D:\\RDC /upgrade", SETUP_NT_X86, 0, &a) && !strcmp(a.folder, "D:\\RDC"));
+    CHECK(parse("setup /yes", &a) && !a.folder[0]);
+    CHECK(!parse("setup /dir=", &a) && !parse("setup /dir=RDC", &a) && !parse("setup /dir=D:\\A /dir=D:\\B", &a));
+    CHECK(!parse("setup /dir=D:\\A /uninstall", &a) && !parse("setup /recover /dir=D:\\A", &a) &&
+          !parse("setup /shellitems /dir=D:\\A", &a));
+    CHECK(!setup_parse_args("setup /restore /dir=D:\\A", SETUP_NT_X86, 0, &a));
+    CHECK(!setup_parse_provider_args("setup /dir=D:\\A", SETUP_NT34, 1, 0, &a));
+}
+
 int main(void)
 {
     static const char *const invalid[] = {
@@ -179,6 +241,7 @@ int main(void)
     CHECK(parse("setup /recover", &a) && a.recover);
     CHECK(!parse("setup /recover /list", &a));
     CHECK(!parse("setup /recover /yes", &a));
+    folders();
     printf("%u argument checks, %u failures\n", checks, failures);
     return failures != 0;
 }

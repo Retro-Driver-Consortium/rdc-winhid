@@ -1929,12 +1929,10 @@ int main(int argc, char **argv)
     test_log_report_level();
     test_log_command();
     test_quicksave_command();
-    test_level_controls();
-    test_device_column_width();
-    test_calibrate_place();
     test_calibrate_again();
     test_quicksave();
-    test_quick_key();
+    test_programs();
+    test_put_back();
     test_setting_names();
     test_records();
     test_report();
@@ -2079,9 +2077,9 @@ static void test_type_switch_command(void)
 {
     test_window_opened = 0;
     check(command("/touchpad") == CF_DONE && test_window_opened == 1 &&
-          test_window_kind == RDCH_ST_KIND_PAD, "/touchpad opens the Devices page for pads");
+          test_window_kind == RDCH_ST_KIND_PAD, "/touchpad opens the window at a touch pad");
     check(command("/TrackPoint") == CF_DONE && test_window_opened == 2 &&
-          test_window_kind == RDCH_ST_KIND_STICK, "/TrackPoint opens the Devices page for sticks");
+          test_window_kind == RDCH_ST_KIND_STICK, "/TrackPoint opens the window at a TrackPoint");
     check(command("/touchpad extra") == CF_REFUSED && test_window_opened == 2,
           "a type switch with an argument prints the usage");
     check(command("/trackpoint /touchpad") == CF_REFUSED && test_window_opened == 2,
@@ -2147,7 +2145,6 @@ static void test_log_command(void)
         remove("kept-log.txt");
     }
     test_log_save();
-    test_snapshot_menu();
     test_log_in_work_area();
 
     first_log_level = RDCH_LEVEL_NORMAL;

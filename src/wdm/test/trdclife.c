@@ -75,6 +75,8 @@ static BOOLEAN suspend_read_done, read_done_suspended, last_release_raised;
 static void (*on_idle_wait)(void);
 static NTSTATUS config_open_status;
 static PCWSTR config_fail_value;
+static unsigned config_fail_after, config_fail_seen;
+static void (*on_config_query)(void);
 static unsigned config_query_failures, config_later_successes;
 static void (*on_reset)(void);
 static BOOLEAN bad_reset;
@@ -2674,7 +2676,12 @@ static NTSTATUS QueryValue(HANDLE key, PUNICODE_STRING name, KEY_VALUE_INFORMATI
         value->DataLength = sizeof(refusal_data);
         memcpy(value->Data, refusal_data, sizeof(refusal_data));
     } else {
-        if (config_fail_value && !wcscmp(name->Buffer, config_fail_value)) {
+        if (on_config_query) {
+            void (*call)(void) = on_config_query;
+            on_config_query = NULL;
+            call();
+        }
+        if (config_fail_value && !wcscmp(name->Buffer, config_fail_value) && config_fail_seen++ >= config_fail_after) {
             config_query_failures++;
             return STATUS_ACCESS_DENIED;
         }
@@ -2978,7 +2985,7 @@ static NTSTATUS Control(PDEVICE_OBJECT device, ULONG code, void *buf,
 {
     FILE_OBJECT file = {0};
 
-    if (code == RDCHCTL_SET_LEVEL || code == IOCTL_RDCTCTL_COMMAND)
+    if (code == RDCHCTL_SET_LEVEL || code == RDCHCTL_RELOAD || code == IOCTL_RDCTCTL_COMMAND)
         CHECK(device == control_device &&
               OpenControl(&file, NULL, GENERIC_WRITE, KernelMode, 0) == STATUS_SUCCESS);
     return ControlOnFile(device, &file, code, buf, in, out, used);
@@ -3483,6 +3490,277 @@ static const UCHAR *StatusRow(unsigned index, ULONG id, USHORT kind, ULONG state
                                     RDCH_ST_CAP_SAVE | RDCH_ST_CAP_RESET |
                                     RDCH_ST_CAP_CAPTURE_READY)));
     return row;
+}
+
+static UCHAR live_block[RDCH_LV_MAX_BLOCK];
+static struct rdch_live_head live_head;
+static struct rdch_live_row live_row[2];
+
+/* The rows of an allowed answer; 0 for a withheld one. */
+static unsigned ReadLive(void)
+{
+    ULONG_PTR used;
+    unsigned i;
+    memset(live_block, 0xA5, sizeof(live_block));
+    memset(live_row, 0, sizeof(live_row));
+    CHECK(Control(control_device, RDCHCTL_LIVE, live_block, 0, sizeof(live_block), &used) == STATUS_SUCCESS);
+    CHECK(rdch_live_head(&live_head, live_block, (rdch_u32)used));
+    CHECK(live_block[used] == 0xA5 && level == PASSIVE_LEVEL && !g_SlotLock && g_ControlGate.Header.SignalState);
+    for (i = 0; i < live_head.count && i < 2; i++)
+        CHECK(rdch_live_read(&live_row[i], live_block, (rdch_u32)used, i));
+    return live_head.count;
+}
+
+/* Record 0047 for a panel with a pen. */
+static void TestLive(void)
+{
+    const UCHAR finger[9] = {1, 100, 20, 1, 1}, lift[9] = {1};
+    const UCHAR tip[] = {2, PEN_RANGE | PEN_TIP, 10, 20}, pen[] = {2, PEN_RANGE, 10, 20}, away[] = {2, 0, 10, 20};
+    ULONG_PTR used;
+    ULONG period, revision;
+    int native;
+
+#ifdef RDCTOUCH_NT_CONTROL
+    test_shared.NtMajorVersion = 5;
+    test_shared.NtMinorVersion = 1;
+    test_shared.ActiveConsoleId = request_session = 7;
+#endif
+    InitDriver();
+    screen_reports = hybrid_reports = TRUE;
+    for (native = 0; native < 2; native++) {
+        ticks += 100000000;
+        native_mode = (BOOLEAN)native;
+        AddTestDevice(&fdo, &hid, &extension);
+        Pnp(IRP_MN_START_DEVICE);
+        CHECK(Control(control_device, RDCHCTL_LIVE, live_block, 0, RDCH_LV_HEADER_SIZE - 1, &used) == STATUS_BUFFER_TOO_SMALL && !used);
+        CHECK(!rdch_live.on || native);
+        rdch_live.on = 0;
+        Input(&extension, finger, sizeof(finger));
+        Input(&extension, lift, sizeof(lift));
+        CHECK(!extension.LiveTouch.screen.app && !extension.LiveTouch.screen_count.events);
+#ifdef RDCTOUCH_NT_CONTROL
+        request_session = 3;
+        CHECK(!ReadLive() && (live_head.flags & RDCH_LV_F_WITHHELD) && !rdch_live.on);
+        request_session = 7;
+#endif
+        CHECK(ReadLive() == 2 && live_head.period);
+        period = live_head.period;
+        CHECK(live_row[0].kind == RDCH_LV_KIND_SCREEN && live_row[1].kind == RDCH_LV_KIND_PEN && live_row[0].id == 1 && live_row[1].id == 1);
+        CHECK(!(live_row[0].flags & RDCH_LV_S_DATA) && !live_row[0].contacts && !live_row[0].touches);
+        CHECK(!(live_row[0].flags & RDCH_LV_S_NATIVE) == !native);
+        ReadStatus(2);
+        revision = ReadStatus(2);
+        Input(&extension, finger, sizeof(finger));
+        CHECK(ReadLive() == 2 && live_head.period == period);
+        CHECK(live_row[0].contacts == 1 && live_row[0].touches == 1 && !live_row[0].lifts && (live_row[0].c[0].flags & RDCH_LV_C_TOUCH));
+        CHECK(!live_row[1].contacts && !live_row[1].touches);
+        CHECK(live_row[0].id == rdch_get32(status_block + RDCH_ST_HEADER_SIZE) &&
+              live_row[0].generation == rdch_get32(status_block + RDCH_ST_HEADER_SIZE + 4));
+        Input(&extension, lift, sizeof(lift));
+        CHECK(ReadLive() == 2 && !live_row[0].contacts && live_row[0].touches == 1 && live_row[0].lifts == 1);
+        CHECK(ReadStatus(2) == revision);
+        /* A tap between two reads, and a pen that comes near without a touch. */
+        Input(&extension, finger, sizeof(finger));
+        Input(&extension, lift, sizeof(lift));
+        Input(&extension, pen, sizeof(pen));
+        CHECK(ReadLive() == 2 && live_row[0].touches == 2 && live_row[0].lifts == 2);
+        CHECK(live_row[1].contacts == 1 && !live_row[1].c[0].flags && !live_row[1].touches);
+        Input(&extension, tip, sizeof(tip));
+        CHECK(ReadLive() == 2 && live_row[1].contacts == 1 && live_row[1].c[0].flags == RDCH_LV_C_TOUCH && live_row[1].touches == 1);
+        Input(&extension, away, sizeof(away));
+        CHECK(ReadLive() == 2 && !live_row[1].contacts && live_row[1].lifts == 1);
+        CHECK(native || (live_row[0].sent_buttons == 0 && live_row[0].presses[0]));
+        /* The program has gone: the next report ends it. */
+        ticks += 1000 * 10000;
+        Input(&extension, finger, sizeof(finger));
+        CHECK(!rdch_live.on);
+        CHECK(ReadLive() == 2 && live_head.period != period && !live_row[0].touches);
+        /* It is touched, but no report came since: no place is told. */
+        CHECK(!live_row[0].contacts && !(live_row[0].flags & RDCH_LV_S_CONTACTS));
+        Input(&extension, lift, sizeof(lift));
+#ifdef RDCTOUCH_NT_CONTROL
+        period = live_head.period;
+        test_shared.ActiveConsoleId = request_session = 8;
+        Input(&extension, finger, sizeof(finger));
+        CHECK(ReadLive() == 2 && live_head.period != period && !live_row[0].touches);
+        Input(&extension, lift, sizeof(lift));
+        change_status_console = TRUE;
+        CHECK(!ReadLive() && !change_status_console && (live_head.flags & RDCH_LV_F_WITHHELD));
+        test_shared.ActiveConsoleId = request_session = 7;
+#endif
+        if (!native) {
+            ReadLive();
+            extension.Capture.lease.value = 5;
+            extension.Capture.renewed = extension.Capture.lease.stamp = extension.Capture.host->clock(extension.Capture.context);
+            extension.CaptureEpochOwner = ConsoleEpoch(NULL);
+            CHECK(ReadLive() == 2 && (live_row[0].flags & RDCH_LV_S_BUSY) && !(live_row[0].flags & RDCH_LV_S_CONTACTS));
+            extension.Capture.lease.value = 0;
+        }
+        Pnp(IRP_MN_REMOVE_DEVICE);
+    }
+    native_mode = hybrid_reports = FALSE;
+}
+
+/* Record 0048. The answer's names, joined. */
+static struct rdch_reload_head reload_head;
+static char reload_names[256];
+
+static void ReadReload(void)
+{
+    static UCHAR block[RDCH_RL_MAX_BLOCK];
+    char name[RDCH_RL_NAME_SIZE];
+    ULONG_PTR used;
+    unsigned i;
+
+    CHECK(Control(control_device, RDCHCTL_RELOAD, block, 0, sizeof(block), &used) == STATUS_SUCCESS);
+    CHECK(rdch_reload_head(&reload_head, block, (rdch_u32)used));
+    reload_names[0] = 0;
+    for (i = 0; i < reload_head.waiting; i++) {
+        CHECK(rdch_reload_read(name, block, (rdch_u32)used, i) == RDCH_RL_WAIT_DEVICE);
+        strcat(reload_names, name);
+    }
+}
+
+static NTSTATUS AskCalibration(void)
+{
+    UCHAR request[88] = {0};
+    FILE_OBJECT file = {0};
+    ULONG_PTR used;
+
+    rdch_put16(request, 1);
+    rdch_put32(request + 4, 1);
+    rdch_put16(request + 12, RDCH_ST_KIND_SCREEN);
+    CHECK(OpenControl(&file, NULL, GENERIC_WRITE, KernelMode, 0) == STATUS_SUCCESS);
+    return ControlOnFile(control_device, &file, RDCHCTL_CAL_BEGIN, request, 24, sizeof(request), &used);
+}
+
+static NTSTATUS calibration_meanwhile;
+static void CalibrationMeanwhile(void)
+{
+    calibration_meanwhile = AskCalibration();
+}
+
+static void FirstLeaves(void)
+{
+    RemoveEntryList(&extension.SnapshotLink);
+}
+
+static void TestReload(void)
+{
+    static DEVX other;
+    const UCHAR finger[9] = {1, 100, 20, 1, 1}, lift[9] = {1};
+    UCHAR small[RDCH_RL_HEADER_SIZE];
+    ULONG_PTR used;
+    ULONG step;
+
+#ifdef RDCTOUCH_NT_CONTROL
+    test_shared.NtMajorVersion = 5;
+    test_shared.NtMinorVersion = 1;
+    test_shared.ActiveConsoleId = request_session = 7;
+#endif
+    InitDriver();
+    screen_reports = hybrid_reports = TRUE;
+    AddTestDevice(&fdo, &hid, &extension);
+    Pnp(IRP_MN_START_DEVICE);
+    ReadReload();
+    CHECK(!reload_head.changed && !reload_head.waiting && reload_head.groups == (RDCH_RL_G_TOUCH | RDCH_RL_G_DIRECTION | RDCH_RL_G_START));
+    step = extension.Eng.cfg.scroll_step;
+    /* a held finger stays while its settings do */
+    Input(&extension, finger, sizeof(finger));
+    CHECK(tw_engine_busy(&extension.Eng));
+    ReadReload();
+    CHECK(!reload_head.changed && tw_engine_busy(&extension.Eng));
+    registry_scroll_step = step + 1;
+    registry_rotation = 90;
+    ReadReload();
+    CHECK(reload_head.changed == 2 && !reload_head.waiting && extension.Eng.cfg.scroll_step == step + 1);
+    CHECK(!tw_engine_busy(&extension.Eng) && !extension.Eng.buttons);
+    Input(&extension, lift, sizeof(lift));
+    ReadReload();
+    CHECK(!reload_head.changed);
+    registry_touch_enable = 0;
+    ReadReload();
+    CHECK(reload_head.changed == 1 && !extension.Enabled);
+    registry_touch_enable = 1;
+    ReadReload();
+    CHECK(reload_head.changed == 1 && extension.Enabled);
+    /* the descriptor was presented already: named until the old value is back */
+    native_mode = TRUE;
+    ReadReload();
+    CHECK(!reload_head.changed && !strcmp(reload_names, "TouchNative") && reload_head.device == RDCH_RL_G_TOUCH && !extension.Native);
+    ReadReload();
+    CHECK(!strcmp(reload_names, "TouchNative"));
+    native_mode = FALSE;
+    ReadReload();
+    CHECK(!reload_head.waiting && !reload_head.device);
+    debug_level = 2;
+    ReadReload();
+    CHECK(reload_head.changed == 1 && g_Head.level == 2);
+    debug_level = RDCH_UNKNOWN;
+    ReadReload();
+    CHECK(reload_head.changed == 1 && g_Head.level == RDCH_LEVEL_NORMAL);
+    /* a value that cannot be read: nothing changes */
+    config_fail_value = L"TouchRotation";
+    registry_scroll_step = step + 2;
+    CHECK(Control(control_device, RDCHCTL_RELOAD, small, 0, sizeof(small), &used) == STATUS_ACCESS_DENIED && !used);
+    CHECK(extension.Eng.cfg.scroll_step == step + 1);
+    config_fail_value = NULL;
+    CHECK(Control(control_device, RDCHCTL_RELOAD, small, 4, sizeof(small), &used) == STATUS_INVALID_PARAMETER && !used);
+    CHECK(Control(control_device, RDCHCTL_RELOAD, small, 0, sizeof(small) - 1, &used) == STATUS_BUFFER_TOO_SMALL && !used);
+    extension.Capture.lease.value = 5;
+    CHECK(Control(control_device, RDCHCTL_RELOAD, small, 0, sizeof(small), &used) == STATUS_DEVICE_BUSY && !used);
+    extension.Capture.lease.value = 0;
+    CHECK(extension.Eng.cfg.scroll_step == step + 1);
+    /* a device that sleeps takes them all the same */
+    extension.Powered = FALSE;
+    registry_scroll_step = step;
+    ReadReload();
+    CHECK(reload_head.changed == 1 && extension.Eng.cfg.scroll_step == step);
+    extension.Powered = TRUE;
+    /* no calibration begins until every device has its settings */
+    on_config_query = CalibrationMeanwhile;
+    calibration_meanwhile = STATUS_SUCCESS;
+    registry_scroll_step = step + 1;
+    ReadReload();
+    CHECK(calibration_meanwhile == STATUS_DEVICE_BUSY && !on_config_query && !extension.Capture.lease.value);
+    CHECK(AskCalibration() != STATUS_DEVICE_BUSY);
+    /* A second device, here a copy without a slot: its values cannot be read, and
+     * the first keeps its own. Taking them reads nothing again. */
+    other = extension;
+    other.CaptureSlot = 0;
+    InitializeListHead(&other.Reads);
+    InitializeListHead(&other.PowerQueue);
+    InsertTailList(&g_SnapshotDevices, &other.SnapshotLink);
+    config_fail_value = L"TouchRotation";
+    config_fail_after = 1;
+    config_fail_seen = 0;
+    registry_scroll_step = step + 2;
+    CHECK(Control(control_device, RDCHCTL_RELOAD, small, 0, sizeof(small), &used) == STATUS_ACCESS_DENIED && !used);
+    CHECK(config_fail_seen == 2 && extension.Eng.cfg.scroll_step == step + 1 && other.Eng.cfg.scroll_step == step + 1);
+    config_fail_after = 100;
+    config_fail_seen = 0;
+    ReadReload();
+    CHECK(config_fail_seen == 2 && extension.Eng.cfg.scroll_step == step + 2 && other.Eng.cfg.scroll_step == step + 2);
+    /* The first device is gone while the second one's values are read: it is still found. */
+    on_config_query = FirstLeaves;
+    registry_scroll_step = step + 1;
+    ReadReload();
+    CHECK(!on_config_query && extension.Eng.cfg.scroll_step == step + 2 && other.Eng.cfg.scroll_step == step + 1);
+    InsertTailList(&g_SnapshotDevices, &extension.SnapshotLink);
+    config_fail_value = NULL;
+    config_fail_after = 0;
+    RemoveEntryList(&other.SnapshotLink);
+    ReadReload();
+    CHECK(extension.Eng.cfg.scroll_step == step + 1);
+#ifdef RDCTOUCH_NT_CONTROL
+    {
+        FILE_OBJECT file = {0};
+        CHECK(ControlOnFile(control_device, &file, RDCHCTL_RELOAD, small, 0, sizeof(small), &used) == STATUS_ACCESS_DENIED && !used);
+    }
+#endif
+    CHECK(level == PASSIVE_LEVEL && !g_SlotLock);
+    Pnp(IRP_MN_REMOVE_DEVICE);
+    registry_scroll_step = registry_rotation = 0;
 }
 
 #ifdef RDCTOUCH_NT_CONTROL
@@ -5131,6 +5409,8 @@ static int RunTests(int argc, char **argv)
             TestTranslatedPenHeldSuspend();
         }
         else if (!strcmp(name, "status")) TestStatus();
+        else if (!strcmp(name, "live")) TestLive();
+        else if (!strcmp(name, "reload")) TestReload();
         else if (!strcmp(name, "two-pipes")) TestSelectPipes(0);
         else if (!strcmp(name, "start-alloc-select")) TestSelectPipes(1);
         else if (!strcmp(name, "start-alloc-copy")) TestSelectPipes(2);

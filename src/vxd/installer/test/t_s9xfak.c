@@ -116,19 +116,22 @@ static void bury(const struct ffile *x)
 }
 
 /* After a cut each may be back: empty, as file_delete empties it first;
-   with back 1 the last one, whose emptying may not have ended, as it was. */
+   with back 1 the last one, whose emptying may not have ended, as it was,
+   unless the disk was written since. */
+static unsigned dead_written;
+
 static void rise(struct fake *f, int back)
 {
     unsigned i;
     for (i = 0; i < dead_n; i++) {
         if (back && !fake_find(f, dead[i].path)) {
-            int all = i + 1 == dead_n && back == 1;
+            int all = i + 1 == dead_n && i >= dead_written && back == 1;
             fake_file(f, dead[i].path, dead[i].data, all ? dead[i].len : 0);
             if (all && dead[i].has_ver) fake_version(f, dead[i].path, dead[i].ms, dead[i].ls);
         }
         free(dead[i].data);
     }
-    dead_n = 0;
+    dead_n = dead_written = 0;
 }
 
 static void copy_key(struct fkey *to, const struct fkey *from)
@@ -160,6 +163,7 @@ static int f_disk_flush(void *ctx)
     struct fake *f = ctx;
     if (f->fail_disk_flush || down(f)) return S9X_FAIL;
     f->disk_flushes++;
+    dead_written = dead_n;
     if (f->reg_cached && fake_lazy) fake_reg_written(f);
     f->reg_cached = 0;
     return S9X_OK;
@@ -571,12 +575,14 @@ static int f_version(void *ctx, const char *path, unsigned long *ms, unsigned lo
     return S9X_OK;
 }
 
+static int same_dir(const char *a, const char *b);
+
 static int f_make_dir(void *ctx, const char *path)
 {
     struct fake *f = ctx;
     unsigned i;
     for (i = 0; i < f->ndirs; i++)
-        if (ieq(f->dirs[i], path)) return S9X_OK;
+        if (ieq(f->dirs[i], path) || (f->dirs[i][0] && same_dir(f->dirs[i], path))) return S9X_OK;
     if (down(f)) return S9X_FAIL;
     if (f->ndirs < 64) strncpy(f->dirs[f->ndirs++], path, 259);
     return S9X_OK;
@@ -618,7 +624,7 @@ static int f_remove_dir(void *ctx, const char *path)
             !_strnicmp(f->files[i].path, path, n) && f->files[i].path[n] == '\\')
             return S9X_FAIL;
     for (i = 0; i < f->ndirs; i++)
-        if (ieq(f->dirs[i], path)) {
+        if (ieq(f->dirs[i], path) || (f->dirs[i][0] && same_dir(f->dirs[i], path))) {
             f->dirs[i][0] = 0;
             return S9X_OK;
         }
@@ -629,7 +635,7 @@ int fake_dir_listed(struct fake *f, const char *path)
 {
     unsigned i;
     for (i = 0; i < f->ndirs; i++)
-        if (ieq(f->dirs[i], path)) return 1;
+        if (ieq(f->dirs[i], path) || (f->dirs[i][0] && same_dir(f->dirs[i], path))) return 1;
     return 0;
 }
 
@@ -855,7 +861,6 @@ static int f_helper(void *ctx, const char *helper_dir, const char *job, char *ou
     char *text;
     struct s9x_span v;
 
-    (void)helper_dir;
     /* No job starts beside one that may still run. */
     if (f->outstanding) return S9X_PENDING;
     if (down(f)) return S9X_FAIL;
@@ -872,6 +877,10 @@ static int f_helper(void *ctx, const char *helper_dir, const char *job, char *ou
     strncpy(f->last_job, job, sizeof(f->last_job) - 1);
     if (strstr(job, "HIDDEV.INF")) strncpy(f->back_job, job, sizeof(f->back_job) - 1);
     if (f->helper == H_ABSENT) return S9X_FAIL;
+    if (f->refuse_dir[0] && ieq(f->refuse_dir, helper_dir)) {
+        result(out, size, "refused version");
+        return S9X_OK;
+    }
     if (f->helper == H_PENDING || (f->pend_job && f->jobs == f->pend_job)) {
         f->outstanding = 1;
         out[0] = 0;
@@ -1126,19 +1135,10 @@ static int short_part(const char *p, size_t n)
 
 /* Each long component becomes its first six letters or digits, ~1 and
    the first three of its extension, as Windows 95 makes them. */
-static int f_short_path(void *ctx, const char *path, char *out, unsigned size)
+static size_t brief(const char *path, char *b)
 {
-    struct fake *f = ctx;
-    char b[260];
     const char *p = path;
     size_t o = 0;
-    if (!fake_find(f, path)) return S9X_ABSENT;
-    if (f->no_short) return S9X_FAIL;
-    if (f->bad_short) {
-        if (strlen(path) + 1 > size) return S9X_SMALL;
-        strcpy(out, path);
-        return S9X_OK;
-    }
     while (*p) {
         size_t n = strcspn(p, "\\");
         if (o && (p[-1] == '\\')) b[o++] = '\\';
@@ -1166,6 +1166,65 @@ static int f_short_path(void *ctx, const char *path, char *out, unsigned size)
         if (*p) p++;
     }
     b[o] = 0;
+    return o;
+}
+
+/* The two names of one folder. */
+static int same_dir(const char *a, const char *b)
+{
+    char x[260], y[260];
+    brief(a, x);
+    brief(b, y);
+    return ieq(x, y);
+}
+
+static int dir_there(struct fake *f, const char *path)
+{
+    unsigned i;
+    char b[260];
+    size_t n = brief(path, b);
+    for (i = 0; i < f->ndirs; i++)
+        if (f->dirs[i][0] && same_dir(f->dirs[i], path)) return 1;
+    /* A file is in it. */
+    for (i = 0; i < FMAX_FILES; i++)
+        if (f->files[i].used && !_strnicmp(f->files[i].path, b, n) && f->files[i].path[n] == '\\') return 1;
+    return 0;
+}
+
+static int f_look_folder(void *ctx, const char *path, unsigned long *longest)
+{
+    struct fake *f = ctx;
+    char b[260];
+    size_t n = brief(path, b);
+    unsigned i;
+    int empty = dir_there(f, path);
+    *longest = f->longest ? f->longest : 255;
+    if (f->look_says) return f->look_says;
+    for (i = 0; i < FMAX_FILES; i++) {
+        const char *p = f->files[i].path;
+        size_t m = !_strnicmp(p, b, n) && p[n] == '\\' ? n
+                 : !_strnicmp(p, path, strlen(path)) && p[strlen(path)] == '\\' ? strlen(path) : 0;
+        if (!f->files[i].used || !m) continue;
+        if (ieq(p + m + 1, "RDCHSET.LCK")) empty |= 1;
+        else if (f->files[i].len) return S9X_LOOK_HELD;
+        else empty = 3;
+    }
+    return empty == 3 ? S9X_LOOK_EMPTIED : empty ? S9X_LOOK_EMPTY : S9X_LOOK_NONE;
+}
+
+static int f_short_path(void *ctx, const char *path, char *out, unsigned size)
+{
+    struct fake *f = ctx;
+    char b[260];
+    size_t o;
+    if (!fake_find(f, path) && !dir_there(f, path)) return S9X_ABSENT;
+    if (f->no_short) return S9X_FAIL;
+    if (f->bad_short) {
+        if (strlen(path) + 1 > size) return S9X_SMALL;
+        strcpy(out, path);
+        return S9X_OK;
+    }
+    o = brief(path, b);
     if (o + 1 > size) return S9X_SMALL;
     strcpy(out, b);
     if (strcmp(b, path) && f->nshort < 8) {
@@ -1394,6 +1453,7 @@ void fake_init(struct fake *f, struct s9x_sys *sys)
     sys->start_mark = f_start_mark;
     sys->stop_status = f_stop_status;
     sys->short_path = f_short_path;
+    sys->look_folder = f_look_folder;
     sys->lock = f_lock;
     sys->file_patch = e_patch;
     sys->reg_flush = f_reg_flush;

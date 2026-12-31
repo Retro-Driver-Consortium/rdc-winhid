@@ -20,7 +20,8 @@ void pci_enable(struct pcidev *p, int mem, int io, int master);
 static u8 hreg[32], blk[32];
 static int cursor;
 static struct rdch_evidence evidence;
-u8 ps2tp_noscroll, ps2tp_noask;
+u8 ps2tp_noscroll, ps2tp_noscroll_next, ps2tp_noask;
+int ps2tp_no_scroll(int middle) { (void)middle; return ps2tp_noscroll; }
 TP_SETTINGS ps2tp_stick_cfg;
 int ps2tp_stick_buttons(void) { return 0; }
 int ps2tp_clickpad(void) { return 1; }

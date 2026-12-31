@@ -53,8 +53,9 @@ nine =
     Four-byte numeric values may be REG_BINARY or REG_DWORD.
     RDCHID.VXD reads the built-in touch pad and pointing stick values from the
     same key: TouchpadTap, TouchpadTapTime (300 if absent), TouchpadTapDrag,
-    TouchpadScroll, TouchpadScrollSpeed, TouchpadSpeed,
-    TouchpadSwipe, TouchpadEdgeScroll (0 or 2), TouchpadTwoFingerRight,
+    TouchpadDragLock, TouchpadScroll, TouchpadScrollSpeed, TouchpadSpeed,
+    TouchpadAccel, TouchpadPinch, TouchpadSwipe, TouchpadEdgeScroll (0 or 2),
+    TouchpadTwoFingerRight,
     TouchpadCornerRight, StickMiddleScroll, StickResetCheck (0 or 1),
     StickSensitivity, StickSpeed.
     Ranges as above for NT.

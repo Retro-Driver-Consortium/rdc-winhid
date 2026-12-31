@@ -162,6 +162,7 @@ void OsFree(void *);
 void OsKbdInput(const USB_KEY_EVENT *, ULONG);
 void OsMouseInput(const USB_MOUSE_EVENT *);
 ULONG RdcLevelRead(void);
+ULONG RdcLogLevel(void);
 void RdcSetLevel(ULONG);
 void RdcCtlInstall(PDRIVER_OBJECT);
 void RdcCtlRemove(void);

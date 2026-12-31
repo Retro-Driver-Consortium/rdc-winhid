@@ -331,6 +331,20 @@ static void check(int ok, const char *name)
     printf("%s %s\n", ok ? "PASS" : "FAIL", name);
 }
 
+/* No window is visible in a session without a desktop of its own, such as a
+ * network logon. */
+static void check_seen(int ok, const char *name)
+{
+    USEROBJECTFLAGS flags;
+    DWORD size;
+
+    if (GetUserObjectInformationA(GetProcessWindowStation(), UOI_FLAGS, &flags, sizeof flags, &size) &&
+        !(flags.dwFlags & WSF_VISIBLE))
+        printf("SKIP %s: only in a session at the PC itself\n", name);
+    else
+        check(ok, name);
+}
+
 static void start_tray(unsigned major, unsigned minor, int explicit_show, int there, DWORD value)
 {
     hide_view();
@@ -565,8 +579,8 @@ static void open_window_case(void)
     for (w = GetWindow(fallback, GW_HWNDPREV); w; w = GetWindow(w, GW_HWNDPREV))
         if (w == front) above = 1;
     GetWindowTextA(detail, shown, sizeof shown);
-    check(IsWindowVisible(fallback) && above && !strcmp(shown, "status") && !quick_detail,
-          "an open status window is left as it is and not brought forward");
+    check_seen(IsWindowVisible(fallback) && above && !strcmp(shown, "status") && !quick_detail,
+               "an open status window is left as it is and not brought forward");
     mon_pop_close();
     DestroyWindow(front);
     DestroyWindow(fallback);
@@ -689,7 +703,8 @@ static void notice_cases(void)
         balloon[0] = 0;
         start_save(cases[i].key);
         end_save(QUICK_SAVED, "C:\\one");
-        check(!balloon[0] && mon_pop_window && IsWindowVisible(mon_pop_window), cases[i].name);
+        check(!balloon[0] && mon_pop_window, cases[i].name);
+        check_seen(IsWindowVisible(mon_pop_window), "that notice is on the screen");
         check(!strcmp(pop_heading, "RDC WinHID"), "the notice is titled RDC WinHID");
         if (!mon_pop_window) continue;
         GetWindowRect(mon_pop_window, &at);
@@ -793,6 +808,9 @@ static void window_cases(void)
     if (detail) GetWindowTextA(detail, shown, sizeof shown);
     check(!strcmp(shown, want) && !mon_pop_window, "the small window names the folder of a save with parts missing");
     if (detail) {
+        /* The temporary folder can be longer than any folder of a save. */
+        lstrcpyA(want, "Saved to C:\\PROGRAMS\\TOOLS\\RDCWINHID\\Reports\\19991231-235959.");
+        result_detail(want);
         GetClientRect(fallback, &client);
         GetWindowRect(detail, &box);
         MapWindowPoints(NULL, fallback, (POINT *)&box, 2);

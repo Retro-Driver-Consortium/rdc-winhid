@@ -12,6 +12,9 @@
 #include "rdchset.h"
 #include "monserial.h"
 #include "montray.h"
+#ifdef MON_STATUS_PROGRAM
+#include "monsound.h"
+#endif
 static OSVERSIONINFOA MonVersion;
 static BOOL SessionNotifications, ZoomPrerequisites;
 static void SessionSetup(void);
@@ -242,6 +245,7 @@ static void ReadSettings(BOOL poll)
 #ifdef MON_STATUS_PROGRAM
         mon_tray_key(ReadDword(User.Key, RDC_SET_QuickSaveKey, RDC_SET_QuickSaveKey_DEFAULT));
         mon_tray_setting(User.Key);
+        mon_sound_setting(User.Key);
 #endif
         Lines = ClampSetting(ReadDword(User.Key, "WheelLines", 3), 1, 50);
         Target = RegDword(User.Key, "WheelTarget", 0, 0, 1);
@@ -1557,6 +1561,7 @@ void __stdcall RdcMonEntry(void)
         mon_serial_start(Stop, &MonVersion);
         mon_tray_start(MonWnd, inst, WinVer, MonVersion.dwMinorVersion, mon_status_argument(), Stop);
         mon_tray_key(ReadDword(User.Key, RDC_SET_QuickSaveKey, RDC_SET_QuickSaveKey_DEFAULT));
+        mon_sound_start(Stop, 0, 0);
 #endif
         SettingsPoll = GetTickCount();
         UpdateCapture(FALSE);
@@ -1577,6 +1582,8 @@ void __stdcall RdcMonEntry(void)
         AsEnd();
         SetEvent(Stop);
 #ifdef MON_STATUS_PROGRAM
+        /* It looks at the serial screen: it goes first. */
+        mon_sound_end();
         mon_serial_stop();
         mon_tray_stop();
 #endif

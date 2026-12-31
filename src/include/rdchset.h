@@ -389,6 +389,31 @@
 #define RDC_SET_QuickSaveKey_MIN 0UL
 #define RDC_SET_QuickSaveKey_MAX 4UL
 
+#define RDC_SET_TouchSound "TouchSound"
+#define RDC_SET_TouchSound_DEFAULT 0UL
+#define RDC_SET_TouchSound_MIN 0UL
+#define RDC_SET_TouchSound_MAX 1UL
+
+#define RDC_SET_TouchSoundLift "TouchSoundLift"
+#define RDC_SET_TouchSoundLift_DEFAULT 0UL
+#define RDC_SET_TouchSoundLift_MIN 0UL
+#define RDC_SET_TouchSoundLift_MAX 1UL
+
+#define RDC_SET_TouchSoundKind "TouchSoundKind"
+#define RDC_SET_TouchSoundKind_DEFAULT 0UL
+#define RDC_SET_TouchSoundKind_MIN 0UL
+#define RDC_SET_TouchSoundKind_MAX 5UL
+
+#define RDC_SET_TouchSoundPitch "TouchSoundPitch"
+#define RDC_SET_TouchSoundPitch_DEFAULT 1000UL
+#define RDC_SET_TouchSoundPitch_MIN 37UL
+#define RDC_SET_TouchSoundPitch_MAX 10000UL
+
+#define RDC_SET_TouchSoundLength "TouchSoundLength"
+#define RDC_SET_TouchSoundLength_DEFAULT 50UL
+#define RDC_SET_TouchSoundLength_MIN 10UL
+#define RDC_SET_TouchSoundLength_MAX 1000UL
+
 #define RDC_SET_TouchHoldTime "TouchHoldTime"
 #define RDC_SET_TouchHoldTime_DEFAULT 900UL
 #define RDC_SET_TouchHoldTime_MIN 0UL
@@ -624,73 +649,363 @@
 
 #ifdef RDC_SET_DEFINE_TABLE
 static const RDC_SET_ROW RdcSetTable[] = {
-    { RDC_SET_TouchpadTwoFingerRight, L"TouchpadTwoFingerRight", RDC_SET_TouchpadTwoFingerRight_MIN, RDC_SET_TouchpadTwoFingerRight_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchpadCornerRight, L"TouchpadCornerRight", RDC_SET_TouchpadCornerRight_MIN, RDC_SET_TouchpadCornerRight_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI },
-    { RDC_SET_Ps2Byd, L"Ps2Byd", RDC_SET_Ps2Byd_MIN, RDC_SET_Ps2Byd_MAX, RDC_SET_IMAGE_PS2 },
-    { RDC_SET_TouchpadDragLock, L"TouchpadDragLock", RDC_SET_TouchpadDragLock_MIN, RDC_SET_TouchpadDragLock_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchpadPinch, L"TouchpadPinch", RDC_SET_TouchpadPinch_MIN, RDC_SET_TouchpadPinch_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI },
 #ifndef USB_WDM
-    { RDC_SET_WheelMode, L"WheelMode", RDC_SET_WheelMode_MIN, RDC_SET_WheelMode_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER },
+    { RDC_SET_DebugLevel, L"DebugLevel", RDC_SET_DebugLevel_MIN, RDC_SET_DebugLevel_MAX, RDC_SET_DebugLevel_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_NOW },
 #endif
 #ifdef USB_WDM
-    { RDC_SET_WheelMode, L"WheelMode", RDC_SET_WheelMode_MIN, RDC_SET_WheelMode_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI },
+    { RDC_SET_DebugLevel, L"DebugLevel", RDC_SET_DebugLevel_MIN, RDC_SET_DebugLevel_MAX, RDC_SET_DebugLevel_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
 #endif
-    { RDC_SET_StickPressSelect, L"StickPressSelect", RDC_SET_StickPressSelect_MIN, RDC_SET_StickPressSelect_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickMiddleScroll, L"StickMiddleScroll", RDC_SET_StickMiddleScroll_MIN, RDC_SET_StickMiddleScroll_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB },
-    { RDC_SET_StickResetCheck, L"StickResetCheck", RDC_SET_StickResetCheck_MIN, RDC_SET_StickResetCheck_MAX, RDC_SET_IMAGE_SMB },
-    { RDC_SET_StickSensitivity, L"StickSensitivity", RDC_SET_StickSensitivity_MIN, RDC_SET_StickSensitivity_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickSpeed, L"StickSpeed", RDC_SET_StickSpeed_MIN, RDC_SET_StickSpeed_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickInertia, L"StickInertia", RDC_SET_StickInertia_MIN, RDC_SET_StickInertia_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickReach, L"StickReach", RDC_SET_StickReach_MIN, RDC_SET_StickReach_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickDragHyst, L"StickDragHyst", RDC_SET_StickDragHyst_MIN, RDC_SET_StickDragHyst_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickMinDrag, L"StickMinDrag", RDC_SET_StickMinDrag_MIN, RDC_SET_StickMinDrag_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickThresh, L"StickThresh", RDC_SET_StickThresh_MIN, RDC_SET_StickThresh_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickUpThresh, L"StickUpThresh", RDC_SET_StickUpThresh_MIN, RDC_SET_StickUpThresh_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickZTime, L"StickZTime", RDC_SET_StickZTime_MIN, RDC_SET_StickZTime_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickJenks, L"StickJenks", RDC_SET_StickJenks_MIN, RDC_SET_StickJenks_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickDriftTime, L"StickDriftTime", RDC_SET_StickDriftTime_MIN, RDC_SET_StickDriftTime_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickMiddleButton, L"StickMiddleButton", RDC_SET_StickMiddleButton_MIN, RDC_SET_StickMiddleButton_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickTwoHand, L"StickTwoHand", RDC_SET_StickTwoHand_MIN, RDC_SET_StickTwoHand_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickSkipBack, L"StickSkipBack", RDC_SET_StickSkipBack_MIN, RDC_SET_StickSkipBack_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_StickExtDevice, L"StickExtDevice", RDC_SET_StickExtDevice_MIN, RDC_SET_StickExtDevice_MAX, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE },
-    { RDC_SET_TouchTwoFingerTapTime, L"TouchTwoFingerTapTime", RDC_SET_TouchTwoFingerTapTime_MIN, RDC_SET_TouchTwoFingerTapTime_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchDoubleTapTime, L"TouchDoubleTapTime", RDC_SET_TouchDoubleTapTime_MIN, RDC_SET_TouchDoubleTapTime_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchTapSlop, L"TouchTapSlop", RDC_SET_TouchTapSlop_MIN, RDC_SET_TouchTapSlop_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchDoubleTapSlop, L"TouchDoubleTapSlop", RDC_SET_TouchDoubleTapSlop_MIN, RDC_SET_TouchDoubleTapSlop_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchScrollStep, L"TouchScrollStep", RDC_SET_TouchScrollStep_MIN, RDC_SET_TouchScrollStep_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchZoomStep, L"TouchZoomStep", RDC_SET_TouchZoomStep_MIN, RDC_SET_TouchZoomStep_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchRotation, L"TouchRotation", RDC_SET_TouchRotation_MIN, RDC_SET_TouchRotation_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchSwapXY, L"TouchSwapXY", RDC_SET_TouchSwapXY_MIN, RDC_SET_TouchSwapXY_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchInvertX, L"TouchInvertX", RDC_SET_TouchInvertX_MIN, RDC_SET_TouchInvertX_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchInvertY, L"TouchInvertY", RDC_SET_TouchInvertY_MIN, RDC_SET_TouchInvertY_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchXMin, L"TouchXMin", RDC_SET_TouchXMin_MIN, RDC_SET_TouchXMin_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchXMax, L"TouchXMax", RDC_SET_TouchXMax_MIN, RDC_SET_TouchXMax_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchYMin, L"TouchYMin", RDC_SET_TouchYMin_MIN, RDC_SET_TouchYMin_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchYMax, L"TouchYMax", RDC_SET_TouchYMax_MIN, RDC_SET_TouchYMax_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchHold, L"TouchHold", RDC_SET_TouchHold_MIN, RDC_SET_TouchHold_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchTwoFingerTap, L"TouchTwoFingerTap", RDC_SET_TouchTwoFingerTap_MIN, RDC_SET_TouchTwoFingerTap_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchTwoFingerScroll, L"TouchTwoFingerScroll", RDC_SET_TouchTwoFingerScroll_MIN, RDC_SET_TouchTwoFingerScroll_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchPinchZoom, L"TouchPinchZoom", RDC_SET_TouchPinchZoom_MIN, RDC_SET_TouchPinchZoom_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchNaturalScroll, L"TouchNaturalScroll", RDC_SET_TouchNaturalScroll_MIN, RDC_SET_TouchNaturalScroll_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchHorizontalScroll, L"TouchHorizontalScroll", RDC_SET_TouchHorizontalScroll_MIN, RDC_SET_TouchHorizontalScroll_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchDoubleTapSnap, L"TouchDoubleTapSnap", RDC_SET_TouchDoubleTapSnap_MIN, RDC_SET_TouchDoubleTapSnap_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchPenHold, L"TouchPenHold", RDC_SET_TouchPenHold_MIN, RDC_SET_TouchPenHold_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchMultiFinger, L"TouchMultiFinger", RDC_SET_TouchMultiFinger_MIN, RDC_SET_TouchMultiFinger_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchThreeFingerTap, L"TouchThreeFingerTap", RDC_SET_TouchThreeFingerTap_MIN, RDC_SET_TouchThreeFingerTap_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchThreeFingerLeft, L"TouchThreeFingerLeft", RDC_SET_TouchThreeFingerLeft_MIN, RDC_SET_TouchThreeFingerLeft_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchThreeFingerRight, L"TouchThreeFingerRight", RDC_SET_TouchThreeFingerRight_MIN, RDC_SET_TouchThreeFingerRight_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchThreeFingerUp, L"TouchThreeFingerUp", RDC_SET_TouchThreeFingerUp_MIN, RDC_SET_TouchThreeFingerUp_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchThreeFingerDown, L"TouchThreeFingerDown", RDC_SET_TouchThreeFingerDown_MIN, RDC_SET_TouchThreeFingerDown_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchFourFingerTap, L"TouchFourFingerTap", RDC_SET_TouchFourFingerTap_MIN, RDC_SET_TouchFourFingerTap_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchFourFingerLeft, L"TouchFourFingerLeft", RDC_SET_TouchFourFingerLeft_MIN, RDC_SET_TouchFourFingerLeft_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchFourFingerRight, L"TouchFourFingerRight", RDC_SET_TouchFourFingerRight_MIN, RDC_SET_TouchFourFingerRight_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchFourFingerUp, L"TouchFourFingerUp", RDC_SET_TouchFourFingerUp_MIN, RDC_SET_TouchFourFingerUp_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchFourFingerDown, L"TouchFourFingerDown", RDC_SET_TouchFourFingerDown_MIN, RDC_SET_TouchFourFingerDown_MAX, RDC_SET_IMAGE_HIDI },
+#ifndef USB_WDM
+    { RDC_SET_DebugPort, L"DebugPort", RDC_SET_DebugPort_MIN, RDC_SET_DebugPort_MAX, RDC_SET_DebugPort_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_RESTART },
+#endif
 #ifdef USB_WDM
-    { RDC_SET_TouchNative, L"TouchNative", RDC_SET_TouchNative_MIN, RDC_SET_TouchNative_MAX, RDC_SET_IMAGE_HIDI },
+    { RDC_SET_DebugPort, L"DebugPort", RDC_SET_DebugPort_MIN, RDC_SET_DebugPort_MAX, RDC_SET_DebugPort_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
 #endif
-    { RDC_SET_TouchZoomCtrlHold, L"TouchZoomCtrlHold", RDC_SET_TouchZoomCtrlHold_MIN, RDC_SET_TouchZoomCtrlHold_MAX, RDC_SET_IMAGE_HIDI },
-    { RDC_SET_TouchEnable, L"TouchEnable", RDC_SET_TouchEnable_MIN, RDC_SET_TouchEnable_MAX, RDC_SET_IMAGE_HIDI },
+#ifndef USB_WDM
+    { RDC_SET_BootWaitMs, L"BootWaitMs", RDC_SET_BootWaitMs_MIN, RDC_SET_BootWaitMs_MAX, RDC_SET_BootWaitMs_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_NoPollTimer, L"NoPollTimer", RDC_SET_NoPollTimer_MIN, RDC_SET_NoPollTimer_MAX, RDC_SET_NoPollTimer_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TimerResolution, L"TimerResolution", RDC_SET_TimerResolution_MIN, RDC_SET_TimerResolution_MAX, RDC_SET_TimerResolution_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_ClockCheck, L"ClockCheck", RDC_SET_ClockCheck_MIN, RDC_SET_ClockCheck_MAX, RDC_SET_ClockCheck_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+    { RDC_SET_ReportWheel, L"ReportWheel", RDC_SET_ReportWheel_MIN, RDC_SET_ReportWheel_MAX, RDC_SET_ReportWheel_DEFAULT, RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+#ifndef USB_WDM
+    { RDC_SET_DisableKeyboard, L"DisableKeyboard", RDC_SET_DisableKeyboard_MIN, RDC_SET_DisableKeyboard_MAX, RDC_SET_DisableKeyboard_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_DisableKeyboard, L"DisableKeyboard", RDC_SET_DisableKeyboard_MIN, RDC_SET_DisableKeyboard_MAX, RDC_SET_DisableKeyboard_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_DisableMouse, L"DisableMouse", RDC_SET_DisableMouse_MIN, RDC_SET_DisableMouse_MAX, RDC_SET_DisableMouse_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_DisableMouse, L"DisableMouse", RDC_SET_DisableMouse_MIN, RDC_SET_DisableMouse_MAX, RDC_SET_DisableMouse_DEFAULT, RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_MouseSpeed, L"MouseSpeed", RDC_SET_MouseSpeed_MIN, RDC_SET_MouseSpeed_MAX, RDC_SET_MouseSpeed_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_MouseSpeed, L"MouseSpeed", RDC_SET_MouseSpeed_MIN, RDC_SET_MouseSpeed_MAX, RDC_SET_MouseSpeed_DEFAULT, RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_MouseAccel, L"MouseAccel", RDC_SET_MouseAccel_MIN, RDC_SET_MouseAccel_MAX, RDC_SET_MouseAccel_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_MouseAccel, L"MouseAccel", RDC_SET_MouseAccel_MIN, RDC_SET_MouseAccel_MAX, RDC_SET_MouseAccel_DEFAULT, RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_MouseInvertWheel, L"MouseInvertWheel", RDC_SET_MouseInvertWheel_MIN, RDC_SET_MouseInvertWheel_MAX, RDC_SET_MouseInvertWheel_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_MouseInvertWheel, L"MouseInvertWheel", RDC_SET_MouseInvertWheel_MIN, RDC_SET_MouseInvertWheel_MAX, RDC_SET_MouseInvertWheel_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_MouseSwapButtons, L"MouseSwapButtons", RDC_SET_MouseSwapButtons_MIN, RDC_SET_MouseSwapButtons_MAX, RDC_SET_MouseSwapButtons_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_MouseSwapButtons, L"MouseSwapButtons", RDC_SET_MouseSwapButtons_MIN, RDC_SET_MouseSwapButtons_MAX, RDC_SET_MouseSwapButtons_DEFAULT, RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+#endif
+    { RDC_SET_TouchpadTap, L"TouchpadTap", RDC_SET_TouchpadTap_MIN, RDC_SET_TouchpadTap_MAX, RDC_SET_TouchpadTap_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadTapTime, L"TouchpadTapTime", RDC_SET_TouchpadTapTime_MIN, RDC_SET_TouchpadTapTime_MAX, RDC_SET_TouchpadTapTime_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadTapDrag, L"TouchpadTapDrag", RDC_SET_TouchpadTapDrag_MIN, RDC_SET_TouchpadTapDrag_MAX, RDC_SET_TouchpadTapDrag_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadScroll, L"TouchpadScroll", RDC_SET_TouchpadScroll_MIN, RDC_SET_TouchpadScroll_MAX, RDC_SET_TouchpadScroll_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadSpeed, L"TouchpadSpeed", RDC_SET_TouchpadSpeed_MIN, RDC_SET_TouchpadSpeed_MAX, RDC_SET_TouchpadSpeed_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadScrollSpeed, L"TouchpadScrollSpeed", RDC_SET_TouchpadScrollSpeed_MIN, RDC_SET_TouchpadScrollSpeed_MAX, RDC_SET_TouchpadScrollSpeed_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadAccel, L"TouchpadAccel", RDC_SET_TouchpadAccel_MIN, RDC_SET_TouchpadAccel_MAX, RDC_SET_TouchpadAccel_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadSwipe, L"TouchpadSwipe", RDC_SET_TouchpadSwipe_MIN, RDC_SET_TouchpadSwipe_MAX, RDC_SET_TouchpadSwipe_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadTwoFingerRight, L"TouchpadTwoFingerRight", RDC_SET_TouchpadTwoFingerRight_MIN, RDC_SET_TouchpadTwoFingerRight_MAX, RDC_SET_TouchpadTwoFingerRight_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+    { RDC_SET_TouchpadCornerRight, L"TouchpadCornerRight", RDC_SET_TouchpadCornerRight_MIN, RDC_SET_TouchpadCornerRight_MAX, RDC_SET_TouchpadCornerRight_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+    { RDC_SET_TouchpadEdgeScroll, L"TouchpadEdgeScroll", RDC_SET_TouchpadEdgeScroll_MIN, RDC_SET_TouchpadEdgeScroll_MAX, RDC_SET_TouchpadEdgeScroll_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+    { RDC_SET_TouchpadGestures, L"TouchpadGestures", RDC_SET_TouchpadGestures_MIN, RDC_SET_TouchpadGestures_MAX, RDC_SET_TouchpadGestures_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+    { RDC_SET_Ps2, L"Ps2", RDC_SET_Ps2_MIN, RDC_SET_Ps2_MAX, RDC_SET_Ps2_DEFAULT, RDC_SET_IMAGE_PS2, FALSE, TRUE, RDC_SET_RESTART },
+    { RDC_SET_Ps2Byd, L"Ps2Byd", RDC_SET_Ps2Byd_MIN, RDC_SET_Ps2Byd_MAX, RDC_SET_Ps2Byd_DEFAULT, RDC_SET_IMAGE_PS2, FALSE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_Ps2Touchpad, L"Ps2Touchpad", RDC_SET_Ps2Touchpad_MIN, RDC_SET_Ps2Touchpad_MAX, RDC_SET_Ps2Touchpad_DEFAULT, RDC_SET_IMAGE_PS2, FALSE, TRUE, RDC_SET_RESTART },
+#ifndef USB_WDM
+    { RDC_SET_Ps2MouseRate, L"Ps2MouseRate", RDC_SET_Ps2MouseRate_MIN, RDC_SET_Ps2MouseRate_MAX, RDC_SET_Ps2MouseRate_DEFAULT, RDC_SET_IMAGE_PS2, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_Ps2MouseResolution, L"Ps2MouseResolution", RDC_SET_Ps2MouseResolution_MIN, RDC_SET_Ps2MouseResolution_MAX, RDC_SET_Ps2MouseResolution_DEFAULT, RDC_SET_IMAGE_PS2, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+    { RDC_SET_Smbus, L"Smbus", RDC_SET_Smbus_MIN, RDC_SET_Smbus_MAX, RDC_SET_Smbus_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+    { RDC_SET_SmbusTouchpad, L"SmbusTouchpad", RDC_SET_SmbusTouchpad_MIN, RDC_SET_SmbusTouchpad_MAX, RDC_SET_SmbusTouchpad_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+    { RDC_SET_I2cHid, L"I2cHid", RDC_SET_I2cHid_MIN, RDC_SET_I2cHid_MAX, RDC_SET_I2cHid_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_RESTART },
+    { RDC_SET_TouchpadDragLock, L"TouchpadDragLock", RDC_SET_TouchpadDragLock_MIN, RDC_SET_TouchpadDragLock_MAX, RDC_SET_TouchpadDragLock_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+    { RDC_SET_TouchpadPinch, L"TouchpadPinch", RDC_SET_TouchpadPinch_MIN, RDC_SET_TouchpadPinch_MAX, RDC_SET_TouchpadPinch_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_PINCH },
+#ifndef USB_WDM
+    { RDC_SET_WheelMode, L"WheelMode", RDC_SET_WheelMode_MIN, RDC_SET_WheelMode_MAX, RDC_SET_WheelMode_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_WheelMode, L"WheelMode", RDC_SET_WheelMode_MIN, RDC_SET_WheelMode_MAX, RDC_SET_WheelMode_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB | RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+    { RDC_SET_StickPressSelect, L"StickPressSelect", RDC_SET_StickPressSelect_MIN, RDC_SET_StickPressSelect_MAX, RDC_SET_StickPressSelect_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickMiddleScroll, L"StickMiddleScroll", RDC_SET_StickMiddleScroll_MIN, RDC_SET_StickMiddleScroll_MAX, RDC_SET_StickMiddleScroll_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, FALSE, FALSE, RDC_SET_NOW },
+    { RDC_SET_StickResetCheck, L"StickResetCheck", RDC_SET_StickResetCheck_MIN, RDC_SET_StickResetCheck_MAX, RDC_SET_StickResetCheck_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickSensitivity, L"StickSensitivity", RDC_SET_StickSensitivity_MIN, RDC_SET_StickSensitivity_MAX, RDC_SET_StickSensitivity_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickSpeed, L"StickSpeed", RDC_SET_StickSpeed_MIN, RDC_SET_StickSpeed_MAX, RDC_SET_StickSpeed_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickInertia, L"StickInertia", RDC_SET_StickInertia_MIN, RDC_SET_StickInertia_MAX, RDC_SET_StickInertia_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickReach, L"StickReach", RDC_SET_StickReach_MIN, RDC_SET_StickReach_MAX, RDC_SET_StickReach_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickDragHyst, L"StickDragHyst", RDC_SET_StickDragHyst_MIN, RDC_SET_StickDragHyst_MAX, RDC_SET_StickDragHyst_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickMinDrag, L"StickMinDrag", RDC_SET_StickMinDrag_MIN, RDC_SET_StickMinDrag_MAX, RDC_SET_StickMinDrag_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickThresh, L"StickThresh", RDC_SET_StickThresh_MIN, RDC_SET_StickThresh_MAX, RDC_SET_StickThresh_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickUpThresh, L"StickUpThresh", RDC_SET_StickUpThresh_MIN, RDC_SET_StickUpThresh_MAX, RDC_SET_StickUpThresh_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickZTime, L"StickZTime", RDC_SET_StickZTime_MIN, RDC_SET_StickZTime_MAX, RDC_SET_StickZTime_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickJenks, L"StickJenks", RDC_SET_StickJenks_MIN, RDC_SET_StickJenks_MAX, RDC_SET_StickJenks_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickDriftTime, L"StickDriftTime", RDC_SET_StickDriftTime_MIN, RDC_SET_StickDriftTime_MAX, RDC_SET_StickDriftTime_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickMiddleButton, L"StickMiddleButton", RDC_SET_StickMiddleButton_MIN, RDC_SET_StickMiddleButton_MAX, RDC_SET_StickMiddleButton_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickTwoHand, L"StickTwoHand", RDC_SET_StickTwoHand_MIN, RDC_SET_StickTwoHand_MAX, RDC_SET_StickTwoHand_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickSkipBack, L"StickSkipBack", RDC_SET_StickSkipBack_MIN, RDC_SET_StickSkipBack_MAX, RDC_SET_StickSkipBack_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+    { RDC_SET_StickExtDevice, L"StickExtDevice", RDC_SET_StickExtDevice_MIN, RDC_SET_StickExtDevice_MAX, RDC_SET_StickExtDevice_DEFAULT, RDC_SET_IMAGE_PS2 | RDC_SET_IMAGE_SMB, TRUE, FALSE, RDC_SET_RESTART },
+#ifndef USB_WDM
+    { RDC_SET_SmbOwnedCount, L"SmbOwnedCount", RDC_SET_SmbOwnedCount_MIN, RDC_SET_SmbOwnedCount_MAX, RDC_SET_SmbOwnedCount_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned0, L"SmbOwned0", RDC_SET_SmbOwned0_MIN, RDC_SET_SmbOwned0_MAX, RDC_SET_SmbOwned0_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned1, L"SmbOwned1", RDC_SET_SmbOwned1_MIN, RDC_SET_SmbOwned1_MAX, RDC_SET_SmbOwned1_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned2, L"SmbOwned2", RDC_SET_SmbOwned2_MIN, RDC_SET_SmbOwned2_MAX, RDC_SET_SmbOwned2_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned3, L"SmbOwned3", RDC_SET_SmbOwned3_MIN, RDC_SET_SmbOwned3_MAX, RDC_SET_SmbOwned3_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned4, L"SmbOwned4", RDC_SET_SmbOwned4_MIN, RDC_SET_SmbOwned4_MAX, RDC_SET_SmbOwned4_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned5, L"SmbOwned5", RDC_SET_SmbOwned5_MIN, RDC_SET_SmbOwned5_MAX, RDC_SET_SmbOwned5_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned6, L"SmbOwned6", RDC_SET_SmbOwned6_MIN, RDC_SET_SmbOwned6_MAX, RDC_SET_SmbOwned6_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_SmbOwned7, L"SmbOwned7", RDC_SET_SmbOwned7_MIN, RDC_SET_SmbOwned7_MAX, RDC_SET_SmbOwned7_DEFAULT, RDC_SET_IMAGE_SMB, FALSE, TRUE, RDC_SET_RESTART },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchHoldTime, L"TouchHoldTime", RDC_SET_TouchHoldTime_MIN, RDC_SET_TouchHoldTime_MAX, RDC_SET_TouchHoldTime_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchHoldTime, L"TouchHoldTime", RDC_SET_TouchHoldTime_MIN, RDC_SET_TouchHoldTime_MAX, RDC_SET_TouchHoldTime_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, TRUE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchTwoFingerTapTime, L"TouchTwoFingerTapTime", RDC_SET_TouchTwoFingerTapTime_MIN, RDC_SET_TouchTwoFingerTapTime_MAX, RDC_SET_TouchTwoFingerTapTime_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchTwoFingerTapTime, L"TouchTwoFingerTapTime", RDC_SET_TouchTwoFingerTapTime_MIN, RDC_SET_TouchTwoFingerTapTime_MAX, RDC_SET_TouchTwoFingerTapTime_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchDoubleTapTime, L"TouchDoubleTapTime", RDC_SET_TouchDoubleTapTime_MIN, RDC_SET_TouchDoubleTapTime_MAX, RDC_SET_TouchDoubleTapTime_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchDoubleTapTime, L"TouchDoubleTapTime", RDC_SET_TouchDoubleTapTime_MIN, RDC_SET_TouchDoubleTapTime_MAX, RDC_SET_TouchDoubleTapTime_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchTapSlop, L"TouchTapSlop", RDC_SET_TouchTapSlop_MIN, RDC_SET_TouchTapSlop_MAX, RDC_SET_TouchTapSlop_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchTapSlop, L"TouchTapSlop", RDC_SET_TouchTapSlop_MIN, RDC_SET_TouchTapSlop_MAX, RDC_SET_TouchTapSlop_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchDoubleTapSlop, L"TouchDoubleTapSlop", RDC_SET_TouchDoubleTapSlop_MIN, RDC_SET_TouchDoubleTapSlop_MAX, RDC_SET_TouchDoubleTapSlop_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchDoubleTapSlop, L"TouchDoubleTapSlop", RDC_SET_TouchDoubleTapSlop_MIN, RDC_SET_TouchDoubleTapSlop_MAX, RDC_SET_TouchDoubleTapSlop_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchScrollStep, L"TouchScrollStep", RDC_SET_TouchScrollStep_MIN, RDC_SET_TouchScrollStep_MAX, RDC_SET_TouchScrollStep_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchScrollStep, L"TouchScrollStep", RDC_SET_TouchScrollStep_MIN, RDC_SET_TouchScrollStep_MAX, RDC_SET_TouchScrollStep_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchZoomStep, L"TouchZoomStep", RDC_SET_TouchZoomStep_MIN, RDC_SET_TouchZoomStep_MAX, RDC_SET_TouchZoomStep_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchZoomStep, L"TouchZoomStep", RDC_SET_TouchZoomStep_MIN, RDC_SET_TouchZoomStep_MAX, RDC_SET_TouchZoomStep_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchRotation, L"TouchRotation", RDC_SET_TouchRotation_MIN, RDC_SET_TouchRotation_MAX, RDC_SET_TouchRotation_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchRotation, L"TouchRotation", RDC_SET_TouchRotation_MIN, RDC_SET_TouchRotation_MAX, RDC_SET_TouchRotation_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchSwapXY, L"TouchSwapXY", RDC_SET_TouchSwapXY_MIN, RDC_SET_TouchSwapXY_MAX, RDC_SET_TouchSwapXY_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchSwapXY, L"TouchSwapXY", RDC_SET_TouchSwapXY_MIN, RDC_SET_TouchSwapXY_MAX, RDC_SET_TouchSwapXY_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchInvertX, L"TouchInvertX", RDC_SET_TouchInvertX_MIN, RDC_SET_TouchInvertX_MAX, RDC_SET_TouchInvertX_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchInvertX, L"TouchInvertX", RDC_SET_TouchInvertX_MIN, RDC_SET_TouchInvertX_MAX, RDC_SET_TouchInvertX_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchInvertY, L"TouchInvertY", RDC_SET_TouchInvertY_MIN, RDC_SET_TouchInvertY_MAX, RDC_SET_TouchInvertY_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchInvertY, L"TouchInvertY", RDC_SET_TouchInvertY_MIN, RDC_SET_TouchInvertY_MAX, RDC_SET_TouchInvertY_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchXMin, L"TouchXMin", RDC_SET_TouchXMin_MIN, RDC_SET_TouchXMin_MAX, RDC_SET_TouchXMin_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchXMin, L"TouchXMin", RDC_SET_TouchXMin_MIN, RDC_SET_TouchXMin_MAX, RDC_SET_TouchXMin_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchXMax, L"TouchXMax", RDC_SET_TouchXMax_MIN, RDC_SET_TouchXMax_MAX, RDC_SET_TouchXMax_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchXMax, L"TouchXMax", RDC_SET_TouchXMax_MIN, RDC_SET_TouchXMax_MAX, RDC_SET_TouchXMax_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchYMin, L"TouchYMin", RDC_SET_TouchYMin_MIN, RDC_SET_TouchYMin_MAX, RDC_SET_TouchYMin_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchYMin, L"TouchYMin", RDC_SET_TouchYMin_MIN, RDC_SET_TouchYMin_MAX, RDC_SET_TouchYMin_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchYMax, L"TouchYMax", RDC_SET_TouchYMax_MIN, RDC_SET_TouchYMax_MAX, RDC_SET_TouchYMax_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchYMax, L"TouchYMax", RDC_SET_TouchYMax_MIN, RDC_SET_TouchYMax_MAX, RDC_SET_TouchYMax_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchHold, L"TouchHold", RDC_SET_TouchHold_MIN, RDC_SET_TouchHold_MAX, RDC_SET_TouchHold_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchHold, L"TouchHold", RDC_SET_TouchHold_MIN, RDC_SET_TouchHold_MAX, RDC_SET_TouchHold_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchTwoFingerTap, L"TouchTwoFingerTap", RDC_SET_TouchTwoFingerTap_MIN, RDC_SET_TouchTwoFingerTap_MAX, RDC_SET_TouchTwoFingerTap_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchTwoFingerTap, L"TouchTwoFingerTap", RDC_SET_TouchTwoFingerTap_MIN, RDC_SET_TouchTwoFingerTap_MAX, RDC_SET_TouchTwoFingerTap_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchTwoFingerScroll, L"TouchTwoFingerScroll", RDC_SET_TouchTwoFingerScroll_MIN, RDC_SET_TouchTwoFingerScroll_MAX, RDC_SET_TouchTwoFingerScroll_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchTwoFingerScroll, L"TouchTwoFingerScroll", RDC_SET_TouchTwoFingerScroll_MIN, RDC_SET_TouchTwoFingerScroll_MAX, RDC_SET_TouchTwoFingerScroll_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchPinchZoom, L"TouchPinchZoom", RDC_SET_TouchPinchZoom_MIN, RDC_SET_TouchPinchZoom_MAX, RDC_SET_TouchPinchZoom_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchPinchZoom, L"TouchPinchZoom", RDC_SET_TouchPinchZoom_MIN, RDC_SET_TouchPinchZoom_MAX, RDC_SET_TouchPinchZoom_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchNaturalScroll, L"TouchNaturalScroll", RDC_SET_TouchNaturalScroll_MIN, RDC_SET_TouchNaturalScroll_MAX, RDC_SET_TouchNaturalScroll_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchNaturalScroll, L"TouchNaturalScroll", RDC_SET_TouchNaturalScroll_MIN, RDC_SET_TouchNaturalScroll_MAX, RDC_SET_TouchNaturalScroll_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchHorizontalScroll, L"TouchHorizontalScroll", RDC_SET_TouchHorizontalScroll_MIN, RDC_SET_TouchHorizontalScroll_MAX, RDC_SET_TouchHorizontalScroll_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchHorizontalScroll, L"TouchHorizontalScroll", RDC_SET_TouchHorizontalScroll_MIN, RDC_SET_TouchHorizontalScroll_MAX, RDC_SET_TouchHorizontalScroll_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchDoubleTapSnap, L"TouchDoubleTapSnap", RDC_SET_TouchDoubleTapSnap_MIN, RDC_SET_TouchDoubleTapSnap_MAX, RDC_SET_TouchDoubleTapSnap_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchDoubleTapSnap, L"TouchDoubleTapSnap", RDC_SET_TouchDoubleTapSnap_MIN, RDC_SET_TouchDoubleTapSnap_MAX, RDC_SET_TouchDoubleTapSnap_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchPenHold, L"TouchPenHold", RDC_SET_TouchPenHold_MIN, RDC_SET_TouchPenHold_MAX, RDC_SET_TouchPenHold_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchPenHold, L"TouchPenHold", RDC_SET_TouchPenHold_MIN, RDC_SET_TouchPenHold_MAX, RDC_SET_TouchPenHold_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchMultiFinger, L"TouchMultiFinger", RDC_SET_TouchMultiFinger_MIN, RDC_SET_TouchMultiFinger_MAX, RDC_SET_TouchMultiFinger_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchMultiFinger, L"TouchMultiFinger", RDC_SET_TouchMultiFinger_MIN, RDC_SET_TouchMultiFinger_MAX, RDC_SET_TouchMultiFinger_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchThreeFingerTap, L"TouchThreeFingerTap", RDC_SET_TouchThreeFingerTap_MIN, RDC_SET_TouchThreeFingerTap_MAX, RDC_SET_TouchThreeFingerTap_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchThreeFingerTap, L"TouchThreeFingerTap", RDC_SET_TouchThreeFingerTap_MIN, RDC_SET_TouchThreeFingerTap_MAX, RDC_SET_TouchThreeFingerTap_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchThreeFingerLeft, L"TouchThreeFingerLeft", RDC_SET_TouchThreeFingerLeft_MIN, RDC_SET_TouchThreeFingerLeft_MAX, RDC_SET_TouchThreeFingerLeft_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchThreeFingerLeft, L"TouchThreeFingerLeft", RDC_SET_TouchThreeFingerLeft_MIN, RDC_SET_TouchThreeFingerLeft_MAX, RDC_SET_TouchThreeFingerLeft_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchThreeFingerRight, L"TouchThreeFingerRight", RDC_SET_TouchThreeFingerRight_MIN, RDC_SET_TouchThreeFingerRight_MAX, RDC_SET_TouchThreeFingerRight_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchThreeFingerRight, L"TouchThreeFingerRight", RDC_SET_TouchThreeFingerRight_MIN, RDC_SET_TouchThreeFingerRight_MAX, RDC_SET_TouchThreeFingerRight_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchThreeFingerUp, L"TouchThreeFingerUp", RDC_SET_TouchThreeFingerUp_MIN, RDC_SET_TouchThreeFingerUp_MAX, RDC_SET_TouchThreeFingerUp_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchThreeFingerUp, L"TouchThreeFingerUp", RDC_SET_TouchThreeFingerUp_MIN, RDC_SET_TouchThreeFingerUp_MAX, RDC_SET_TouchThreeFingerUp_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchThreeFingerDown, L"TouchThreeFingerDown", RDC_SET_TouchThreeFingerDown_MIN, RDC_SET_TouchThreeFingerDown_MAX, RDC_SET_TouchThreeFingerDown_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchThreeFingerDown, L"TouchThreeFingerDown", RDC_SET_TouchThreeFingerDown_MIN, RDC_SET_TouchThreeFingerDown_MAX, RDC_SET_TouchThreeFingerDown_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchFourFingerTap, L"TouchFourFingerTap", RDC_SET_TouchFourFingerTap_MIN, RDC_SET_TouchFourFingerTap_MAX, RDC_SET_TouchFourFingerTap_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchFourFingerTap, L"TouchFourFingerTap", RDC_SET_TouchFourFingerTap_MIN, RDC_SET_TouchFourFingerTap_MAX, RDC_SET_TouchFourFingerTap_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchFourFingerLeft, L"TouchFourFingerLeft", RDC_SET_TouchFourFingerLeft_MIN, RDC_SET_TouchFourFingerLeft_MAX, RDC_SET_TouchFourFingerLeft_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchFourFingerLeft, L"TouchFourFingerLeft", RDC_SET_TouchFourFingerLeft_MIN, RDC_SET_TouchFourFingerLeft_MAX, RDC_SET_TouchFourFingerLeft_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchFourFingerRight, L"TouchFourFingerRight", RDC_SET_TouchFourFingerRight_MIN, RDC_SET_TouchFourFingerRight_MAX, RDC_SET_TouchFourFingerRight_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchFourFingerRight, L"TouchFourFingerRight", RDC_SET_TouchFourFingerRight_MIN, RDC_SET_TouchFourFingerRight_MAX, RDC_SET_TouchFourFingerRight_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchFourFingerUp, L"TouchFourFingerUp", RDC_SET_TouchFourFingerUp_MIN, RDC_SET_TouchFourFingerUp_MAX, RDC_SET_TouchFourFingerUp_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchFourFingerUp, L"TouchFourFingerUp", RDC_SET_TouchFourFingerUp_MIN, RDC_SET_TouchFourFingerUp_MAX, RDC_SET_TouchFourFingerUp_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchFourFingerDown, L"TouchFourFingerDown", RDC_SET_TouchFourFingerDown_MIN, RDC_SET_TouchFourFingerDown_MAX, RDC_SET_TouchFourFingerDown_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchFourFingerDown, L"TouchFourFingerDown", RDC_SET_TouchFourFingerDown_MIN, RDC_SET_TouchFourFingerDown_MAX, RDC_SET_TouchFourFingerDown_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchNative, L"TouchNative", RDC_SET_TouchNative_MIN, RDC_SET_TouchNative_MAX, RDC_SET_TouchNative_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchZoomCtrlHold, L"TouchZoomCtrlHold", RDC_SET_TouchZoomCtrlHold_MIN, RDC_SET_TouchZoomCtrlHold_MAX, RDC_SET_TouchZoomCtrlHold_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchZoomCtrlHold, L"TouchZoomCtrlHold", RDC_SET_TouchZoomCtrlHold_MIN, RDC_SET_TouchZoomCtrlHold_MAX, RDC_SET_TouchZoomCtrlHold_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_NOW },
+#endif
+#ifndef USB_WDM
+    { RDC_SET_TouchEnable, L"TouchEnable", RDC_SET_TouchEnable_MIN, RDC_SET_TouchEnable_MAX, RDC_SET_TouchEnable_DEFAULT, RDC_SET_IMAGE_HIDI | RDC_SET_IMAGE_TSER, FALSE, FALSE, RDC_SET_RESTART },
+#endif
+#ifdef USB_WDM
+    { RDC_SET_TouchEnable, L"TouchEnable", RDC_SET_TouchEnable_MIN, RDC_SET_TouchEnable_MAX, RDC_SET_TouchEnable_DEFAULT, RDC_SET_IMAGE_HIDI, FALSE, FALSE, RDC_SET_RESTART },
+#endif
 };
 #endif
 

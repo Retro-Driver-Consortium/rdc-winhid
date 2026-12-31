@@ -8,6 +8,11 @@
 /* RDCHID.VXD owns capture and the fit (record 0013). */
 #define SER_CAL 1
 #include "vxdcal.h"
+#ifdef HID_LIVE
+#include "vxdlive.h"
+#include "calib.h"
+#include "../core/touch/core/twlive.h"
+#endif
 #include "rdchbind.h"
 #endif
 
@@ -185,6 +190,25 @@ static void cal_start(int rebind)
 }
 #endif
 
+#ifdef HID_LIVE
+static struct tw_live live_touch;
+
+static void live_seen(void *ctx, const struct tw_frame *frame)
+{
+    (void)ctx;
+    if (!RDCH_LIVE_ON(&rdch_live)) return;
+    tw_live_tool(&live_touch, frame->app, frame->n);
+    tw_live_frame(&live_touch, frame, plat_ms());
+}
+
+void sertouch_live(struct rdch_live_row *row, int active, rdch_u32 now)
+{
+    if (!serial.host) return;
+    row->max_contacts = 1;
+    tw_live_row(row, &live_touch, now, active, TouchHostEngine(serial.host), NULL);
+}
+#endif
+
 static void serial_output(void *ctx, const struct touchhost_event *event)
 {
     (void)ctx;
@@ -195,6 +219,11 @@ static void serial_output(void *ctx, const struct touchhost_event *event)
     if (!vxdcal_delivers(VXDCAL_SERIAL)) return;
 #endif
     if (event->kind == TOUCHHOST_POINTER) {
+#ifdef HID_LIVE
+        if (RDCH_LIVE_ON(&rdch_live))
+            rdch_live_pointer(&rdch_live, tw_live_sent(&live_touch), plat_ms(), event->data.pointer.buttons, 0, 0,
+                              event->data.pointer.wheel, event->data.pointer.hwheel);
+#endif
         plat_serial_mouse_abs(event->data.pointer.x, event->data.pointer.y,
                               event->data.pointer.wheel, event->data.pointer.hwheel,
                               event->data.pointer.buttons);
@@ -663,6 +692,9 @@ static void open_port(int from_check)
     }
 
     TouchHostInitFrames(host, &serial.cfg, serial_output, NULL);
+#ifdef HID_LIVE
+    TouchHostSetSeen(host, live_seen, NULL);
+#endif
     tw_ser_init(&serial.decoder, serial.proto);
     serial.setup = SER_SETUP_STATE;
     serial.open_number = number;
@@ -1246,11 +1278,15 @@ static u32 reload_settings(void)
     return 0;
 }
 
+/* 0: not now, below 0: the settings could not be read. */
 int sertouch_reload(void)
 {
     u32 result = reload_settings();
 
-    if (result == SER_ERROR_READ_FAULT) log_settings_read_fault();
+    if (result == SER_ERROR_READ_FAULT) {
+        log_settings_read_fault();
+        return -1;
+    }
     return result != SER_ERROR_NOT_READY;
 }
 

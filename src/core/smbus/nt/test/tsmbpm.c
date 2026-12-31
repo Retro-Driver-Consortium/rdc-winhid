@@ -18,6 +18,7 @@
 #define RDC_NT_STATUS
 #include "smbtp.c"
 #undef RDC_NT_STATUS
+#include "../../../status/test/livestub.h"
 
 ULONG NtStatusConsoleEpoch(ULONG *Session)
 {
@@ -394,6 +395,7 @@ void WdmSmbPinchWheel(void *Host, SHORT Detents) { (void)Host; (void)Detents; }
 ULONG RdcGetConfig(const char *N, ULONG D) { return !strcmp(N, "TouchpadPinch") ? 1 : D; }
 #else
 ULONG RdcGetConfig(const char *N, ULONG D) { (void)N; return D; }
+volatile ULONG RdcSetSerial;
 void PtpInit(PTP_STATE *s, const HID_PTP_LAYOUT *l) { (void)s; (void)l; }
 void PtpReport(PTP_STATE *s, const UCHAR *r, ULONG l, void *m)
 {

@@ -5,8 +5,10 @@
    then the contacts are turned into mouse events:
      one finger moves the pointer, a short tap clicks (two fingers: right, three: middle);
      tap and touch again at once: the left button stays down while the finger moves (drag),
-     two quick taps: a double click;
+     two quick taps: a double click; with drag lock the button of a drag that moved stays
+     down for the tap time after the lift, and a finger that comes back drags on;
      two fingers moving up or down turn the wheel, sideways the horizontal wheel;
+     two fingers moving apart or together: Ctrl and the wheel, when that is switched on;
      three fingers swiping sideways: back (to the right) and forward (to the left);
      the pad's button clicks left, right with two fingers on the pad; separate buttons beside
      or below the pad (ptp_set_buttons) click as they are. */
@@ -15,6 +17,10 @@
 #endif
 #include "hidtrace.h"
 #include "ptpcfg.h"
+#include "ptpgain.h"
+#ifdef HID_LIVE
+#include "vxdlive.h"
+#endif
 
 #ifdef RDCH_DOS_MODULE
 /* This image serves only the I2C client's four device slots. */
@@ -90,16 +96,30 @@ struct ptp {
     u32 tapup;                  /* plat_ms() when the tap click ends */
     u8 dragging;                /* tap and drag: the left button is held for this touch */
     u8 dragmoved;               /* the drag has moved the pointer, though it may be back */
+    u8 locked;                  /* drag lock: the finger is up and the button still held */
+    u8 resumed;                 /* this drag goes on from such a hold */
+    u8 two;                     /* the last frame was one of two fingers that pinch or scroll */
+    u8 pinchmode;               /* 0 undecided, 1 scrolls, 2 pinches */
+    u8 ctrl;                    /* Ctrl is down for a pinch: 1 no wheel step yet, 2 one went out */
+    s32 dist, pinchsum, scrollsum, zoomacc;     /* micrometres */
+    int zoom;                   /* wheel steps that wait for Ctrl */
+    u32 zoom_ms;                /* since when they wait */
+    u32 ctrl_ms;                /* plat_ms() of the last of them */
     u8 swiped;                  /* back / forward given for this touch */
     s32 swx;                    /* three-finger sideways travel of this touch, micrometres */
+    struct ptp_cfg cfg;         /* the settings this touch began with */
     void (*sink)(void *, int, int, int, int, int, int);
     void *sink_ctx;
     void (*out)(int dx, int dy, int dz, int dw, int buttons);
+#ifdef HID_LIVE
+    struct rdch_live_data live;
+#endif
 };
 
 static struct ptp ptps[MAXPTP];
 
 struct ptp_cfg ptp_cfg = PTP_CFG_DEFAULTS;
+int (*ptp_ctrl)(int what);
 
 /* A speed setting over counts made at 100 percent: 'whole' of them and the remainder
    'part' of 'range'. At 100 percent the counts go out as they are. Nothing here can
@@ -119,6 +139,40 @@ static s32 scaled(s32 whole, s32 part, s32 range, u32 percent, s32 *acc, s32 *fr
     out = *acc / 100;
     *acc -= out * 100;
     return out;
+}
+
+/* The same at a speed that changes from report to report, in thousandths. 'was' is the
+   remainder before this report's motion. */
+static s32 gained(s32 whole, s32 was, s32 part, s32 range, u32 permille, s32 *acc)
+{
+    s32 out;
+
+    while (range > 90000L) {
+        range >>= 4;
+        part /= 16;
+        was /= 16;
+    }
+    *acc += whole * (s32)permille + part * (s32)permille / range - was * (s32)permille / range;
+    out = *acc / 1000;
+    *acc -= out * 1000;
+    return out;
+}
+
+/* The finger's speed in counts of a 1600 count wide pad, 33 at most. Both axes by the
+   pad's width, as the NT engine takes them. */
+static u32 finger_counts(s32 dx, s32 dy, s32 range, u32 speed)
+{
+    u32 x = (u32)(dx < 0 ? -dx : dx), y = (u32)(dy < 0 ? -dy : dy), r = (u32)range, v;
+
+    while (r > 1000000UL) {
+        r >>= 4;
+        x >>= 4;
+        y >>= 4;
+    }
+    if (x > r / 4 || y > r / 4) return 33;      /* at the lowest speed too */
+    speed *= 16;
+    v = x * speed / r + y * speed / r + (x * speed % r + y * speed % r >= r);
+    return v > 33 ? 33 : v;
 }
 
 static s32 bits(const u8 *d, u32 len, const struct pfield *f)
@@ -384,9 +438,13 @@ void ptp_set_sink(struct ptp *p, void (*sink)(void *, int, int, int, int, int, i
     p->sink_ctx = ctx;
 }
 
+static void ctrl_up(struct ptp *p);
+
 void ptp_free(struct ptp *p)
 {
-    if (p) p->used = 0;
+    if (!p) return;
+    ctrl_up(p);
+    p->used = 0;
 }
 
 /* feature report 'which' (0: input mode = touchpad, 1: surface and button reporting on);
@@ -431,6 +489,18 @@ static s32 to_um(struct ptp *p, s32 d, int y)
     return d * (s32)((y ? p->yum : p->xum) / 10) / (y ? p->yrange : p->xrange) * 10;
 }
 
+/* the same for a distance as long as the pad; to_um is for the motion of one report */
+static s32 length_um(s32 d, s32 range, u32 um)
+{
+    if (d < 0) d = -d;
+    while (range > 50000L) {
+        range >>= 4;
+        d >>= 4;
+    }
+    if (d > range) d = range;
+    return d * (s32)(um / 10) / range * 10;
+}
+
 static int cur_buttons(struct ptp *p)
 {
     return p->btnheld | (p->tapup ? p->tapbtn : 0) | (p->dragging ? 1 : 0);
@@ -440,8 +510,62 @@ static void emit(struct ptp *p, s32 dx, s32 dy, int dz, int dw)
 {
     int b = cur_buttons(p);
     p->lastb = b;
+#ifdef HID_LIVE
+    if (RDCH_LIVE_ON(&rdch_live))
+        rdch_live_pointer(&rdch_live, &p->live, plat_ms(), (rdch_u32)b, dx, dy, dz, dw);
+#endif
     if (p->sink) p->sink(p->sink_ctx, 0, (int)dx, (int)dy, dz, dw, b);
     else p->out((int)dx, (int)dy, dz, dw, b);
+}
+
+static int ctrl_pads;           /* one key for all pads: the last one lets it go */
+
+/* A PS/2 pad's report can interrupt another pad: the count and the key go together. */
+static void ctrl_up(struct ptp *p)
+{
+    u32 f = irq_save();
+
+    p->zoom = 0;
+    if (p->ctrl) {
+        p->ctrl = 0;
+        if (!--ctrl_pads && ptp_ctrl) ptp_ctrl(PTP_CTRL_UP);
+    }
+    irq_restore(f);
+}
+
+static int ctrl_down(struct ptp *p)
+{
+    u32 f = irq_save();
+    int taken = ctrl_pads || ptp_ctrl(PTP_CTRL_DOWN);
+
+    if (taken) {
+        ctrl_pads++;
+        p->ctrl = 1;
+    }
+    irq_restore(f);
+    return taken;
+}
+
+/* The wheel steps of a pinch, once Ctrl has arrived: the key and the wheel go two ways. */
+static void zoom_out(struct ptp *p)
+{
+    int zoom = p->zoom;
+
+    if (!zoom) return;
+    if (plat_ms() - p->zoom_ms >= PTP_CTRL_MS) {    /* too late for these fingers */
+        p->zoom = 0;
+        if (p->ctrl != 2) ctrl_up(p);               /* else it stays for the step that went out */
+        return;
+    }
+    if (!p->ctrl && !ctrl_down(p)) {
+        p->zoom = 0;
+        return;
+    }
+    if (ptp_ctrl(PTP_CTRL_WAITS)) return;
+    p->zoom = 0;
+    p->ctrl = 2;
+    p->ctrl_ms = plat_ms();
+    emit(p, 0, 0, zoom, 0);             /* fingers apart: the wheel turns away from the user */
 }
 
 #ifdef RDCH_DOS_RESIDENT
@@ -474,6 +598,7 @@ void ptp_cancel_tap(struct ptp *p)
 
 void ptp_release_buttons(struct ptp *p)
 {
+    ctrl_up(p);
     p->tapup = 0;
     p->dragging = 0;
     p->btnheld = 0;
@@ -484,6 +609,8 @@ void ptp_release_buttons(struct ptp *p)
    physical buttons. The next frame reconciles the published buttons. */
 void ptp_reset_touch(struct ptp *p)
 {
+    ctrl_up(p);
+    p->two = 0;
     p->ncur = p->nprev = 0;
     p->expect = 0;
     p->seen = 0;
@@ -517,6 +644,50 @@ static int in_buttons(const struct ptp *p, const struct contact *c)
     return c->y - p->ymin >= p->yrange - (p->yrange / 100 * 18 + p->yrange % 100 * 18 / 100);
 }
 
+/* Two fingers: a pinch or a scroll, whichever they did more of first, with the NT engine's
+   limits. 0: this report gives no wheel, 1: its motion counts for a scroll that is not yet
+   decided, 2: it scrolls. */
+static int two_fingers(struct ptp *p, int known, s32 ux, s32 uy)
+{
+    const struct contact *c = p->cur;
+    s32 d, dz;
+
+    if (!p->cfg.pinch || !ptp_ctrl) return p->cfg.scroll ? 2 : 0;
+    d = length_um(c[0].x - c[1].x, p->xrange, p->xum) + length_um(c[0].y - c[1].y, p->yrange, p->yum);
+    dz = d - p->dist;
+    p->dist = d;
+    if (!p->two || !known) {
+        p->pinchmode = 0;
+        p->pinchsum = p->scrollsum = p->zoomacc = 0;
+        p->sx = p->sy = 0;
+        p->two = 1;
+        return 0;
+    }
+    if (!p->pinchmode) {
+        s32 sum;
+
+        p->pinchsum += dz;
+        p->scrollsum += (ux < 0 ? -ux : ux) + (uy < 0 ? -uy : uy);
+        sum = p->pinchsum < 0 ? -p->pinchsum : p->pinchsum;
+        if (sum > PTP_PINCH_MM10 * 100L && sum > p->scrollsum) {
+            p->pinchmode = 2;
+            p->zoomacc = p->pinchsum - dz;
+        } else if (p->scrollsum > PTP_PAN_MM10 * 100L) {
+            p->pinchmode = 1;
+        }
+    }
+    if (p->pinchmode == 2) {
+        p->zoomacc += dz;
+        if (!p->zoom) p->zoom_ms = plat_ms();
+        p->zoom += (int)(p->zoomacc / (PTP_ZOOM_MM10 * 100L));
+        p->zoomacc %= PTP_ZOOM_MM10 * 100L;
+        p->clicked = 1;
+        return 0;
+    }
+    if (!p->cfg.scroll) return 0;
+    return p->pinchmode ? 2 : 1;
+}
+
 static void frame(struct ptp *p)
 {
     struct contact *c = p->cur;
@@ -524,7 +695,10 @@ static void frame(struct ptp *p)
     s32 mx = 0, my = 0, bx = 0, by = 0, best = -1;
     u32 now = p->scan.off >= 0 ? p->devms : plat_ms();   /* reports may arrive in bursts */
     s32 dx = 0, dy = 0;
-    int dz = 0, dw = 0, point;
+    int dz = 0, dw = 0, point, wheel = 0, still;
+
+    /* Changed settings begin with a touch, never in one (record 0048, section 4). */
+    if (!p->nprev && !p->btnheld && !p->tapup && !p->dragging) p->cfg = ptp_cfg;
     /* movement of the contacts that were there before (bx, by: the one that moved most) */
     for (i = 0; i < n && i < MAXCONTACT; i++)
         for (k = 0; k < p->nprev; k++)
@@ -575,10 +749,14 @@ static void frame(struct ptp *p)
            that touch's: two fingers can give a left click too, which only ends here) */
         if (p->tapup && p->tapbtn == 1) {
             p->tapup = 0;
-            p->dragmoved = 0;
-            if (n == 1 && p->maxn < 2 && ptp_cfg.tapdrag) p->dragging = 1;
-            else emit(p, 0, 0, 0, 0);   /* more fingers, or no tap and drag: the click ends now */
+            p->dragmoved = p->resumed = 0;
+            if (n == 1 && p->maxn < 2 && p->cfg.tapdrag) {
+                p->dragging = 1;
+                p->dragmoved = p->resumed = p->locked;
+            } else emit(p, 0, 0, 0, 0);   /* more fingers, or no tap and drag: the click ends now */
         }
+        p->locked = 0;
+        ctrl_up(p);
         p->swiped = 0;
         p->swx = 0;
         p->t_down = now;
@@ -596,6 +774,10 @@ static void frame(struct ptp *p)
         p->sx = p->sy = 0;
         p->acc[2] = p->acc[3] = p->frac[2] = p->frac[3] = 0;
     }
+    if (point || n != 2) p->two = 0;
+    else wheel = two_fingers(p, matched == 2, matched ? to_um(p, mx / matched, 0) : 0,
+                             matched ? to_um(p, my / matched, 1) : 0);
+    if (p->curbtn) ctrl_up(p);                      /* a click is no Ctrl and click */
     if (matched) {
         s32 ux = to_um(p, mx / matched, 0), uy = to_um(p, my / matched, 1);
         u32 dist;
@@ -607,15 +789,24 @@ static void frame(struct ptp *p)
         if (dist > p->travel) p->travel = dist;
         /* exact: remainders kept in units times the scale */
         if (point) {
+            s32 rx = p->rx, ry = p->ry;
             p->rx += bx * p->kx;
             p->ry += by * p->ky;
             dx = p->rx / p->xrange;
             dy = p->ry / p->yrange;
             p->rx -= dx * p->xrange;
             p->ry -= dy * p->yrange;
-            dx = scaled(dx, p->rx, p->xrange, ptp_cfg.speed, &p->acc[0], &p->frac[0]);
-            dy = scaled(dy, p->ry, p->yrange, ptp_cfg.speed, &p->acc[1], &p->frac[1]);
-        } else if (n >= 3 && ptp_cfg.swipe) {
+            if (p->cfg.accel) {
+                u32 gain = finger_counts(bx, by, p->xrange, p->cfg.speed);
+
+                gain = p->cfg.speed * PTP_GAIN(gain) / 10;
+                dx = gained(dx, rx, p->rx, p->xrange, gain, &p->acc[0]);
+                dy = gained(dy, ry, p->ry, p->yrange, gain, &p->acc[1]);
+            } else {
+                dx = scaled(dx, p->rx, p->xrange, p->cfg.speed, &p->acc[0], &p->frac[0]);
+                dy = scaled(dy, p->ry, p->yrange, p->cfg.speed, &p->acc[1], &p->frac[1]);
+            }
+        } else if (n >= 3 && p->cfg.swipe) {
             /* three fingers sideways: back / forward once per touch */
             p->swx += ux;
             if (!p->swiped && (p->swx > SWIPE_UM || p->swx < -SWIPE_UM)) {
@@ -625,19 +816,21 @@ static void frame(struct ptp *p)
                 if (!p->tapup) p->tapup = 1;
                 HID_LOG_DEBUG2(RDCH_LEVEL_DIAG, (HID_LOG_BUFFER "ptp: three-finger swipe, button %d\n", p->tapbtn));
             }
-        } else if (n == 2 && ptp_cfg.scroll) {
-            s32 ux16 = p->xrange * 16, uy16 = p->yrange * 16;
+        } else if (n == 2 && wheel) {
             p->sx += mx / matched * p->nx;
             p->sy += my / matched * p->ny;
+        }
+        if (n == 2 && !point && wheel == 2) {
+            s32 ux16 = p->xrange * 16, uy16 = p->yrange * 16;
             /* fingers down: the page goes down (wheel towards the user) */
             dz = -(int)(p->sy / uy16);
             dw = (int)(p->sx / ux16);
             p->sy += dz * uy16;
             p->sx -= dw * ux16;
             /* the wheel counts towards the user: its remainder is -sy */
-            dz = (int)scaled(dz, -(p->sy / 16), p->yrange, ptp_cfg.scroll_speed, &p->acc[2], &p->frac[2]);
-            dw = (int)scaled(dw, p->sx / 16, p->xrange, ptp_cfg.scroll_speed, &p->acc[3], &p->frac[3]);
-            if (ptp_cfg.scroll == 1) {              /* natural: the content follows */
+            dz = (int)scaled(dz, -(p->sy / 16), p->yrange, p->cfg.scroll_speed, &p->acc[2], &p->frac[2]);
+            dw = (int)scaled(dw, p->sx / 16, p->xrange, p->cfg.scroll_speed, &p->acc[3], &p->frac[3]);
+            if (p->cfg.scroll == 1) {              /* natural: the content follows */
                 dz = -dz;
                 dw = -dw;
             }
@@ -663,9 +856,9 @@ static void frame(struct ptp *p)
                 if (c[i].x - p->xmin >= p->xrange / 2) right = 1;
             }
         if (area && !(p->curbtn & 6) && has_area(p))
-            p->btnheld = right && ptp_cfg.corner_right ? 2 : 1;
+            p->btnheld = right && p->cfg.corner_right ? 2 : 1;
         else
-            p->btnheld = (p->curbtn & 2) || (up >= 2 && ptp_cfg.two_right) ? 2 : (p->curbtn & 4) ? 4 : 1;
+            p->btnheld = (p->curbtn & 2) || (up >= 2 && p->cfg.two_right) ? 2 : (p->curbtn & 4) ? 4 : 1;
         p->clicked = 1;
         HID_LOG_DEBUG2(RDCH_LEVEL_DIAG, (HID_LOG_BUFFER "ptp: pad button, button %d\n", p->btnheld));
     }
@@ -674,8 +867,8 @@ static void frame(struct ptp *p)
         HID_LOG_DEBUG2(RDCH_LEVEL_DIAG, (HID_LOG_BUFFER "ptp: pad button up, %d contact(s)\n", n));
     }
     /* tap: short touch without travel and without the pad button */
-    if (ptp_cfg.tap && !n && p->nprev && now - p->t_down < ptp_cfg.tap_ms && p->travel < TAP_UM && !p->clicked && !p->curbtn &&
-        !p->swiped) {
+    still = p->cfg.tap && now - p->t_down < p->cfg.tap_ms && p->travel < TAP_UM;
+    if (still && !n && p->nprev && !p->clicked && !p->curbtn && !p->swiped && !(p->dragging && p->resumed)) {
         if (p->dragging) {
             /* the second tap of a double tap: release, then the second click */
             p->dragging = 0;
@@ -683,15 +876,22 @@ static void frame(struct ptp *p)
             p->tapbtn = 1;
             p->tapup = plat_ms() + CLICK_MS;
         } else {
-            p->tapbtn = p->maxn >= 3 ? 4 : p->maxn == 2 && ptp_cfg.two_right ? 2 : 1;
+            p->tapbtn = p->maxn >= 3 ? 4 : p->maxn == 2 && p->cfg.two_right ? 2 : 1;
             /* a single tap holds its click a little longer: a touch meanwhile drags */
-            p->tapup = plat_ms() + (p->maxn == 1 && ptp_cfg.tapdrag ? ptp_cfg.drag_ms : CLICK_MS);   /* ptp_tick ends it */
+            p->tapup = plat_ms() + (p->maxn == 1 && p->cfg.tapdrag ? p->cfg.drag_ms : CLICK_MS);   /* ptp_tick ends it */
         }
         if (!p->tapup) p->tapup = 1;
         HID_LOG_DEBUG2(RDCH_LEVEL_DIAG, (HID_LOG_BUFFER "ptp: tap, button %d\n", p->tapbtn));
     }
     if (!n && p->nprev && p->dragging) {
         p->dragging = 0;                            /* drag ends with the touch */
+        /* or a moment later with drag lock, when it moved; a tap then only drops it */
+        if (p->cfg.draglock && p->maxn < 2 && !still && (p->resumed || p->travel >= TAP_UM)) {
+            p->locked = 1;
+            p->tapbtn = 1;
+            p->tapup = plat_ms() + p->cfg.tap_ms;
+            if (!p->tapup) p->tapup = 1;
+        }
         HID_LOG_DEBUG2(RDCH_LEVEL_DIAG, (HID_LOG_BUFFER "ptp: drag ends\n"));
     }
     if (dz || dw) HID_LOG_DEBUG2(RDCH_LEVEL_DIAG, (HID_LOG_BUFFER "ptp: wheel %d %d\n", dz, dw));
@@ -704,8 +904,12 @@ static void frame(struct ptp *p)
        pad, separate buttons) must not wait for the next motion */
     if (dx || dy || dz || dw || p->tapup || n != p->nprev || p->curbtn || cur_buttons(p) != p->lastb)
         emit(p, dx, dy, dz, dw);
+    zoom_out(p);
     memcpy(p->prev, c, sizeof(p->cur));
     p->nprev = n;
+#ifdef HID_LIVE
+    if (RDCH_LIVE_ON(&rdch_live)) rdch_live_touch(&rdch_live, &p->live, plat_ms(), (rdch_u32)n);
+#endif
 }
 
 #if defined(PKG_HID) || defined(TEST_VXD_ENTRY)
@@ -786,9 +990,19 @@ int ptp_input_checked(struct ptp *p, const u8 *r, u32 len)
 }
 #endif
 
+/* Changed settings wait for a touch, a click or a drag to end (record 0048). */
+int ptp_settings_wait(void)
+{
+    int i;
+
+    for (i = 0; i < MAXPTP; i++)
+        if (ptps[i].used && (ptps[i].nprev || ptps[i].btnheld || ptps[i].tapup || ptps[i].dragging)) return 1;
+    return 0;
+}
+
 int ptp_pending(const struct ptp *p)
 {
-    return p && p->tapup != 0;
+    return p && (p->tapup != 0 || p->ctrl);
 }
 
 /* tap clicks end a moment later (PS/2 touchpads report at interrupt time: interrupts off) */
@@ -799,7 +1013,14 @@ void ptp_tick(void)
     for (i = 0; i < MAXPTP; i++) {
         struct ptp *p = &ptps[i];
         u32 f;
-        if (!p->used || !p->tapup || (s32)(now - p->tapup) < 0) continue;
+        if (!p->used) continue;
+        if (p->ctrl) {
+            f = irq_save();
+            if (p->ctrl) zoom_out(p);
+            if (p->ctrl && !p->zoom && plat_ms() - p->ctrl_ms >= PTP_CTRL_9X_MS) ctrl_up(p);
+            irq_restore(f);
+        }
+        if (!p->tapup || (s32)(now - p->tapup) < 0) continue;
         f = irq_save();
         if (p->tapup && (s32)(now - p->tapup) >= 0) {
             p->tapup = 0;
@@ -867,3 +1088,37 @@ void ptp_contacts(struct ptp *p, const struct ptp_contact *c, int n, int buttons
     p->curbtn = (u8)(buttons & 7);
     frame(p);
 }
+
+#ifdef HID_LIVE
+void ptp_live(const struct ptp *p, struct rdch_live_row *row, int active, rdch_u32 now)
+{
+    int i, k;
+
+    rdch_live_fill(row, &rdch_live, &p->live, now);
+    row->x_min = p->xmin;
+    row->x_max = p->xmin + p->xrange;
+    row->y_min = p->ymin;
+    row->y_max = p->ymin + p->yrange;
+    row->flags |= RDCH_LV_S_RANGE | RDCH_LV_S_CONTACTS | RDCH_LV_S_HW_BUTTONS;
+    if (has_area(p)) row->flags |= RDCH_LV_S_CLICKPAD;
+    row->hw_buttons = p->curbtn;
+    row->max_contacts = (rdch_u16)(p->nslot ? p->nslot : MAXCONTACT);
+    row->width_mm10 = (rdch_u16)(p->xum / 100);
+    row->height_mm10 = (rdch_u16)(p->yum / 100);
+    if (!active) return;
+    for (i = 0; i < p->nprev; i++) {
+        const struct contact *c = &p->prev[i];
+
+        ++row->fingers;
+        /* A pad that only counts names one place for each finger. */
+        for (k = 0; k < row->contacts; k++)
+            if (row->c[k].x == c->x && row->c[k].y == c->y) break;
+        if (k < row->contacts || k == (int)RDCH_LV_CONTACTS) continue;
+        row->c[k].x = c->x;
+        row->c[k].y = c->y;
+        row->c[k].id = c->id;
+        row->c[k].flags = RDCH_LV_C_TOUCH | RDCH_LV_C_NO_SCREEN;
+        ++row->contacts;
+    }
+}
+#endif

@@ -11,6 +11,9 @@ enum way { ANSWERED, ANSWERED_YES, NO_BOX, NO_TIMER, PROGRAM_END, SETUP_SEEN, SE
 
 static enum way way;
 static int restores;
+static const char *chosen;     /* the folder Setup names */
+static int native_only;        /* it is in the 64-bit view */
+DWORD GetVersion(void) { return 0x0A280105; }
 static unsigned windows_major = 5;
 static char verb[16], image[300], argument[32];
 static int mutex, stopped, quits, posts, boxes, marks, sets, deletes, timers, closed_worker;
@@ -18,7 +21,7 @@ static char value[400], shown[600], debug[200];
 static DWORD clock_now, error;
 static TIMERPROC timer_proc;
 #define H(n) ((HANDLE)(size_t)(n))
-enum { H_STOP = 10, H_THREAD, H_MUTEX, H_KEY, H_SETUPKEY, H_SET, H_LIB, H_TOKEN, H_EVENT, H_SHELL };
+enum { H_STOP = 10, H_THREAD, H_MUTEX, H_KEY, H_SETUPKEY, H_SET, H_LIB, H_TOKEN, H_EVENT, H_SHELL, H_FOLDER };
 
 DWORD GetTickCount(void) { return clock_now; }
 DWORD GetLastError(void) { return error; }
@@ -124,8 +127,13 @@ BOOL GetTokenInformation(HANDLE h, int c, void *out, DWORD size, DWORD *got)
 }
 LONG RegOpenKeyExA(HKEY r, LPCSTR n, DWORD a, DWORD b, HKEY *out)
 {
-    (void)a; (void)b;
-    assert(r == HKEY_LOCAL_MACHINE && !strcmp(n, "SYSTEM\\Setup"));
+    (void)a;
+    assert(r == HKEY_LOCAL_MACHINE);
+    if (!strcmp(n, "Software\\RDC\\WinHid Setup")) {
+        *out = H(H_FOLDER);
+        return chosen && (!native_only || (b & 0x100)) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
+    }
+    assert(!strcmp(n, "SYSTEM\\Setup"));
     *out = H(H_SETUPKEY);
     return ERROR_SUCCESS;
 }
@@ -138,7 +146,14 @@ LONG RegCreateKeyExA(HKEY r, LPCSTR n, DWORD a, char *b, DWORD options, DWORD c,
 }
 LONG RegQueryValueExA(HKEY k, LPCSTR n, DWORD *a, DWORD *b, BYTE *c, DWORD *d)
 {
-    (void)a; (void)b; (void)c; (void)d;
+    (void)a;
+    if (k == H(H_FOLDER)) {
+        assert(!strcmp(n, "Folder") && *d > strlen(chosen));
+        *b = REG_SZ;
+        *d = (DWORD)strlen(chosen);
+        memcpy(c, chosen, *d);
+        return ERROR_SUCCESS;
+    }
     return k == H(H_KEY) && marks && !strcmp(n, value) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
 }
 LONG RegSetValueExA(HKEY k, LPCSTR n, DWORD a, DWORD b, const BYTE *c, DWORD d)
@@ -219,6 +234,7 @@ int MessageBoxA(HWND w, LPCSTR text, LPCSTR title, UINT flags)
 }
 char *lstrcpyA(char *a, LPCSTR b) { return strcpy(a, b); }
 char *lstrcatA(char *a, LPCSTR b) { return strcat(a, b); }
+int lstrlenA(LPCSTR a) { return (int)strlen(a); }
 int wsprintfA(char *out, LPCSTR format, ...)
 {
     char plain[200];
@@ -275,6 +291,18 @@ int main(void)
     run(ANSWERED_YES);
     assert(restores == 1 && !strcmp(verb, "runas"));
     assert(!strcmp(image, "C:\\WINDOWS\\RDCHID\\SETUP.EXE") && !strcmp(argument, "/restore"));
+    /* The folder the user chose, and none a full path of a drive is not. */
+    chosen = "E:\\Own programs\\RDC";
+    for (native_only = 0; native_only < 2; ++native_only) {
+        marks = 0;
+        run(ANSWERED_YES);
+        assert(restores == 1 && !strcmp(image, "E:\\Own programs\\RDC\\SETUP.EXE"));
+    }
+    chosen = "\\\\server\\share";
+    marks = 0;
+    run(ANSWERED_YES);
+    assert(!strcmp(image, "C:\\WINDOWS\\RDCHID\\SETUP.EXE"));
+    chosen = NULL;
     windows_major = 5;
     marks = 0;
     run(SETUP_SEEN);
@@ -283,6 +311,6 @@ int main(void)
     run(PROGRAM_END);           /* no Setup to be seen after the box */
     assert(boxes == 1 && sets == 1 && deletes == 1 && !marks && strstr(debug, "not shown or closed"));
     assert(!restores);          /* nor one closed by the program's end */
-    puts("PASS start check box: 11 cases");
+    puts("PASS start check box: 14 cases");
     return 0;
 }

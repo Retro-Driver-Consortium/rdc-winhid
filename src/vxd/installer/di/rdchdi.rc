@@ -8,6 +8,13 @@ PRODUCTVERSION RDCH_PRODUCT_VERSION_PARTS
 FILEOS 0x00010001L
 FILETYPE 1
 BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Retro Driver Consortium"
+        END
+    END
     BLOCK "VarFileInfo"
     BEGIN
         VALUE "Translation", 0x0409, 1200

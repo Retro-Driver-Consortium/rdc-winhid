@@ -44,6 +44,8 @@
 #endif
 #ifdef RDC_NT_STATUS
 #include "rdchstat.h"
+#include "rdchlive.h"
+#include "hidlive.h"
 ULONG NtStatusConsoleEpoch(ULONG *Session);
 #endif
 
@@ -130,6 +132,7 @@ typedef struct _SMB_PAD {
     UCHAR       ElanStick;          /* an Elan trackpoint report has arrived */
     UCHAR       StickKnown;         /* Status: the F03 stick has answered */
     UCHAR       NoScroll;           /* StickMiddleScroll is 0 */
+    ULONG       SetSerial;          /* of that setting (rdchsetrd.h) */
     STICK_SCROLL Scroll;            /* the trackpoint's middle button */
     UCHAR       Pending;            /* bits of the jobs of this poll */
     UCHAR       Got;                /* bits of the jobs that brought data */
@@ -268,6 +271,57 @@ ULONG SmbStatusRows(struct rdch_st_row *Rows, ULONG Max)
                                    0, 0, 0 };
         row.generation = RefusedGeneration;
         Rows[count++] = row;
+    }
+    return count;
+}
+
+/* The caller's gate serializes the reads, the image the pads. */
+/* Record 0048: a changed StickMiddleScroll waits for the middle button of a stick.
+   Under the worker's lock, as the rows are read. */
+BOOLEAN SmbStickHeld(void)
+{
+    int k;
+
+    for (k = 0; k < SmbTpCount; k++)
+        if (Pads[k]->Scroll.Held || (Pads[k]->StickReported & 4)) return TRUE;
+    return FALSE;
+}
+
+ULONG SmbLiveRows(struct rdch_live_row *Rows, ULONG Max, ULONG Now)
+{
+    static struct rdch_st_row status[2 * MAX_PAD + 1];
+    ULONG count, i;
+    int k, n;
+
+    count = SmbStatusRows(status, Max < 2 * MAX_PAD + 1 ? Max : 2 * MAX_PAD + 1);
+    for (i = 0; i < count; i++) {
+        const struct rdch_st_row *st = &status[i];
+        struct rdch_live_row *row = &Rows[i];
+        const SMB_PAD *p = NULL;
+
+        rdch_live_row(row, st->id, st->generation, st->kind, (st->state & RDCH_ST_S_ENABLED) != 0);
+        for (k = 0; k < SmbTpCount && p == NULL; k++)
+            if (Pads[k]->StatusId == st->id) p = Pads[k];
+        if (p == NULL) continue;
+        if (st->kind == RDCH_ST_KIND_STICK) {
+            HidExtLiveFill(p->Stick, row, Now);
+            row->hw_buttons = (rdch_u32)(p->StickButtons | p->StickPs2Buttons);
+            row->flags |= RDCH_LV_S_HW_BUTTONS;
+            if (p->StickTp.Variant == TP_VARIANT_IBM) row->flags |= RDCH_LV_S_IBM_STICK;
+            continue;
+        }
+        HidExtLiveFill(p->Mouse, row, Now);
+        if (p->Ptp == NULL) continue;
+        PtpLive(p->Ptp, row, (BOOLEAN)((st->state & RDCH_ST_S_TOUCHING) != 0));
+        row->max_contacts = SMB_MAX_CONTACTS;
+        row->hw_buttons |= p->Buttons;
+        for (k = 0; k < row->contacts; k++)
+            for (n = 0; n < p->Fr.N; n++)
+                if ((p->Fr.C[n].Id & 15) == row->c[k].id && p->Fr.C[n].Z) {
+                    row->c[k].pressure = p->Fr.C[n].Z;
+                    row->pressure_max = 255;
+                    row->flags |= RDCH_LV_S_PRESSURE;
+                }
     }
     return count;
 }
@@ -631,6 +685,9 @@ static void PadFrame(SMB_PAD *p, const SMB_FRAME *F, UCHAR PadButton)
         }
         PtpReport(p->Ptp, rep, sizeof(rep), p->Mouse);
     }
+#ifdef RDC_NT_STATUS
+    HidExtLiveTouch(p->Mouse, (ULONG)p->Ptp->PrevN);
+#endif
     if (F->N != 0) {
         p->LastActive = OsTimeMs();
     }
@@ -652,11 +709,16 @@ static void StickOut(SMB_PAD *p, LONG Dx, LONG Dy)
             p->StickSeen = 1;
             p->StickFrameMs = OsTimeMs();
             p->StickEpoch = NtStatusConsoleEpoch(NULL);
+            HidExtLiveStick(p->Stick, held, Dx, Dy);
         }
         p->StickHeld = held;
     }
 #endif
     if (p->Stick == NULL) return;
+    if (p->SetSerial != RdcSetSerial && !p->Scroll.Held && !(p->StickReported & 4)) {
+        p->SetSerial = RdcSetSerial;
+        p->NoScroll = !RdcGetConfig(RDC_SET_StickMiddleScroll, RDC_SET_StickMiddleScroll_DEFAULT);
+    }
     /* Only a trackpoint scrolls: separate buttons alone stay buttons. */
     if (!p->NoScroll && (RmiF03Streaming(&p->F03Port) || p->ElanStick)) {
         long x = Dx, y = Dy;
@@ -712,6 +774,7 @@ static BOOLEAN Attach(SMB_PAD *p)
 #ifdef PLAT_SMB_WDM
     HidExtSetMouseOutput(p->Mouse, WdmSmbMouse, p->H);
 #endif
+    p->SetSerial = RdcSetSerial;
     p->NoScroll = !RdcGetConfig(RDC_SET_StickMiddleScroll, RDC_SET_StickMiddleScroll_DEFAULT);
     /* a second pointer for separate buttons and the trackpoint */
     if (p->Kind == SMB_PAD_ELAN || p->HasF03 || (p->HasGpio && !p->ClickPad)) {

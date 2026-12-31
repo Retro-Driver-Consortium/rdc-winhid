@@ -128,7 +128,8 @@ BOOLEAN NtPs2SmbusGiveBack(void);
 typedef struct _SMB_CONTACT {
     UCHAR   Down;
     UCHAR   Id;
-    UCHAR   Pad[2];
+    UCHAR   Z;                          /* pressure, as the pad gives it */
+    UCHAR   Pad;
     LONG    X, Y;                       /* 0..MaxX / 0..MaxY, Y growing downwards */
 } SMB_CONTACT;
 

@@ -33,6 +33,10 @@
  * builds of this file have no application time to wait in, or no room. */
 #if defined(PKG_HID) && defined(WIN9X) && !defined(RDCH_DOS_MODULE) && !defined(S4_STATIC)
 #define SMB_F03 1
+#ifdef HID_LIVE
+#include "vxdlive.h"
+static u8 live_z[16];               /* the last pressure of each finger */
+#endif
 #include "smbf03.h"
 #endif
 
@@ -1094,6 +1098,9 @@ static int rmi_poll(void)
             up = 1;
         }
     }
+#ifdef SMB_F03
+    if (f03.Present && ps2tp_noscroll_next) f03.NextNoScroll = (u8)(1 + ps2tp_no_scroll(0));
+#endif
     /* the wired buttons as they read now, before the stick's packets move under them */
     if (level) {
         stick_keys(btn >> 3);
@@ -1146,12 +1153,18 @@ static int rmi_poll(void)
             if (o[0] != 1 && o[0] != 4 && o[0] != 6) continue;       /* finger, unclassified, glove */
             x = o[1] | (o[2] << 8);
             y = o[3] | (o[4] << 8);
+#ifdef HID_LIVE
+            live_z[i] = o[5];
+#endif
         } else {
             const u8 *o = d + f11_fstate + i * 5;
             int stt = (d[i / 4] >> (2 * (i % 4))) & 3;
             if (stt != 1 && stt != 2) continue;
             x = ((s32)o[0] << 4) | (o[2] & 0x0F);
             y = ((s32)o[1] << 4) | (o[2] >> 4);
+#ifdef HID_LIVE
+            live_z[i] = o[4];
+#endif
         }
         c[n].id = (u8)i;
         c[n].x = x > rmax_x ? rmax_x : x;
@@ -1291,7 +1304,11 @@ static void f03_setup(void)
     bus.Now = f03_now;
     bus.Listen = f03_listen;
     bus.Attend = f03_attend;
-    f03.NoScroll = (u8)ps2tp_noscroll;
+    f03.NextNoScroll = (u8)(1 + ps2tp_no_scroll(0));
+    if (!(f03.Held & 4)) {              /* a hold keeps its way to the release */
+        f03.NoScroll = (u8)(f03.NextNoScroll - 1);
+        f03.NextNoScroll = 0;
+    }
     f03.Irq = f03_bit;
     f03_again = 0;
     f03_looks = 0;
@@ -1393,6 +1410,9 @@ static int elan_poll(void)
         c[n].id = (u8)i;
         c[n].x = ((f[0] & 0xF0) << 4) | f[1];
         c[n].y = emax_y - (((f[0] & 0x0F) << 8) | f[2]);
+#ifdef HID_LIVE
+        live_z[i] = f + 5 <= r + len ? f[4] : 0;
+#endif
         n++;
         f += 5;
     }
@@ -1769,3 +1789,29 @@ recover:
     return 0;
 #endif
 }
+
+#ifdef HID_LIVE
+/* Record 0048: a change of middle-button scrolling waits for its button. */
+int smbtp_stick_held(void)
+{
+    return (f03.Held & 4) != 0;
+}
+
+void smbtp_live(struct rdch_live_row *row, int active, rdch_u32 now)
+{
+    unsigned i;
+
+    if (row->kind == RDCH_LV_KIND_STICK) {
+        rdch_live_fill(row, &rdch_live, &SmbF03Live, now);
+        row->hw_buttons = f03.Held;
+        row->flags |= RDCH_LV_S_HW_BUTTONS;
+        if (f03.Stick.Variant == TP_VARIANT_IBM) row->flags |= RDCH_LV_S_IBM_STICK;
+        return;
+    }
+    if (!pad) return;
+    ptp_live(pad, row, active, now);
+    row->flags |= RDCH_LV_S_PRESSURE;
+    row->pressure_max = 255;
+    for (i = 0; i < row->contacts; i++) row->c[i].pressure = live_z[row->c[i].id & 15];
+}
+#endif

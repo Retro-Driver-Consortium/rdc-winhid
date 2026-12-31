@@ -8,11 +8,47 @@ import re
 import shutil
 import subprocess
 import sys
+import types
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
+
+def without_a_rig():
+    """run_i2c.py imports the guest rig's modules, which this repository does
+    not hold (run-host.sh takes the folder of a real one). The judge and the
+    batches are tested without them: empty modules stand in for the rig's, and
+    a call that would reach a guest fails as an unknown name."""
+    try:
+        import qemuguest
+    except ModuleNotFoundError as error:
+        if error.name != 'qemuguest':
+            raise
+    else:
+        return
+    guest = types.ModuleType('qemuguest')
+    guest.QmpError = type('QmpError', (Exception,), {})
+    for name in ('qmp', 'serial_lines'):
+        setattr(guest, name, Mock(side_effect=AssertionError('no guest rig: ' + name)))
+    shared = types.ModuleType('run_e0')
+    shared.PROFILES = {}
+
+    class Reading:
+        def __init__(self, args, profile=None):
+            raise AssertionError('no guest rig: Reading')
+
+        def qemu_args(self):
+            raise AssertionError('no guest rig: qemu_args')
+    shared.Reading = Reading
+    shared.screens = types.ModuleType('screens')
+    parts = types.ModuleType('rigcore')
+    parts.dialogs, parts.wizard9x = types.ModuleType('rigcore.dialogs'), types.ModuleType('rigcore.wizard9x')
+    sys.modules.update({'qemuguest': guest, 'run_e0': shared, 'screens': shared.screens, 'rigcore': parts,
+                        'rigcore.dialogs': parts.dialogs, 'rigcore.wizard9x': parts.wizard9x})
+
+
+without_a_rig()
 import run_stepa as step
 from dump_hold import fixtures
 
@@ -35,7 +71,8 @@ class EarlySetupTests(unittest.TestCase):
         with (patch.object(sys, 'path', [str(runner), str(rig), *sys.path]),
               patch.dict(sys.modules)):
             # Import the reference with its own shared I2C and E0 modules.
-            for name in ('run_i2c', 'run_e0', 'qemuguest', 'screens'):
+            for name in ('run_i2c', 'run_e0', 'qemuguest', 'screens', 'rigcore', 'rigcore.dialogs',
+                         'rigcore.wizard9x'):
                 sys.modules.pop(name, None)
             early = importlib.import_module('run_i2c95')
             stepa95 = importlib.import_module('run_stepa95')
@@ -75,7 +112,11 @@ class EarlySetupTests(unittest.TestCase):
                           patch.object(early.q, 'new_overlay') as overlay,
                           patch.object(early.plat, 'supported_reset_traces', return_value=()),
                           patch.object(stepa95, 'HERE', rig)):
-                        reference.prepare()
+                        # Step A brings its own pointer driver, the I2C rig one by an earlier name.
+                        kept = tuple(name for name in early.i2c.PACKAGES['9x']
+                                     if name not in early.i2c.PLATMOU_PACKAGE)
+                        with patch.dict(early.i2c.PACKAGES, {'9x': kept}):
+                            reference.prepare()
                         # The queue's shared Step A I2C module has extra package entries.
                         with patch.object(early, 'i2c', step.i2c):
                             actual.prepare()
@@ -325,11 +366,15 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(step.GUESTS, ('98se', 'me'))
         for guest in step.GUESTS:
             with self.subTest(guest=guest):
-                self.assertEqual(step.i2c.run_e0.PROFILES[guest]['family'], '9x')
                 self.assertEqual(step.StepAReading.package_files,
                                  ('PLAT.VXD', 'WIN4G.VXD', 'PLATDEV.INF', 'rdcprobe9x.exe',
                                   'RDCHID.VXD', 'RDCMOU.DRV', 'RDCWHL.EXE',
                                   'RDCHCF32.EXE', 'RDCSTAGE.EXE'))
+
+    @unittest.skipUnless(step.i2c.run_e0.PROFILES, 'requires the guest rig')
+    def test_supported_guests_are_9x_in_the_rig(self):
+        for guest in step.GUESTS:
+            self.assertEqual(step.i2c.run_e0.PROFILES[guest]['family'], '9x')
 
     @unittest.skipUnless(os.name == 'nt' and shutil.which('powershell.exe'),
                          'requires Windows PowerShell')

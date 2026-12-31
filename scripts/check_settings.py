@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Check NT registry setting names, readers, package coverage and documentation."""
+"""Check NT, 95, 98 and Me registry setting names, readers, package coverage and documentation."""
 import argparse
 import csv
 from collections import defaultdict
@@ -288,7 +288,8 @@ def check(root, report_missing):
             errors.append(f"{path}: {call} setting {name} is unknown")
             return
         reader = row["reader"]
-        if reader != {"RdcGetConfig": "winhid", "OsGetConfig": "host"}[call]:
+        # "stored": the program checks the range itself, whichever call reads it
+        if reader not in {"RdcGetConfig": {"winhid", "stored"}, "OsGetConfig": {"host", "stored"}}[call]:
             errors.append(f"{path}: {call} setting {name} has reader {reader}")
 
     source_dirs = [root / "src/nt", *(root / "src/core").glob("*/nt"), root / "src/core/ps2",
@@ -380,7 +381,7 @@ def check(root, report_missing):
     for filename, image in sorted(PACKAGES.items()):
         build = "wdm" if filename.endswith(".INF") else "legacy"
         names = [row["name"] for name, row in rows.items()
-                 if row["reader"] in {"host", "winhid", "serial"} and row["where"] == "parameters"
+                 if row["reader"] in {"host", "winhid", "stored", "serial"} and row["where"] == "parameters"
                  and name not in driver_written and image in allowed[name][build]
                  and name not in coverage[(filename, image)]]
         if names:
@@ -397,7 +398,13 @@ def main():
     parser.add_argument("--report-missing", action="store_true",
                         help="report existing installer omissions without failing for those omissions")
     args = parser.parse_args()
-    return check(args.root, args.report_missing)
+    failed = check(args.root, args.report_missing)
+    if (args.root / "src/vxd").is_dir():    # not in the NT fixtures' trees
+        # Windows 95, 98 and Me: what RDCHID.VXD reads, and its two INFs
+        sys.path.insert(0, str(ROOT / "src/vxd/test"))
+        from hdrcheck import check_rdchid_options
+        failed = bool(check_rdchid_options(args.root)) or failed
+    return failed
 
 
 if __name__ == "__main__":

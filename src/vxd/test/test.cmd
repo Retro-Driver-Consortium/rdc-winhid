@@ -191,13 +191,22 @@ wcl386 -bt=nt -q -wx -we -fe=t_rdchup.exe -I"%PLATINC%" "%INSTALLER%\test\t_rdch
 popd
 "%OUT%\t_rdchup.exe" "%INSTALLER%\test" || goto fail
 
+rem ---- the settings an install and an update write and keep ----
+pushd "%OUT%"
+wcl386 -bt=nt -q -wx -we -DS9X_FAMILY_95 -fe=tinfset.exe -I"%INSTALLER%" -I"%INC%" -I"%ROOT%\src\core\kinds" -I"%ROOT%\src\nt\setup" -I"%ROOT%\src\core\diag" "%SRC%tinfset.c" "%INSTALLER%\s9xkit.c" "%INSTALLER%\s9xlib.c" "%INSTALLER%\s9xreg.c" "%INSTALLER%\s9xini.c" "%INSTALLER%\s9xdev.c" "%ROOT%\src\core\diag\sha256.c" || (popd & goto fail)
+popd
+"%OUT%\tinfset.exe" "%VXD%\inf\RDCMOU.INF" "%VXD%\inf\RDCSMBD.INF" || goto fail
+python -B "%SRC%hdrcheck.py" --altered || goto fail
+
 rem ---- the 9x Setup engine: its switches, the engine for 95 and 98-me, ----
 rem ---- and the device install helper RDCHDI.EXE (record 0033 section 11) ----
 pushd "%OUT%"
 wcl386 -bt=nt -q -wx -we -fe=t_s9xargs.exe -I"%ROOT%\src\core\kinds" -I"%ROOT%\src\nt\setup" "%INSTALLER%\test\t_s9xargs.c" "%INSTALLER%\s9xargs.c" "%ROOT%\src\nt\setup\setupargs.c" "%ROOT%\src\core\kinds\rdchkind.c" || (popd & goto fail)
 popd
 "%OUT%\t_s9xargs.exe" || goto fail
-call "%INSTALLER%\test\run-s9x.cmd" || goto fail
+rem Two hours of tests: scripts/gate.py sets RDCH_SETUP9X_APART and runs them in steps of their own.
+if "%RDCH_SETUP9X_APART%"=="1" echo NOT RUN HERE run-s9x.cmd, the 9x Setup engine's tests: run apart
+if not "%RDCH_SETUP9X_APART%"=="1" call "%INSTALLER%\test\run-s9x.cmd" || goto fail
 call "%INSTALLER%\di\test\run.cmd" || goto fail
 
 rem ---- the header contract (record 0001, section 9) ----
@@ -205,7 +214,7 @@ wcc386 -q -bt=windows -mf -s -zl -ox -wx -we -zp4 -ei -I"%CORE%" -I"%VXD%" -I"%P
 python -B "%SRC%tserialinf.py" "%OUT%" || goto fail
 if "%~1"=="" (
     python -B "%SRC%hdrcheck.py" || goto fail
-    echo Header comparison skipped because no snapshot header path was supplied.
+    echo SKIP header comparison: no snapshot header path was supplied
 ) else (
     python -B "%SRC%hdrcheck.py" "%~1" || goto fail
 )
@@ -287,7 +296,8 @@ exit /b 0
 set "ENTRY=%VXD%\vxdent.asm"
 if exist "%~1\vxdent.asm" set "ENTRY=%~1\vxdent.asm"
 "%NASM%\nasm.exe" -f obj -DTEST_VXD_ENTRY -DWIN9X -DPKG_HID -I"%COMMON%" -I"%INC%" -o "%OUT%\thident.obj" "%ENTRY%" || exit /b 1
-python -B "%ROOT%\scripts\test_gen_build_id.py" "%OUT%" || exit /b 1
+rem scripts\gate.py runs it as the step build-id; it needs a git checkout, which its trees for WSL are not.
+if not defined RDCH_BUILD_ID_APART python -B "%ROOT%\scripts\test_gen_build_id.py" "%OUT%" || exit /b 1
 python -B "%ROOT%\scripts\gen-build-id.py" "%OUT%\rdchid-build.h" || exit /b 1
 pushd "%OUT%"
 wcc386 -bt=nt -q %TRACE_CF% -DWIN9X -DPKG_HID -DTEST_VXD_ENTRY -DPLAT_I2C_SUFFIX_PUBLISHED=0 -I"%OUT%" -I"%PLATTEST%" -I"%PLATFORMDIR%\include" -I"%I2CRESULT%" -I"%HID%" -I"%PLATFORMDIR%\src\input\ps2tp" -fo=thidlife.obj -I"%~1" -I"%CORE%" -I"%VXD%" -I"%PLATVXD%" -I"%PLATINC%" -I"%I2C%" -I"%ENGINE%" -I"%TOUCH%\host" -I"%INSTALLER%" -I"%INC%" -I"%COMMON%" -I"%I2CBUS%" -I"%SMBUS%" -I"%PS2TP%" -I"%ROOT%\src\win32\rdchmon" -I"%TOUCH%\core" -I"%CALIB%" -I"%STORE%" -I"%ROOT%\src\core\status" "%SRC%tvxdlife.c" || (popd & exit /b 1)

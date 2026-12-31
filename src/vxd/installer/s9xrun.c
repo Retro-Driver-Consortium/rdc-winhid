@@ -2,7 +2,7 @@
 /* s9x_run: the engine's entry (record 0033 section 3). Switches, the folder
    check, the facts, the plan and consent, the lock, the recheck under the
    lock, the apply and the result code of record 0011 section 3.2. */
-#include "s9xeng.h"
+#include "s9xview.h"
 
 #ifdef S9X_FAMILY_95
 #define WRONG_FOLDER "This Setup is for Windows 95. On Windows 98 or Me run 98-me\\SETUP.EXE, " \
@@ -13,6 +13,7 @@
 #endif
 
 #define CHANGED "The system changed; review the plan again."
+#define CANCELLED "Cancelled; nothing was changed."
 #define MOST_RETURNS 3 /* to the Summary, after a change, in one run */
 
 /* ---- the order of registry and file changes ----
@@ -89,7 +90,9 @@ static int harmless_file(const char *path)
         { S9X_SMBUS_SET, 1 },       /* Setup: the saved SMBus bindings */
         { "SETUP.EXE", 0 },         /* the user, Add/Remove, the check */
         { "RDCHDI.EXE", 0 },        /* Setup */
-        { "RDCHCF32.EXE", 0 }       /* the user: the settings program */
+        { "RDCHCF32.EXE", 0 },      /* the user: the settings program */
+        { "README.TXT", 0 },        /* the user: the texts it opens */
+        { "SETTINGS.TXT", 0 }
     };
     const struct s9x_eng *e = payer;
     unsigned long n, fl = s9x_len(S9X_FOLDER);
@@ -122,7 +125,7 @@ static void owe_file(const char *path)
 /* Only Windows' list of programs and the check itself read these. */
 static int harmless_value(const char *key, const char *value)
 {
-    return s9x_ieq(key, S9X_UNINSTALL_KEY) ||
+    return s9x_ieq(key, S9X_UNINSTALL_KEY) || s9x_ieq(key, S9X_FOLDER_KEY) || s9x_ieq(key, "Software\\RDC") ||
            (value && s9x_ieq(value, S9X_RUNONCE_VALUE) && (s9x_ieq(key, S9X_RUN_KEY) || s9x_ieq(key, S9X_RUNONCE_KEY))) ||
            (value && s9x_ieq(value, S9X_RMDIR_VALUE) && s9x_ieq(key, S9X_RUNONCE_KEY));
 }
@@ -386,6 +389,7 @@ static int plan_out(struct s9x_eng *e, int ask)
 static int conflicting(const struct s9x_options *o)
 {
     int kinds = o->sw.seen_add || o->sw.seen_drop;
+    if (o->folder[0] && (o->uninstall == 1 || o->verify == 1)) return 1;
     if (o->uninstall == 1 && (o->upgrade == 1 || o->vxdonly == 1 || kinds)) return 1;
     if (o->verify == 1 && (o->uninstall == 1 || o->upgrade == 1 || o->vxdonly == 1 ||
                            o->list == 1 || o->purge == 1 || kinds))
@@ -396,7 +400,8 @@ static int conflicting(const struct s9x_options *o)
 
 static int refuse(struct s9x_eng *e, const char *text, int code)
 {
-    say(e->ui, text);
+    /* A window the user closed has said all. */
+    if (!e->ui || !e->ui->pages || (!s9x_ieq(text, CANCELLED) && !s9x_talk_stop(e, text))) say(e->ui, text);
     s9x_log(e->sys, "Refused: ", text, 0);
     if (code == 5) e->out.blocked = 1;
     else e->out.refused = 1;
@@ -410,7 +415,7 @@ static int refuse(struct s9x_eng *e, const char *text, int code)
 static int take_lock(struct s9x_eng *e)
 {
     int rc;
-    if (e->sys->make_dir(e->sys->ctx, e->instdir) != S9X_OK) return S9X_FAIL;
+    if (e->sys->make_dir(e->sys->ctx, e->instdir) != S9X_OK || !s9x_folder_made(e)) return S9X_FAIL;
     rc = e->sys->lock ? e->sys->lock(e->sys->ctx, e->lockpath, 1)
                       : e->sys->file_create_new(e->sys->ctx, e->lockpath);
     if (rc == S9X_OK) e->lock_held = 1;
@@ -447,6 +452,12 @@ static void drop_instdir(struct s9x_eng *e)
 
 static int refuse_lock(struct s9x_eng *e, int rc)
 {
+    if (rc != S9X_PENDING && rc != S9X_EXISTS && rc != S9X_INUSE) {
+        char text[S9X_PATH + 60];
+        s9x_copy(text, sizeof(text), S9X_TEXT_FOLDER_WRITE);
+        s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), e->instdir);
+        return refuse(e, text, 1);
+    }
     return refuse(e, rc == S9X_PENDING ? "An earlier RDC WinHID Setup may still be installing a device; "
                                          "restart Windows, then run Setup again."
                                        : "Another RDC WinHID Setup is running.", 1);
@@ -463,7 +474,10 @@ const char *s9x_result_page(int code)
     return "Setup did not make the change.\r\n";
 }
 
-static void report(struct s9x_eng *e, int code)
+#define RUN_ANEW 100            /* run: begin again with the folder the page named */
+#define REPORT_SHOW 1
+#define REPORT_LOG 2
+static void report_to(struct s9x_eng *e, int code, int where)
 {
     struct s9x_buf b;
     s9x_buf_init(&b, e->sys);
@@ -476,7 +490,8 @@ static void report(struct s9x_eng *e, int code)
     s9x_buf_dec(&b, (unsigned long)code);
     s9x_buf_add(&b, "\r\n", 2);
     /* The window says it in words; the log and the console keep the number. */
-    if (e->ui && e->ui->window) {
+    if (!(where & REPORT_SHOW)) {
+    } else if (e->ui && e->ui->window) {
         /* Piece by piece: nothing is allocated that could lose the steps. */
         if (e->manual.len) {
             say(e->ui, "Manual steps:\r\n");
@@ -487,8 +502,30 @@ static void report(struct s9x_eng *e, int code)
     } else if (!b.failed)
         say(e->ui, b.data);
     /* With nothing else to say the text begins with that word itself. */
-    s9x_log(e->sys, b.failed || e->manual.len || e->named.len ? "Result: " : "", b.failed ? "" : b.data, 0);
+    if (where & REPORT_LOG)
+        s9x_log(e->sys, b.failed || e->manual.len || e->named.len ? "Result: " : "", b.failed ? "" : b.data, 0);
     s9x_buf_free(&b);
+}
+
+/* What follows the devices to take out by hand: Setup again, and before the
+   restart, except where files wait for one: it would refuse to run. The check at
+   a start leaves everything installed. */
+static void after_take_out(struct s9x_eng *e, int check)
+{
+    if (!e->take_out) return;
+    e->take_out = check ? 0 : s9x_queue_clash(e) ? 2 : 1;
+    if (check) {
+        s9x_buf_line(&e->manual, "  Then restart Windows.");
+        return;
+    }
+    s9x_buf_str(&e->manual, e->take_out == 1 ? "  Then " : "  Restart Windows first and ");
+    s9x_buf_str(&e->manual, e->uninstall ? "remove RDC WinHID again" : "run Setup again");
+    s9x_buf_line(&e->manual, e->take_out == 1 ? ", before Windows restarts." : ": Setup names what is left.");
+}
+
+static void report(struct s9x_eng *e, int code)
+{
+    report_to(e, code, REPORT_SHOW | REPORT_LOG);
 }
 
 static int plan_all(struct s9x_eng *e)
@@ -508,8 +545,7 @@ static int plan_all(struct s9x_eng *e)
     return !e->plan_text.failed && !e->retire_text.failed;
 }
 
-/* The choice again from the facts there are now, then the plan. */
-static int choose_and_plan(struct s9x_eng *e)
+int s9x_plan_now(struct s9x_eng *e)
 {
     s9x_components(e);
     if (!e->uninstall) s9x_solve(e);
@@ -551,6 +587,8 @@ static int run(struct s9x_eng *e)
 {
     const struct s9x_options *opt = e->opt;
     const char *why;
+    char said[S9X_FOLDER_SAID];
+    enum setup_folder_code folder;
     int code, ask, verify = opt->verify == 1, by_start = verify && opt->nopause == 1 && opt->list != 1;
     int returns = 0, agreed_rows = 0; /* agreed_rows: straight to the Summary */
     char shown_facts[65], facts[65];
@@ -570,11 +608,20 @@ static int run(struct s9x_eng *e)
         return no_check(e, by_start, "Setup could not read this system's settings.");
     s9x_logf(e->sys, "Start: ", e->rec.exists ? "installed version " : "no earlier installation",
              e->rec.exists ? (e->rec.version ? e->rec.version : "unknown") : 0);
+    if (e->folder_state != FOLDER_TAKEN) {
+        s9x_folder_say(e, e->folder_state, said, sizeof(said));
+        return no_check(e, by_start, said);
+    }
     if ((e->uninstall || verify || opt->upgrade == 1) && !e->rec.exists)
         return no_check(e, by_start, "No RDC WinHID installation was found.");
     /* A reduced retry has no choice of its own (record 0011 3.5.8). */
     if (opt->vxdonly == 1 && e->rec.exists && (opt->sw.seen_add || opt->sw.seen_drop))
         return refuse(e, "These switches cannot be used together.", 1);
+
+    if (!e->uninstall && !verify && (folder = s9x_folder_refusal(e)) != FOLDER_TAKEN) {
+        s9x_folder_say(e, folder, said, sizeof(said));
+        return refuse(e, said, 1);
+    }
 
     if (verify) {
         if (opt->list == 1) return 0;
@@ -593,6 +640,7 @@ static int run(struct s9x_eng *e)
         if (e->changes) e->out.restart = 1;
         drop_lock(e);
         code = s9x_result(&e->out);
+        after_take_out(e, 1);
         report(e, code);
         /* What the check changed can take effect at the next start only. */
         e->asks = e->out.restart && code >= 2 && code <= 4;
@@ -609,7 +657,7 @@ static int run(struct s9x_eng *e)
         e->asks = 1;        /* the message says it, no question is put */
         return refuse(e, S9X_TEXT_QUEUED, 1);
     }
-    if (!choose_and_plan(e)) return refuse(e, "Setup could not read this system's settings.", 1);
+    if (!s9x_plan_now(e)) return refuse(e, "Setup could not read this system's settings.", 1);
     if (!e->uninstall && (!e->kit.readable || !e->comp[S9X_C_POINTING].available)) {
         /* The window says no file name; the log names the first one. */
         if (!e->kit.readable || e->kit_failure) {
@@ -622,7 +670,7 @@ static int run(struct s9x_eng *e)
             e->sys->log(e->sys->ctx, line);
         }
         /* The installed copy has no package beside it: it only removes and checks. */
-        if (e->env->installed_copy)
+        if (s9x_ieq(e->env->kitdir, e->instdir) || s9x_ieq(e->env->kitdir, e->folder))
             return refuse(e, "This copy of Setup only removes RDC WinHID (/uninstall) and checks it (/verify). "
                              "To install or change it, run SETUP.EXE from the package.", 1);
         plan_out(e, 0);
@@ -633,8 +681,20 @@ static int run(struct s9x_eng *e)
     /* Only the Devices page starts clear: a run that does not ask, and one
        whose switches name the choice, select as they are told. */
     ask = !e->uninstall && opt->yes != 1 && opt->list != 1 && opt->vxdonly != 1 && e->ui && e->ui->choose;
-    if (ask) s9x_conn_start(e);
+    if (ask && !e->ui->pages) s9x_conn_start(e);
 again:
+    if (e->ui && e->ui->pages) {
+        const char *text;
+        int answer = s9x_talk(e, returns != 0, &text);
+        opt = e->opt;
+        if (answer == S9X_TALK_ANEW) return RUN_ANEW;
+        if (answer < 0) return refuse(e, text ? text : "Setup could not read this system's settings.", 1);
+        if (!answer) return refuse(e, CANCELLED, 1);
+        if (!s9x_fingerprint(e, shown_facts)) return refuse(e, "Setup could not read this system's settings.", 1);
+        if (!e->uninstall) s9x_log_chosen(e, " (by the user)");
+        s9x_log_lines(e->sys, "Plan: ", e->plan_text.data);
+        s9x_talk_work(e);
+    } else
     for (;;) {
         int rows = 0, answer = 1;
         if (!e->uninstall) {
@@ -646,8 +706,16 @@ again:
             if (ask && !(opt->sw.seen_drop && e->rec.exists && nothing_on(e))) {
                 rows = 1;
                 if (!agreed_rows) {
-                    if (!e->ui->choose(e->ui->ctx, e)) return refuse(e, "Cancelled; nothing was changed.", 1);
+                    if (!e->ui->choose(e->ui->ctx, e)) return refuse(e, CANCELLED, 1);
                     s9x_conn_accept(e);
+                    /* The page's folder can have work of an earlier removal. */
+                    code = s9x_queue_clash(e);
+                    if (code < 0) return refuse(e, "Setup could not read this system's settings.", 1);
+                    if (code) {
+                        s9x_owe(e, "WININIT.INI still has work of an earlier change", 0);
+                        e->asks = 1;
+                        return refuse(e, S9X_TEXT_QUEUED, 1);
+                    }
                     if (!plan_all(e)) return refuse(e, "Setup could not read this system's settings.", 1);
                 }
             }
@@ -659,7 +727,7 @@ again:
             /* No row left over an install is its removal (record 0011 3.5.9). */
             if (e->kinds.status == RK_REMOVE_ALL) {
                 e->uninstall = e->all_off = 1;
-                if (!s9x_refacts(e) || !choose_and_plan(e))
+                if (!s9x_refacts(e) || !s9x_plan_now(e))
                     return refuse(e, "Setup could not read this system's settings.", 1);
             }
             if (e->plan_result != RDCHUP_OK) return refuse_plan(e);
@@ -670,7 +738,10 @@ again:
         }
         if (!s9x_fingerprint(e, shown_facts)) return refuse(e, "Setup could not read this system's settings.", 1);
         /* Unattended runs still show what they apply (record 0011 3.1). */
-        if (opt->yes == 1) plan_out(e, 0);
+        if (opt->yes == 1) {
+            plan_out(e, 0);
+            if (!e->uninstall) s9x_asked_missing(e);
+        }
         if (opt->yes != 1)
             answer = plan_out(e, 1);
         /* Once, for the answer that stands: going back adds nothing. */
@@ -684,12 +755,12 @@ again:
             /* Back to the rows: a removal the empty choice asked for is off. */
             if (e->all_off) {
                 e->uninstall = e->all_off = 0;
-                if (!s9x_refacts(e) || !choose_and_plan(e))
+                if (!s9x_refacts(e) || !s9x_plan_now(e))
                     return refuse(e, "Setup could not read this system's settings.", 1);
             }
             continue;
         }
-        if (answer != 1) return refuse(e, "Cancelled; nothing was changed.", 1);
+        if (answer != 1) return refuse(e, CANCELLED, 1);
         break;
     }
 
@@ -704,9 +775,9 @@ again:
         int same, planned, written;
         s9x_buf_init(&e->plan_text, e->sys);
         s9x_logf(e->sys, "Again: the system is read once more before the first change", 0, 0);
-        planned = s9x_refacts(e) && !s9x_queue_clash(e) && choose_and_plan(e) && e->plan_result == RDCHUP_OK;
+        planned = s9x_refacts(e) && !s9x_queue_clash(e) && s9x_plan_now(e) && e->plan_result == RDCHUP_OK;
         written = planned && shown.len == e->plan_text.len && s9x_meq(shown.data, e->plan_text.data, shown.len);
-        same = written && s9x_fingerprint(e, facts) && s9x_ieq(facts, shown_facts) &&
+        same = written && e->folder_state == FOLDER_TAKEN && s9x_fingerprint(e, facts) && s9x_ieq(facts, shown_facts) &&
                /* A port taken since the choice, before the first digest. */
                !(e->uninstall ? 0 : s9x_serial_refusal(e));
         if (!same) {
@@ -729,6 +800,8 @@ again:
             s9x_logf(e->sys, "Again: the plan is the one written; going on", 0, 0);
             same = 1;
         }
+        /* Another Setup can have put something in it before the lock. */
+        if (!e->uninstall && s9x_folder_refusal(e) != FOLDER_TAKEN) planned = same = 0;
         if (!same) {
             drop_lock(e);
             /* The folder made for the lock of a first install goes; one with
@@ -737,12 +810,13 @@ again:
             if (!planned || opt->yes == 1 || returns == MOST_RETURNS) return refuse(e, CHANGED, 1);
             returns++;
             s9x_logf(e->sys, "Again: back to the plan: ", CHANGED, 0);
-            if (e->ui && e->ui->tell) e->ui->tell(e->ui->ctx, CHANGED);
+            if (e->ui && e->ui->pages) e->ui->pages->changed();
+            else if (e->ui && e->ui->tell) e->ui->tell(e->ui->ctx, CHANGED);
             else say(e->ui, CHANGED);
             /* A removal the empty choice asked for is asked for anew. */
-            if (e->all_off) {
+            if (e->all_off && !e->ui->pages) {
                 e->uninstall = e->all_off = 0;
-                if (!s9x_refacts(e) || !choose_and_plan(e) || !e->kit.readable ||
+                if (!s9x_refacts(e) || !s9x_plan_now(e) || !e->kit.readable ||
                     !e->comp[S9X_C_POINTING].available)
                     return refuse(e, CHANGED, 1);
             }
@@ -753,6 +827,7 @@ again:
         }
     }
     s9x_log_snapshot();
+    s9x_step(e, e->uninstall ? WZ_BACK : WZ_KEEP, -1);
     if (e->uninstall) {
         if (s9x_uninstall(e)) {
             /* The lock and the folder go past the ordered table. A flush that
@@ -760,24 +835,40 @@ again:
             if (!settle_reg(e->sys->ctx)) settle_reg(e->sys->ctx);
             drop_lock(e);
             drop_instdir(e);
+            /* The record's deletion is on the disk before the registry forgets
+               the folder: after a power cut a record that is back whole would
+               not be found any more. A cache that cannot be written is as for
+               every other change. */
+            if (s9x_folder_other(e) && e->sys->disk_flush) e->sys->disk_flush(e->sys->ctx);
+            if (!s9x_folder_forget(e)) s9x_name(e, "Could not write: ", S9X_FOLDER_KEY);
         }
+    } else if (!s9x_folder_note(e)) {
+        s9x_name(e, "Could not write: ", S9X_FOLDER_KEY);
+        e->out.failed = 1;
     } else {
         s9x_install(e);
     }
+    s9x_step(e, WZ_DISK, -1);
     /* Nothing is left in memory when Setup says it is done. */
     if (!e->helper_pending && !settle_reg(e->sys->ctx)) e->out.failed = 1;
     drop_lock(e);
     /* A removal that did not end keeps what it did do. */
     if (e->owed || (e->uninstall && e->changes)) e->out.restart = 1;
     code = s9x_result(&e->out);
-    report(e, code);
+    after_take_out(e, 0);
+    if (!e->ui || !e->ui->pages) report(e, code);
     /* A run that failed or left something over (2, 4) keeps what it did do,
        and that takes effect at the restart as after any other run.  A failed
        step that was undone completely has taken its own mark back. */
     /* With a job still running its own notice says to restart, and no
        question is put. */
     e->asks = code == 3 || (e->out.restart && (code == 2 || code == 4));
-    if (e->asks && (code == 3 || !e->helper_pending)) {
+    if (e->ui && e->ui->pages) {
+        report_to(e, code, REPORT_LOG);
+        if (s9x_talk_finish(e, code)) return code;
+        report_to(e, code, REPORT_SHOW);
+    }
+    if (e->asks && e->take_out != 1 && (code == 3 || !e->helper_pending)) {
         if (code != 3) say(e->ui, S9X_TEXT_RESTART);
         if (opt->yes != 1 && e->ui && e->ui->ask_restart) e->ui->ask_restart(e->ui->ctx, S9X_TEXT_RESTART);
     }
@@ -816,14 +907,15 @@ static void log_start(const struct s9x_eng *e)
     if (o->sw.seen_drop) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /drop:");
     if (o->serial == 1) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /serial=");
     if (o->noserial == 1) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /noserial");
-    if (o->untried_touch == 1) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /untried-touch");
-    if (o->untried_apple == 1) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /untried-apple");
+    if (o->untried_touch == 1) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /panels");
+    if (o->untried_apple == 1) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /apple");
+    if (o->folder[0]) s9x_copy(text + s9x_len(text), (unsigned)(sizeof(text) - s9x_len(text)), " /dir=");
     s9x_logf(e->sys, "Start: switches", text[0] ? text : " none", 0);
     s9x_logf(e->sys, "Start: run from ", e->env->kitdir, 0);
 }
 
-int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
-            const struct s9x_options *opt, const struct s9x_ui *ui)
+static int run_once(const struct s9x_sys *raw, const struct s9x_env *env,
+                    const struct s9x_options *opt, const struct s9x_ui *ui, char *folder)
 {
     struct s9x_sys ordered, logged;
     const struct s9x_sys *sys = &logged;
@@ -834,9 +926,6 @@ int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
     e = s9x_alloc(raw, sizeof(*e));
 
     if (!e) return 2;
-    /* A console opened later would change SYSTEM.INI between the plan and
-       the check under the lock. */
-    if (ui && ui->open) ui->open(ui->ctx);
     in_order(raw, &ordered);
     s9x_log_wrap(&ordered, &logged, env->windir, env->kitroot);
     began = sys->ticks ? sys->ticks(sys->ctx) : 0;
@@ -856,8 +945,10 @@ int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
     s9x_log(sys, "RDC WinHID Setup " RDCH_PRODUCT_VERSION " (" S9X_FOLDER ") on ", env->version_number, 0);
     code = run(e);
     drop_lock(e);
-    log_restart(e);
-    {
+    if (code == RUN_ANEW) {
+        s9x_copy(folder, S9X_FOLDER_SIZE, e->folder);
+        s9x_logf(sys, "Again: an earlier installation is in ", folder, 0);
+    } else {
         char took[24], d[12];
         unsigned long s = sys->ticks ? (sys->ticks(sys->ctx) - began) / 1000UL : 0;
         unsigned k = sizeof(d) - 1;
@@ -867,6 +958,7 @@ int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
             s /= 10;
         } while (s);
         s9x_copy(took, sizeof(took), d + k);
+        log_restart(e);
         d[0] = (char)('0' + code % 10);
         d[1] = 0;
         s9x_logf(sys, "End: result ", d, e->asks ? ", restart needed" : e->earlier ? "" : ", no restart needed");
@@ -876,5 +968,21 @@ int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
     payer = 0;
     s9x_eng_free(e);
     s9x_free(sys, e);
+    return code;
+}
+
+int s9x_run(const struct s9x_sys *raw, const struct s9x_env *env,
+            const struct s9x_options *opt, const struct s9x_ui *ui)
+{
+    static struct s9x_options named;
+    int code;
+
+    /* A console opened later would change SYSTEM.INI between the plan and
+       the check under the lock. */
+    if (ui && ui->open) ui->open(ui->ctx);
+    named = *opt;
+    code = run_once(raw, env, opt, ui, named.folder);
+    /* With the folder given it is found before the first page. */
+    while (code == RUN_ANEW) code = run_once(raw, env, &named, ui, named.folder);
     return code;
 }

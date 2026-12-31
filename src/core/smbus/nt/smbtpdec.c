@@ -294,7 +294,8 @@ ULONG RmiDescByteOffset(const RMI_REG_DESC *D, ULONG Reg)
 /* RMI4 reports                                                         */
 /* ------------------------------------------------------------------ */
 
-static void AddContact(SMB_FRAME *F, int Id, LONG X, LONG Y, LONG MaxX, LONG MaxY, BOOLEAN FlipY)
+static void AddContact(SMB_FRAME *F, int Id, LONG X, LONG Y, LONG MaxX, LONG MaxY, BOOLEAN FlipY,
+                       UCHAR Z)
 {
     SMB_CONTACT *c;
 
@@ -309,6 +310,7 @@ static void AddContact(SMB_FRAME *F, int Id, LONG X, LONG Y, LONG MaxX, LONG Max
     c = &F->C[F->N++];
     c->Down = 1;
     c->Id = (UCHAR)Id;
+    c->Z = Z;
     c->X = X;
     c->Y = Y;
 }
@@ -322,7 +324,7 @@ void RmiF12Decode(const UCHAR *Data1, ULONG Len, int Objects, LONG MaxX, LONG Ma
         const UCHAR *o = Data1 + i * 8;
         /* finger 1, stylus 2, unclassified 4 count; a palm (3) and nothing (0) do not */
         if (o[0] == 0x01 || o[0] == 0x02 || o[0] == 0x04) {
-            AddContact(F, i, GET16(o + 1), GET16(o + 3), MaxX, MaxY, FlipY);
+            AddContact(F, i, GET16(o + 1), GET16(o + 3), MaxX, MaxY, FlipY, o[5]);
         }
     }
 }
@@ -341,7 +343,8 @@ void RmiF11Decode(const UCHAR *Data, ULONG Len, int Fingers, LONG MaxX, LONG Max
         }
         state = (UCHAR)((Data[i / 4] >> (2 * (i % 4))) & 3);
         if (state == 1) {                               /* present (2 = inaccurate, 3 = reserved) */
-            AddContact(F, i, ((LONG)p[0] << 4) | (p[2] & 0x0F), ((LONG)p[1] << 4) | (p[2] >> 4), MaxX, MaxY, FlipY);
+            AddContact(F, i, ((LONG)p[0] << 4) | (p[2] & 0x0F), ((LONG)p[1] << 4) | (p[2] >> 4), MaxX, MaxY, FlipY,
+                       p[4]);
         }
     }
 }
@@ -420,7 +423,7 @@ int ElanDecode(const UCHAR *Rep, ULONG Len, LONG MaxX, LONG MaxY, SMB_FRAME *F, 
             if (x > MaxX || y > MaxY) {
                 continue;                               /* Linux drops these */
             }
-            AddContact(F, i, x, y, MaxX, MaxY, TRUE);   /* Elan counts Y upwards */
+            AddContact(F, i, x, y, MaxX, MaxY, TRUE, fd[-1]);   /* Elan counts Y upwards */
         }
         F->Buttons = (UCHAR)(info & 7);                 /* bit 0 left, 1 right, 2 middle */
         return ELAN_REP_TOUCH;

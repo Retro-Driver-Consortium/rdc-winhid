@@ -309,6 +309,8 @@ NTSTATUS ZwClose(HANDLE k) { (void)k; return STATUS_SUCCESS; }
 
 #define PS2_NT_CLOCK_TEST
 #include "wdmps2.c"
+/* The driver's own is part of the live data, which this build leaves out. */
+int StickHeld(PFLT *F) { return F->Scroll.Held || ((F->Prev | F->Pad.StickButtons) & 4); }
 #include "ps2priv.h"
 #include "gateengine.h"
 

@@ -73,6 +73,7 @@ void Ps2SynOldPacket(PS2PAD *P)
 #ifdef PS2_DOS9X
     Ps2DosReport(b, 6);
 #endif
+    P->Pressure = (UCHAR)z;
     P->Touching = (UCHAR)(x > 1 && z >= (P->Touching ? 25 : 31));
     t.Id = 0;
     t.X = x;

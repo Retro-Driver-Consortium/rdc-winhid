@@ -2,6 +2,7 @@
 #include "montray.h"
 #include "monquick.h"
 #include "monwheel.h"
+#include "monsound.h"
 #include "../winregdword.h"
 #include "rdchset.h"
 
@@ -61,19 +62,23 @@ static void read_settings(void)
         setting = ReadDword(key, RDC_SET_QuickSaveKey, setting);
         mon_wheel_settings(key);
         mon_tray_setting(key);
+        mon_sound_setting(key);
         RegCloseKey(key);
     } else {
         mon_wheel_settings(NULL);
         mon_tray_setting(NULL);
+        mon_sound_setting(NULL);
     }
     mon_tray_key(setting);
 }
 
 /* Record 0013, section 4: without the status icon the program stays only for
- * Windows 95's wheel (monwheel.c) and for the quick-save key. */
+ * Windows 95's wheel (monwheel.c), for the quick-save key and for the sound
+ * of touches (monsound.c). */
 static int needed(unsigned minor)
 {
     DWORD show = RDC_SET_ShowStatus_DEFAULT, quick = RDC_SET_QuickSaveKey_DEFAULT;
+    int sound = 0;
     HKEY key;
 
     if (minor < 10) return 1;
@@ -81,9 +86,10 @@ static int needed(unsigned minor)
                       KEY_QUERY_VALUE, &key) == ERROR_SUCCESS) {
         show = ReadDword(key, RDC_SET_ShowStatus, show);
         quick = ReadDword(key, RDC_SET_QuickSaveKey, quick);
+        sound = mon_sound_wanted(key);
         RegCloseKey(key);
     }
-    return show != 0 || (quick && quick <= RDC_SET_QuickSaveKey_MAX);
+    return show != 0 || sound || (quick && quick <= RDC_SET_QuickSaveKey_MAX);
 }
 
 static LRESULT CALLBACK tray_proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -149,9 +155,11 @@ void __stdcall mon9x_start(void)
     if (wnd && stop && SetTimer(wnd, 1, 250, NULL)) {
         mon_tray_start(wnd, instance, LOBYTE(version), HIBYTE(version), show, stop);
         read_settings();
+        mon_sound_start(stop, 1, HIBYTE(version) < 10);
         mon_wheel_start(wnd, HIBYTE(version), stop);
         while (GetMessageA(&msg, NULL, 0, 0) > 0) DispatchMessageA(&msg);
         SetEvent(stop);
+        mon_sound_end();
         ended = mon_wheel_stop();
         mon_tray_stop();
     }

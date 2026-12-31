@@ -534,7 +534,7 @@ int tw_hid_input_epoch(struct tw_hid *h, const tw_u8 *r, tw_u32 len,
             if (tw_hid_get(r, len, &d->btn[1]) || tw_hid_get(r, len, &d->btn[2])) c.flags |= TW_CF_ERASER;
         }
         c.id = (tw_u16)(s->id.off >= 0 ? tw_hid_get(r, len, &s->id) : slot0 + k);
-        c.rsv = 0;
+        c.press = (tw_u8)(s->press.off >= 0 ? scale(r, len, &s->press) >> 8 : 0);
         c.x = scale(r, len, &s->x);
         c.y = scale(r, len, &s->y);
         c.w = s->w.off >= 0 ? scale(r, len, &s->w) : 0;

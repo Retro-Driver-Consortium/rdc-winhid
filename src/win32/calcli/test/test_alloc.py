@@ -4,7 +4,11 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
+import guard    # noqa: E402  keeps the program away from this PC
 
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[2]
@@ -31,6 +35,7 @@ def main():
         env = dict(os.environ, WATCOM=str(watcom), TEMP=folder, TMP=folder, TMPDIR=folder,
                    INCLUDE=os.pathsep.join(str(watcom / p) for p in ('h/nt', 'h')))
         env['PATH'] = str(compiler.parent) + os.pathsep + env['PATH']
+        stand_ins = guard.build(watcom, folder)
         for image, define in (('rdchcf32', []), ('rdchcfn', ['-dCAL_NT31'])):
             print(image, flush=True)
             inputs = []
@@ -50,8 +55,9 @@ def main():
                             *('-i=' + str(SRC / p) for p in
                               ('include', 'core/diag', 'core/status', 'core/calib',
                                'core/store', 'win32/store')),
-                            '-fe=talloc.exe', HERE / 'talloc.c', *inputs],
+                            '-fe=talloc.exe', HERE / 'talloc.c', stand_ins, *inputs],
                            cwd=folder, env=env, check=True)
+            guard.check(Path(folder) / 'talloc.exe')
             result |= subprocess.run([str(Path(folder) / 'talloc.exe')],
                                      cwd=folder, env=env, check=False).returncode
     return result

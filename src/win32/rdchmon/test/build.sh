@@ -167,7 +167,7 @@ reject_start failed-box-counted '!ops->show(ctx, &d)' '(ops->show(ctx, &d), 0)' 
 # The Windows side on the calls of test/fakewin. An altered copy lies in a
 # tree of its own, because the fixture includes startwin.c by its place.
 compile_startwin() {
-    "$cc" $flags -Wno-cast-function-type -I"$1/test/fakewin" -I"$mon" -Isrc/include \
+    "$cc" $flags -Wno-cast-function-type -I"$1/test/fakewin" -I"$mon" -Isrc/include -Isrc/win32 \
         "$1/test/tstartwin.c" "$mon/monstart.c" -o "$2"
 }
 compile_startwin "$mon" "$out/tstartwin"
@@ -207,6 +207,7 @@ reject_startwin restore-on-no 'shown == IDYES' 'shown != 0' '!restores'
 reject_startwin restore-after-cut 'shown == IDYES && !cut && !ended' 'shown == IDYES && !ended' '!restores'
 reject_startwin restore-never '        start_restore();' '        (void)start_restore;' 'restores == 1'
 reject_startwin restore-without-elevation 'system_major >= 6 ? "runas" : NULL' 'NULL' 'runas'
+reject_startwin restore-default-folder 'if (instdir_named(image))' 'if (0 && instdir_named(image))' 'Own programs'
 reject_startwin restore-wrong-switch '"/restore"' '""' '/restore'
 reject_startwin restore-wrong-library 'LoadLibraryA("shell32.dll")' 'LoadLibraryA("shell.dll")' 'h == H(H_SHELL)'
 reject_startwin box-other-buttons 'MB_YESNO | ' 'MB_RETRYCANCEL | ' '== MB_YESNO'

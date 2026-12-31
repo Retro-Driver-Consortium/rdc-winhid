@@ -1,0 +1,440 @@
+; Arrived as TOUCHWIN.INF.
+; Copyright (C) 2026 ages2001. GPL-2.0-only.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+DriverVer   = 12/31/2026,1.0.0.0
+CatalogFile = rdctchu.cat
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Provider%,,,
+2 = %Provider%,,,\AMD64
+
+[SourceDisksFiles]
+rdctouch.sys = 1
+
+[SourceDisksFiles.amd64]
+rdctouch.sys = 2
+
+[Manufacturer]
+%Provider% = RDC, NTx86, NTamd64, NTx86.6.1.1, NTamd64.6.1.1, NTx86.6.2, NTamd64.6.2
+
+; The undecorated models section serves Windows 2000. ProductType 1
+; selects workstation editions, excluding Server 2008 R2.
+[RDC]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC_Install, USB\VID_0403&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_04E7&PID_0020
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0010
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0011
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0012
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0013
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0014
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0015
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0016
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0017
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0018
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0019
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0060
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0061
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0062
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0063
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0064
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0065
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0069
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0090
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0097
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D4
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D5
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EC
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EF
+%DeviceName% = RDC_Install, USB\VID_056A&PID_012C
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0300
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0301
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_6004
+%DeviceName% = RDC_Install, USB\VID_0596&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0637&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0306
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0309
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_007F
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00CE
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00F4
+%DeviceName% = RDC_Install, USB\VID_0AFA&PID_03E8
+%DeviceName% = RDC_Install, USB\VID_0DFC&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0002
+%DeviceName% = RDC_Install, USB\VID_0F92&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0002
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0003
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0004
+%DeviceName% = RDC_Install, USB\VID_1391&PID_1000
+%DeviceName% = RDC_Install, USB\VID_14C8&PID_0003
+%DeviceName% = RDC_Install, USB\VID_16E3&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_1AC7&PID_0001
+%DeviceName% = RDC_Install, USB\VID_255E&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0002
+%DeviceName% = RDC_Install, USB\VID_595A&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0012
+%DeviceName% = RDC_Install, USB\VID_7374&PID_0001
+; No device has the last one: Setup binds that line to a screen it knows by its HID collection.
+
+[RDC.NTx86]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC_Install, USB\VID_0403&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_04E7&PID_0020
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0010
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0011
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0012
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0013
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0014
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0015
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0016
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0017
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0018
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0019
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0060
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0061
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0062
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0063
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0064
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0065
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0069
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0090
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0097
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D4
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D5
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EC
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EF
+%DeviceName% = RDC_Install, USB\VID_056A&PID_012C
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0300
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0301
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_6004
+%DeviceName% = RDC_Install, USB\VID_0596&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0637&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0306
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0309
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_007F
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00CE
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00F4
+%DeviceName% = RDC_Install, USB\VID_0AFA&PID_03E8
+%DeviceName% = RDC_Install, USB\VID_0DFC&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0002
+%DeviceName% = RDC_Install, USB\VID_0F92&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0002
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0003
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0004
+%DeviceName% = RDC_Install, USB\VID_1391&PID_1000
+%DeviceName% = RDC_Install, USB\VID_14C8&PID_0003
+%DeviceName% = RDC_Install, USB\VID_16E3&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_1AC7&PID_0001
+%DeviceName% = RDC_Install, USB\VID_255E&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0002
+%DeviceName% = RDC_Install, USB\VID_595A&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0012
+%DeviceName% = RDC_Install, USB\VID_7374&PID_0001
+
+[RDC.NTamd64]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC_Install, USB\VID_0403&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_04E7&PID_0020
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0010
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0011
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0012
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0013
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0014
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0015
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0016
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0017
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0018
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0019
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0060
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0061
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0062
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0063
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0064
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0065
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0069
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_006B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0090
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0097
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D4
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00D5
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EC
+%DeviceName% = RDC_Install, USB\VID_056A&PID_00EF
+%DeviceName% = RDC_Install, USB\VID_056A&PID_012C
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0300
+%DeviceName% = RDC_Install, USB\VID_056A&PID_0301
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037A
+%DeviceName% = RDC_Install, USB\VID_056A&PID_037B
+%DeviceName% = RDC_Install, USB\VID_056A&PID_6004
+%DeviceName% = RDC_Install, USB\VID_0596&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0637&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0306
+%DeviceName% = RDC_Install, USB\VID_0664&PID_0309
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_007F
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00CE
+%DeviceName% = RDC_Install, USB\VID_08F2&PID_00F4
+%DeviceName% = RDC_Install, USB\VID_0AFA&PID_03E8
+%DeviceName% = RDC_Install, USB\VID_0DFC&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0001
+%DeviceName% = RDC_Install, USB\VID_0EEF&PID_0002
+%DeviceName% = RDC_Install, USB\VID_0F92&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0001
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0002
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0003
+%DeviceName% = RDC_Install, USB\VID_134C&PID_0004
+%DeviceName% = RDC_Install, USB\VID_1391&PID_1000
+%DeviceName% = RDC_Install, USB\VID_14C8&PID_0003
+%DeviceName% = RDC_Install, USB\VID_16E3&PID_F9E9
+%DeviceName% = RDC_Install, USB\VID_1AC7&PID_0001
+%DeviceName% = RDC_Install, USB\VID_255E&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0001
+%DeviceName% = RDC_Install, USB\VID_3823&PID_0002
+%DeviceName% = RDC_Install, USB\VID_595A&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0001
+%DeviceName% = RDC_Install, USB\VID_6615&PID_0012
+%DeviceName% = RDC_Install, USB\VID_7374&PID_0001
+
+[RDC.NTx86.6.1.1]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC7_Install, USB\VID_0403&PID_F9E9
+%DeviceName% = RDC7_Install, USB\VID_04E7&PID_0020
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0010
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0011
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0012
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0013
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0014
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0015
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0016
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0017
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0018
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0019
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0060
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0061
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0062
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0063
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0064
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0065
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0069
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_006A
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_006B
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0090
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0097
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00D4
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00D5
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00EC
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00EF
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_012C
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0300
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0301
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_037A
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_037B
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_6004
+%DeviceName% = RDC7_Install, USB\VID_0596&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0637&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0664&PID_0306
+%DeviceName% = RDC7_Install, USB\VID_0664&PID_0309
+%DeviceName% = RDC7_Install, USB\VID_08F2&PID_007F
+%DeviceName% = RDC7_Install, USB\VID_08F2&PID_00CE
+%DeviceName% = RDC7_Install, USB\VID_08F2&PID_00F4
+%DeviceName% = RDC7_Install, USB\VID_0AFA&PID_03E8
+%DeviceName% = RDC7_Install, USB\VID_0DFC&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0EEF&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0EEF&PID_0002
+%DeviceName% = RDC7_Install, USB\VID_0F92&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0002
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0003
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0004
+%DeviceName% = RDC7_Install, USB\VID_1391&PID_1000
+%DeviceName% = RDC7_Install, USB\VID_14C8&PID_0003
+%DeviceName% = RDC7_Install, USB\VID_16E3&PID_F9E9
+%DeviceName% = RDC7_Install, USB\VID_1AC7&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_255E&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_3823&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_3823&PID_0002
+%DeviceName% = RDC7_Install, USB\VID_595A&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_6615&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_6615&PID_0012
+%DeviceName% = RDC7_Install, USB\VID_7374&PID_0001
+
+[RDC.NTamd64.6.1.1]
+; Hardware IDs come from src/include/touch-ids.txt.
+%DeviceName% = RDC7_Install, USB\VID_0403&PID_F9E9
+%DeviceName% = RDC7_Install, USB\VID_04E7&PID_0020
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0010
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0011
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0012
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0013
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0014
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0015
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0016
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0017
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0018
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0019
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0060
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0061
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0062
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0063
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0064
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0065
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0069
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_006A
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_006B
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0090
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0097
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00D4
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00D5
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00EC
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_00EF
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_012C
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0300
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_0301
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_037A
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_037B
+%DeviceName% = RDC7_Install, USB\VID_056A&PID_6004
+%DeviceName% = RDC7_Install, USB\VID_0596&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0637&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0664&PID_0306
+%DeviceName% = RDC7_Install, USB\VID_0664&PID_0309
+%DeviceName% = RDC7_Install, USB\VID_08F2&PID_007F
+%DeviceName% = RDC7_Install, USB\VID_08F2&PID_00CE
+%DeviceName% = RDC7_Install, USB\VID_08F2&PID_00F4
+%DeviceName% = RDC7_Install, USB\VID_0AFA&PID_03E8
+%DeviceName% = RDC7_Install, USB\VID_0DFC&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0EEF&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_0EEF&PID_0002
+%DeviceName% = RDC7_Install, USB\VID_0F92&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0002
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0003
+%DeviceName% = RDC7_Install, USB\VID_134C&PID_0004
+%DeviceName% = RDC7_Install, USB\VID_1391&PID_1000
+%DeviceName% = RDC7_Install, USB\VID_14C8&PID_0003
+%DeviceName% = RDC7_Install, USB\VID_16E3&PID_F9E9
+%DeviceName% = RDC7_Install, USB\VID_1AC7&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_255E&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_3823&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_3823&PID_0002
+%DeviceName% = RDC7_Install, USB\VID_595A&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_6615&PID_0001
+%DeviceName% = RDC7_Install, USB\VID_6615&PID_0012
+%DeviceName% = RDC7_Install, USB\VID_7374&PID_0001
+
+; Windows 8 and later select empty Models sections.
+[RDC.NTx86.6.2]
+
+[RDC.NTamd64.6.2]
+
+[RDC_Install.NT]
+Include   = input.inf
+Needs     = HID_Inst.NT
+CopyFiles = RDC_Copy
+
+[RDC7_Install.NT]
+Include   = input.inf
+Needs     = HID_Inst.NT
+CopyFiles = RDC_Copy
+
+[RDC_Copy]
+rdctouch.sys
+
+[RDC_Install.NT.Services]
+AddService = RDCTOUCH, 0x00000002, RDC_Service
+
+[RDC7_Install.NT.Services]
+AddService = RDCTOUCH, 0x00000002, RDC7_Service
+
+[RDC_Service]
+DisplayName    = %DeviceName%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %12%\rdctouch.sys
+LoadOrderGroup = Extended Base
+AddReg         = RDC_Params, RDC_TranslateDefault
+
+[RDC7_Service]
+DisplayName    = %DeviceName%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %12%\rdctouch.sys
+LoadOrderGroup = Extended Base
+AddReg         = RDC_Params, RDC_NativeDefault
+
+; TouchNative 0 is automatic. The Models decoration supplies the policy
+; through TouchNativeAuto: 1 on Windows 7 client, 0 on the fallback models.
+; Preserve the user's TouchNative choice but always refresh the policy.
+[RDC_TranslateDefault]
+HKR, Parameters, TouchNativeAuto, 0x00010001, 0
+
+[RDC_NativeDefault]
+HKR, Parameters, TouchNativeAuto, 0x00010001, 1
+
+[RDC_Params]
+HKR, Parameters, DebugLevel, 0x00010003, 1
+HKR, Parameters, TouchNative, 0x00010003, 0
+HKR, Parameters, TouchHoldTime, 0x00010003, 900
+HKR, Parameters, TouchTwoFingerTapTime, 0x00010003, 350
+HKR, Parameters, TouchDoubleTapTime, 0x00010003, 500
+HKR, Parameters, TouchTapSlop, 0x00010003, 1000
+HKR, Parameters, TouchDoubleTapSlop, 0x00010003, 2500
+HKR, Parameters, TouchScrollStep, 0x00010003, 2600
+HKR, Parameters, TouchZoomStep, 0x00010003, 15
+HKR, Parameters, TouchRotation, 0x00010003, 0
+HKR, Parameters, TouchSwapXY, 0x00010003, 0
+HKR, Parameters, TouchInvertX, 0x00010003, 0
+HKR, Parameters, TouchInvertY, 0x00010003, 0
+HKR, Parameters, TouchXMin, 0x00010003, 0
+HKR, Parameters, TouchXMax, 0x00010003, 65535
+HKR, Parameters, TouchYMin, 0x00010003, 0
+HKR, Parameters, TouchYMax, 0x00010003, 65535
+HKR, Parameters, TouchHold, 0x00010003, 1
+HKR, Parameters, TouchTwoFingerTap, 0x00010003, 1
+HKR, Parameters, TouchTwoFingerScroll, 0x00010003, 1
+HKR, Parameters, TouchPinchZoom, 0x00010003, 1
+HKR, Parameters, TouchNaturalScroll, 0x00010003, 1
+HKR, Parameters, TouchHorizontalScroll, 0x00010003, 1
+HKR, Parameters, TouchDoubleTapSnap, 0x00010003, 1
+HKR, Parameters, TouchPenHold, 0x00010003, 0
+HKR, Parameters, TouchMultiFinger, 0x00010003, 1
+HKR, Parameters, TouchThreeFingerTap, 0x00010003, 1
+HKR, Parameters, TouchThreeFingerLeft, 0x00010003, 3
+HKR, Parameters, TouchThreeFingerRight, 0x00010003, 2
+HKR, Parameters, TouchThreeFingerUp, 0x00010003, 4
+HKR, Parameters, TouchThreeFingerDown, 0x00010003, 5
+HKR, Parameters, TouchFourFingerTap, 0x00010003, 0
+HKR, Parameters, TouchFourFingerLeft, 0x00010003, 6
+HKR, Parameters, TouchFourFingerRight, 0x00010003, 7
+HKR, Parameters, TouchFourFingerUp, 0x00010003, 0
+HKR, Parameters, TouchFourFingerDown, 0x00010003, 0
+HKR, Parameters, TouchFeedback, 0x00010003, 1
+HKR, Parameters, TouchZoomCtrlHold, 0x00010003, 0
+HKR, Parameters, TouchEnable, 0x00010003, 1
+
+[Strings]
+Provider   = "Retro Driver Consortium"
+DeviceName = "USB Touch Device (RDC)"

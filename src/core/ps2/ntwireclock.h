@@ -20,7 +20,7 @@ static void Ps2NtClockInit(void)
 static ULONG Ps2NtWireMs(void)
 {
 #ifdef PS2_NT_CLOCK_TEST
-    return OsTimeMs();
+    return OsTimeMs() + (PS2_NT_CLOCK_TEST + 0);     /* the test's distance of the two clocks */
 #else
     LARGE_INTEGER ticks;
     ULONG whole, rest, high, increment;

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The application files: RDCHCF32.EXE from the kit root's tools folder
-   (record 0011 section 4, release folders) into the install directory by
+   (record 0011 section 4, release folders) with README.TXT and SETTINGS.TXT,
+   which it opens, into the install directory by
    the whose-file rules (record 0019 section 4), the Control Panel applet
    RDCHID.CPL that opens it from the kit folder into the Windows SYSTEM
    folder, where another program's file of that name is left, and the Start menu items
@@ -541,6 +542,43 @@ static int cpl_install(struct s9x_eng *e)
     return 1;
 }
 
+/* The two texts the settings program opens, from the root of the package. One
+   that the package lacks leaves the program in place. */
+static int texts_install(struct s9x_eng *e)
+{
+    static const struct { const char *from, *to; } texts[] = {
+        { "readme.txt", "README.TXT" }, { "SETTINGS.TXT", "SETTINGS.TXT" }
+    };
+    char src[S9X_PATH], dst[S9X_PATH], brief[S9X_PATH];
+    const char *hex;
+    unsigned i, k;
+    int rc;
+
+    for (i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+        hex = 0;
+        for (k = 0; k < e->kit.count; k++)
+            if (s9x_ieq(e->kit.v[k].rel, texts[i].from)) hex = e->kit.v[k].hex;
+        if (!s9x_join(src, sizeof(src), e->env->kitroot, texts[i].from) ||
+            !s9x_join(dst, sizeof(dst), e->instdir, texts[i].to))
+            return 0;
+        /* A package unpacked into the folder, by whichever of its names: its
+           own texts stay its own. */
+        rc = e->sys->short_path ? e->sys->short_path(e->sys->ctx, src, brief, sizeof(brief)) : S9X_ABSENT;
+        if (s9x_ieq(rc == S9X_OK ? brief : src, dst)) continue;
+        if (!hex || !s9x_file_matches(e, src, hex)) {
+            s9x_log(e->sys, "Not installed (missing or damaged in the package): ", texts[i].from, 0);
+            continue;
+        }
+        rc = s9x_place_file(e, APP_COMPONENT, src, dst, S9X_FOREIGN_REPLACE);
+        if (rc == S9X_PLACE_FAILED) {
+            s9x_name(e, "Could not place: ", dst);
+            return 0;
+        }
+        if (rc == S9X_KEPT_FOREIGN) s9x_name(e, "Kept (changed since Setup placed it): ", dst);
+    }
+    return 1;
+}
+
 int s9x_app_install(struct s9x_eng *e)
 {
     char src[S9X_PATH], dst[S9X_PATH];
@@ -556,6 +594,7 @@ int s9x_app_install(struct s9x_eng *e)
         }
         if (rc == S9X_KEPT_FOREIGN) s9x_name(e, "Kept (changed since Setup placed it): ", dst);
         if (rc == S9X_KEPT_NEWER) s9x_log(e->sys, "Kept (newer): ", dst, 0);
+        if (!texts_install(e)) return 0;
         if (e->cpl_in_kit && !cpl_install(e)) return 0;
     }
     return s9x_app_links(e);

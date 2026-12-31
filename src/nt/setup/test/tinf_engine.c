@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* s5-link: test/fakeinf.c infsetup.c portinf_select.c portinf_trust.c portinf_api.c portinf_logic.c setuplog.c */
-/* s5-tests: setup_install_remove setup_repeat setup_maker setup_maker_gone setup_maker_later setup_maker_filter setup_maker_filters setup_maker_cut setup_missing setup_inf_held setup_unattended setup_holds setup_loaded_image setup_blank setup_upgrade setup_declined setup_refused setup_tried setup_owed setup_rolled_back setup_stripped setup_i2c_moment setup_devices setup_compiled setup_trust setup_newer setup_given_back setup_kept setup_test_mode setup_copy_fails setup_empty setup_token_away setup_cut_upgrade setup_cut_install setup_cut_remove setup_cut_maker setup_cut_left setup_cut_choice setup_cut_recorded setup_left_rolled_back setup_child_refused setup_refusals setup_untried_keys setup_fault setup_smbus setup_smbus_none setup_cut_smbus setup_fault_smbus setup_listed setup_i2c setup_i2c_none setup_i2c_same setup_i2c_two setup_i2c_hubs setup_i2c_ctrls setup_i2c_used setup_i2c_left setup_cut_i2c setup_fault_i2c_1 setup_fault_i2c_2 setup_fault_i2c_3 setup_fault_i2c_4 setup_fault_i2c_5 setup_fault_i2c_6 setup_fault_i2c_7 setup_fault_i2c_8 setup_elan setup_elan_once setup_cut_elan setup_touch setup_cut_touch setup_touchpad setup_cut_touchpad setup_screens setup_cut_screens setup_screens_windows setup_worker_pair setup_programs setup_pads setup_untried_touch setup_untried_apple setup_held setup_hidfiles setup_serial setup_serial_window setup_serial_refused setup_cut_serial setup_log */
+/* s5-link: test/fakeinf.c infsetup.c portinf_select.c portinf_trust.c portinf_api.c portinf_logic.c setuplog.c setupview.c */
+/* s5-tests: setup_install_remove setup_repeat setup_maker setup_maker_gone setup_maker_later setup_maker_filter setup_maker_filters setup_maker_cut setup_missing setup_inf_held setup_unattended setup_holds setup_loaded_image setup_blank setup_upgrade setup_declined setup_refused setup_tried setup_owed setup_rolled_back setup_stripped setup_i2c_moment setup_devices setup_compiled setup_trust setup_newer setup_given_back setup_kept setup_test_mode setup_copy_fails setup_empty setup_token_away setup_cut_upgrade setup_cut_install setup_cut_remove setup_cut_maker setup_cut_left setup_cut_choice setup_cut_recorded setup_left_rolled_back setup_child_refused setup_refusals setup_untried_keys setup_fault setup_smbus setup_smbus_none setup_cut_smbus setup_fault_smbus setup_listed setup_i2c setup_i2c_none setup_i2c_same setup_i2c_two setup_i2c_hubs setup_i2c_ctrls setup_i2c_used setup_i2c_left setup_cut_i2c setup_fault_i2c_1 setup_fault_i2c_2 setup_fault_i2c_3 setup_fault_i2c_4 setup_fault_i2c_5 setup_fault_i2c_6 setup_fault_i2c_7 setup_fault_i2c_8 setup_elan setup_elan_once setup_cut_elan setup_touch setup_cut_touch setup_touchpad setup_cut_touchpad setup_screens setup_cut_screens setup_screens_windows setup_worker_pair setup_programs setup_pages setup_pads setup_untried_touch setup_untried_apple setup_held setup_hidfiles setup_serial setup_serial_window setup_serial_refused setup_cut_serial setup_log */
+/* s5-sweeps: setup_cut_install setup_cut_remove setup_cut_maker setup_cut_elan setup_cut_i2c setup_cut_touch setup_cut_touchpad setup_cut_screens setup_cut_smbus */
 #include <windows.h>
 #include <setupapi.h>
 #include <setjmp.h>
@@ -505,13 +506,54 @@ static void *resolve(const char *module, const char *name)
     return NULL;
 }
 
+/* A folder the user chose (record 0050) in the place of Windows' own, and
+ * whether the registry names it. The installation goes nowhere else. */
+static int elsewhere, folder_named;
+static struct real_system r;
+#define CHOSEN "Chosen dir\\RDC"
+
+int real_folder_prepare(struct real_system *s)
+{
+    char *slash;
+    if (!elsewhere)
+        return 1;
+    /* As portdir.c: an installation that is there stays where it is. */
+    if (!folder_named && find(RECORD, "State"))
+        return 0;
+    folder_named = 1;
+    slash = strrchr(s->install_dir, '\\');
+    *slash = 0;
+    CreateDirectoryA(s->install_dir, NULL);
+    *slash = '\\';
+    CreateDirectoryA(s->install_dir, NULL);
+    return 1;
+}
+
+int real_folder_forget(struct real_system *s)
+{
+    (void)s;
+    folder_named = 0;
+    return 1;
+}
+
+int real_folder_exposed(const struct real_system *s)
+{
+    (void)s;
+    return 0;
+}
+
+const char *real_folder_line(const struct real_system *s)
+{
+    (void)s;
+    return "";
+}
+
 /* The status program runs: asked to end, was its file still there? */
 static int tray_runs, tray_ended_first;
 
 int real_stop_status(const struct real_system *sys)
 {
     char path[MAX_PATH];
-    (void)sys;
     if (tray_runs < 0) {                /* one that cannot be ended */
         tray_runs = 0;
         return -1;
@@ -519,7 +561,7 @@ int real_stop_status(const struct real_system *sys)
     if (!tray_runs)
         return 0;
     tray_runs = 0;
-    sprintf(path, "%s\\RDCHID\\RDCHMON.EXE", base);
+    sprintf(path, "%s\\RDCHMON.EXE", sys->install_dir);
     tray_ended_first = GetFileAttributesA(path) != (DWORD)-1;
     return 1;
 }
@@ -528,6 +570,15 @@ int real_stop_status(const struct real_system *sys)
 static char menu[8][40];
 
 static int menu_held;
+
+int real_menu_there(const struct real_system *r, const char *name)
+{
+    unsigned i;
+    for (i = 0; i < 8; ++i)
+        if (!strcmp(menu[i], name))
+            return 1;
+    return 0;
+}
 
 enum setup_status real_menu_item(struct real_system *r, const char *name, const char *target,
                                  const char *args, int remove)
@@ -598,7 +649,7 @@ static const char other_inf[] =
     "[PS2_Inst]\r\nX=1\r\n[PS2_Inst.Services]\r\nAddService=i8042prt,0x00000002,S\r\n"
     "[PS2_Inst.HW]\r\nAddReg=F\r\n[F]\r\n%s\r\n[S]\r\nServiceType=1\r\n";
 
-/* The SMBus function, its child, and a chipset package that names the
+/* The SMBus function, its child, and an INF of Windows that names the
  * function without a driver. */
 #define SYSTEM "{4D36E97D-E325-11CE-BFC1-08002BE10318}"
 #define SMBUS_ID "PCI\\VEN_8086&DEV_2930"
@@ -614,9 +665,9 @@ static const char smbus_inf[] =
 static const char smbus_x64[] =
     "[RDC.NTamd64]\r\n%%D%%=%s,%s\r\n[%s.NTamd64]\r\nCopyFiles=C\r\n"
     "[%s.NTamd64.Services]\r\nAddService=%s,0x00000002,S\r\n";
-static const char chipset_inf[] =
+static const char machine_inf[] =
     "[Version]\r\nSignature=\"$Windows NT$\"\r\nClass=System\r\nClassGUID=" SYSTEM "\r\n"
-    "Provider=Chipset\r\nDriverVer=01/01/2001,7.0.0.0\r\n"
+    "Provider=Microsoft\r\nDriverVer=01/01/2001,7.0.0.0\r\n"
     "[Manufacturer]\r\nChipset=M,NTamd64\r\n[M]\r\nSMBus=NO_DRV," SMBUS_ID "\r\n"
     "[M.NTamd64]\r\nSMBus=NO_DRV," SMBUS_ID "\r\n"
     "[NO_DRV]\r\nX=1\r\n[NO_DRV.Services]\r\nAddService=,0x00000002\r\n";
@@ -706,7 +757,7 @@ static int x64;                         /* the native worker on an x64 system */
 
 /* The SMBus function of a pad that also answers there. pad 1: its child
  * appears once RDCSMB runs; 2: none does; 3: another driver has it; 4: the
- * mouse has no pad's ID; 5: a driverless INF names it, as chipset packages do. */
+ * mouse has no pad's ID; 5: a driverless INF of Windows names it, as machine.inf of Windows 7. */
 static int pad;
 static unsigned smbus, child;
 static struct fakeinf_device smbus_as_new;
@@ -945,8 +996,19 @@ static int bound_at_question;           /* Windows binds the pad while a questio
 static void pad_driver(const char *inf, const char *service);
 static void rdc_package_pad(const char *provider);
 static char *rename_asked;      /* a device's name that Windows changes after the question */
+static int asks_installs;        /* what the last question's plan does, by its items */
+static int go_to = -1, back_once;       /* the user chooses this task, or goes back, once */
 static int u_show(int question)
 {
+    unsigned n;
+    asks_installs = setup_view.plan.items != 0;
+    for (n = 0; n < setup_view.plan.items; ++n)
+        if (setup_view.plan.item[n].what == WP_REMOVE)
+            asks_installs = 0;
+    if (question && back_once) {
+        back_once = 0;
+        return 4;
+    }
     asked += question;
     if (question && bound_at_question == 1)
         pad_driver("xusb21.inf", "xusb21");
@@ -1016,6 +1078,11 @@ static int u_choose(int question, struct inf_setup_choice *c)
         CHECK(pages != 51);
         return 0;
     }
+    if (go_to >= 0) {
+        setup_view.task = go_to;
+        go_to = -1;
+        return 3;
+    }
     if (c->devices) {
         shown_rows = *c->devices;
         if (!hands_off && tick_all(c->devices))
@@ -1083,12 +1150,18 @@ static int u_choose(int question, struct inf_setup_choice *c)
     c->screens = !c->screens;
     return 2;
 }
-static int asks_installs;        /* what the engine said the last question's plan does */
-static void u_asks(int installs)
+static int steps_seen, asks_open;
+static void u_step(int step, int kind)
 {
-    asks_installs = installs;
+    (void)kind;
+    steps_seen |= 1 << step;
 }
-static struct inf_setup_ui ui = { u_clear, u_text, u_log, u_show, u_choose, NULL, NULL, u_asks };
+static void u_windows_asks(int on)
+{
+    asks_open += on ? 1 : -1;
+}
+static struct inf_setup_ui ui = { u_clear, u_text, u_log, u_show, u_choose, NULL, NULL, &setup_view, NULL,
+                                  u_step, u_windows_asks };
 
 static void put_file(const char *dir, const char *name, const char *data)
 {
@@ -1280,16 +1353,28 @@ static const char *const program_files[] = {
 };
 #define PANEL 3                         /* there is no 64-bit panel */
 
+/* Where a program is, in the chosen folder or in the default one. */
+static void program_at(char *path, unsigned i, int in_chosen)
+{
+    if (in_chosen && !strncmp(program_files[i], "RDCHID", 6))
+        sprintf(path, "%s\\" CHOSEN "%s", base, program_files[i] + 6);
+    else
+        sprintf(path, "%s\\%s", base, program_files[i]);
+}
+
 static void clear_programs(void)
 {
     char path[MAX_PATH];
     unsigned i;
-    for (i = 0; i < 9; ++i) {
-        sprintf(path, "%s\\%s", base, program_files[i]);
+    for (i = 0; i < 18; ++i) {
+        program_at(path, i % 9, i > 8);
         DeleteFileA(path);
     }
     sprintf(path, "%s\\RDCHID", base);
     RemoveDirectoryA(path);
+    sprintf(path, "%s\\" CHOSEN, base);
+    RemoveDirectoryA(path);
+    folder_named = 0;
 }
 
 /* maker: the mouse runs on a touch pad maker's INF with its own filter. */
@@ -1345,6 +1430,8 @@ static void world(unsigned long major, unsigned long minor, int maker)
     put_file(dir, "msmouse.inf", inf);
     sprintf(inf, "%s\\chipset.inf", dir);
     DeleteFileA(inf);
+    sprintf(inf, "%s\\machine.inf", dir);
+    DeleteFileA(inf);
     fakeinf_class(MOUSE, "mouclass", NULL);
     mouse = (unsigned)(pad && pad != 4 ?
         fakeinf_device("ACPI\\LEN0036\\4&1", -1, "ACPI\\LEN0036|*LEN0036", "*PNP0F13", MOUSE, 1) :
@@ -1359,8 +1446,8 @@ static void world(unsigned long major, unsigned long minor, int maker)
             strcpy(fakeinf.device[smbus].service, "Other");
         }
         if (pad == 5) {
-            put_file(dir, "chipset.inf", chipset_inf);
-            fakeinf_driver_key(smbus, "chipset.inf", "NO_DRV", SMBUS_ID, "7.0.0.0", "Chipset");
+            put_file(dir, "machine.inf", machine_inf);
+            fakeinf_driver_key(smbus, "machine.inf", "NO_DRV", SMBUS_ID, "7.0.0.0", "Microsoft");
         }
     }
     if (i2c) {
@@ -1486,7 +1573,7 @@ static void world(unsigned long major, unsigned long minor, int maker)
     r.os_minor = minor;
     strcpy(r.system_root, base);
     strcpy(r.package_dir, package);
-    sprintf(r.install_dir, "%s\\RDCHID", base);
+    sprintf(r.install_dir, "%s\\%s", base, elsewhere ? CHOSEN : "RDCHID");
     memset(&args, 0, sizeof(args));
     answer = 1;
     asked = 0;
@@ -1503,6 +1590,7 @@ static void run(enum setup_operation operation, enum setup_mode mode)
         args.usb = 1;
     if (!fakeinf.hook)
         fakeinf.hook = tick;
+    memset(&setup_view, 0, sizeof(setup_view));
     inf_setup_run(&r, &args, &ui, &result);
     CHECK(!fakeinf.open_lists && !fakeinf.open_infs && !fakeinf.open_keys);
 }
@@ -1536,7 +1624,7 @@ static int smbus_is(int ours)
                GetFileAttributesA(image[SMB]) != (DWORD)-1;
     return d->exists && !m->driver_key && !(m->exists && m->present) &&
            !strcmp(d->service, pad == 3 ? "Other" : "") &&
-           (pad == 5 ? d->driver_key && !strcmp(d->inf_path, "chipset.inf") : pad == 3 || !d->driver_key) &&
+           (pad == 5 ? d->driver_key && !strcmp(d->inf_path, "machine.inf") : pad == 3 || !d->driver_key) &&
            !key_there(SERVICE "RDCSMB") && GetFileAttributesA(image[SMB]) == (DWORD)-1;
 }
 
@@ -1619,11 +1707,17 @@ static int programs_are(int there)
     unsigned i, n = 0;
     there &= programs;
     for (i = 0; i < (x64 ? 8U : 6U); ++i) {
-        sprintf(path, "%s\\%s", base, program_files[i]);
+        program_at(path, i, elsewhere);
         if ((GetFileAttributesA(path) != (DWORD)-1) != (there && !(x64 && i == PANEL)))
             return 0;
     }
-    sprintf(path, "%s\\%s", base, program_files[8]);
+    if (folder_named != (there && elsewhere))
+        return 0;
+    /* Nothing in the default folder beside a chosen one, and nothing left of it. */
+    sprintf(path, "%s\\%s", base, there && !elsewhere ? CHOSEN : "RDCHID");
+    if (programs && (elsewhere || !there) && GetFileAttributesA(path) != (DWORD)-1)
+        return 0;
+    program_at(path, 8, elsewhere);
     if (GetFileAttributesA(path) != (DWORD)-1)
         return 0;
     for (i = 0; i < 8; ++i)
@@ -1726,7 +1820,8 @@ static void next_start(void)
                     DeleteFileA(waiting[i].to);
                 MoveFileA(waiting[i].from, waiting[i].to);
             } else
-                DeleteFileA(waiting[i].from);
+                if (!DeleteFileA(waiting[i].from))
+                    RemoveDirectoryA(waiting[i].from);
         }
     waits = 0;
     for (i = live.count; i--;)
@@ -1839,19 +1934,25 @@ static int cut_run(enum setup_operation operation, unsigned at, int lost)
     return cut;
 }
 
+/* "tinf_engine NAME K/N" runs every N-th cut of the sweeps below, from the
+ * K-th on: the N parts together are the whole, and run side by side. */
+static unsigned sweep_part, sweep_parts = 1;
+
 static void cuts(enum setup_operation operation, int maker)
 {
     /* The last three are for a touch screen alone, with wider steps. */
     static const unsigned long systems[][2] = { { 5, 0 }, { 5, 1 }, { 6, 1 }, { 6, 1 },
                                                 { 5, 0 }, { 6, 0 }, { 5, 2 } };
-    unsigned at, os, after;
+    unsigned at, os, after, step;
     int lost, before = errors;
     /* With the SMBus or I2C side or a touch screen a run is long: some of the
      * calls, on Windows XP and 7, a touch screen on 2000, Vista and XP x64
      * too, with everything written and with both hives lost. */
     for (os = pad || i2c || touch ? 1 : 0; os < (touch ? 7U : 4U); ++os)
         for (x64 = os == 3 || os == 6, lost = 0; lost < 4; lost += pad || i2c || touch ? 3 : 1)
-            for (at = pad || i2c || touch ? os + lost : 1; errors < before + 8; at += i2c ? 11 : os > 3 ? 5 : pad ? 3 : touch ? 2 : 1) {
+            for (step = i2c ? 11 : os > 3 ? 5 : pad ? 3 : touch ? 2 : 1,
+                 at = (pad || i2c || touch ? os + lost : 1) + sweep_part * step;
+                 errors < before + 8; at += step * sweep_parts) {
                 int cut;
                 for (after = 0; after < 2; ++after) {
                     world(systems[os][0], systems[os][1], maker);
@@ -2526,7 +2627,8 @@ static void setup_smbus(void)
         CHECK(installed() && mouse_starts());
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
         CHECK(result.code == EXIT_DONE && installed() && published() == 3);
-        run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
+        /* An INF of Windows' own that comes back asks nothing. */
+        run(SETUP_UNINSTALL, i & 1 ? SETUP_UNATTENDED : SETUP_INTERACTIVE);
         CHECK(result.code == EXIT_RESTART);
         /* Windows is not told to look for a driver for the function. */
         CHECK(fakeinf.device[smbus].exists && !fakeinf.device[smbus].removals);
@@ -3720,7 +3822,7 @@ static int part_version(unsigned file)
     char path[MAX_PATH], text_of[16];
     FILE *in;
     size_t n;
-    sprintf(path, "%s\\%s", base, program_files[file]);
+    program_at(path, (unsigned)file, elsewhere);
     in = fopen(path, "rb");
     if (!in)
         return 0;
@@ -3762,7 +3864,7 @@ static void setup_worker_pair(void)
         put_package("2.0.0.0", "driver two");
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
         next_start();
-        sprintf(path, "%s\\%s", base, program_files[6 + at % 2]);
+        program_at(path, 6 + at % 2, elsewhere);
         held = CreateFileA(path, GENERIC_READ, at < 4 ? FILE_SHARE_READ : 0, NULL, OPEN_EXISTING, 0, NULL);
         CHECK(held != INVALID_HANDLE_VALUE);
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
@@ -3780,8 +3882,30 @@ static void setup_worker_pair(void)
     x64 = programs = 0;
 }
 
-static void setup_programs(void)
+/* The product's entries in Add/Remove Programs, under any key. */
+static unsigned remove_entries(void)
 {
+    static const char key[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RDC";
+    unsigned i, n = 0;
+    for (i = 0; i < live.count; ++i)
+        n += !strncmp(live.value[i].path, key, sizeof(key) - 1) &&
+             !strcmp(live.value[i].name, "UninstallString");
+    return n;
+}
+
+static void older_entry(const char *name, const char *text_of)
+{
+    struct value *v = find(REMOVE_ENTRY, name);
+    CHECK(v != NULL);
+    if (v) {
+        strcpy((char *)v->data, text_of);
+        v->size = (DWORD)strlen(text_of) + 1;
+    }
+}
+
+static void programs_of(void)
+{
+    const struct value *shown;
     char path[MAX_PATH], text_of[32];
     FILE *file;
     unsigned at;
@@ -3795,11 +3919,16 @@ static void setup_programs(void)
         CHECK(installed() && !result.report[0]);
         next_start();
         put_package("2.0.0.0", "driver two");
+        /* The update names the older version's entry anew and makes no other. */
+        older_entry("DisplayName", "RDC WinHID 0.0.1.0");
+        older_entry("DisplayVersion", "0.0.1.0");
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
         next_start();
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
-        CHECK(installed());
-        sprintf(path, "%s\\RDCHID\\SETUP.EXE", base);
+        CHECK(installed() && remove_entries() == 1);
+        shown = find(REMOVE_ENTRY, "DisplayVersion");
+        CHECK(shown && !strcmp((const char *)shown->data, RDCH_PRODUCT_VERSION));
+        program_at(path, 0, elsewhere);
         file = fopen(path, "rb");
         CHECK(file && fread(text_of, 1, 9, file) == 9 && !memcmp(text_of, "setup two", 9));
         if (file)
@@ -3811,7 +3940,7 @@ static void setup_programs(void)
         run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
         CHECK(!tray_runs && tray_ended_first);
         next_start();
-        CHECK(original(0));
+        CHECK(original(0) && !remove_entries());
     }
     /* The installed Setup removes itself: its file goes at the next start,
      * and no installation comes before that. */
@@ -3819,7 +3948,7 @@ static void setup_programs(void)
     world(5, 1, 0);
     run(SETUP_INSTALL, SETUP_INTERACTIVE);
     next_start();
-    sprintf(path, "%s\\RDCHID\\SETUP.EXE", base);
+    program_at(path, 0, elsewhere);
     running = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     CHECK(running != INVALID_HANDLE_VALUE);
     run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
@@ -3831,11 +3960,13 @@ static void setup_programs(void)
         if (marked((int)at))
             forget_service(at);
     for (at = 0; at < waits;)
-        if (strstr(waiting[at].from, "SETUP.EXE") || strstr(waiting[at].from, "RDCHID"))
+        if (strstr(waiting[at].from, "SETUP.EXE") || strstr(waiting[at].from, elsewhere ? CHOSEN : "RDCHID"))
             ++at;
         else {
             DeleteFileA(waiting[at].from);
-            waiting[at] = waiting[--waits];
+            /* The folder goes after its files, as they were asked for. */
+            --waits;
+            memmove(waiting + at, waiting + at + 1, (waits - at) * sizeof(waiting[0]));
         }
     pending_value();
     run(SETUP_INSTALL, SETUP_INTERACTIVE);
@@ -3874,6 +4005,139 @@ static void setup_programs(void)
                     break;
             }
     programs = 0;
+}
+
+static void set_text(const char *path, const char *name, const char *data);
+static struct wiz_item *view_has(struct wiz_item *list, unsigned count, int what, int thing, int kind)
+{
+    for (; count; --count, ++list)
+        if (list->what == what && list->thing == thing && (thing != WH_DEVICE || list->kind == kind))
+            return list;
+    return NULL;
+}
+
+/* What the window gets as codes, and the tasks it can choose. */
+/* Windows opens no device: out of memory, not unknown. */
+static void no_open(unsigned ordinal, const char *what)
+{
+    if (!strcmp(what, "SetupDiOpenDeviceInfoA"))
+        fakeinf.fault_at = ordinal;
+}
+
+static void setup_pages(void)
+{
+    static const unsigned systems[][2] = { { 5, 1 }, { 6, 1 } };
+    unsigned i, at;
+    for (i = 0; i < 2; ++i) {
+        programs = 1;
+        world(systems[i][0], systems[i][1], 0);
+        steps_seen = 0;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(setup_view.state.was == WW_NOTHING && setup_view.state.task == WT_INSTALL && setup_view.first &&
+              setup_view.state.only_add && setup_view.state.found);
+        CHECK(view_has(setup_view.plan.item, setup_view.plan.items, WP_INSTALL, WH_DEVICE, WK_PS2) &&
+              view_has(setup_view.plan.item, setup_view.plan.items, WP_INSTALL, WH_FOLDER, 0) &&
+              (setup_view.plan.notes & WN_RESTART) && (setup_view.plan.notes & WN_SILENT) &&
+              !setup_view.plan.nothing);
+        CHECK(!(setup_view.plan.notes & WN_LOGO) == !strstr(plan, "Logo testing") &&
+              !(setup_view.plan.notes & WN_ASKS) == !strstr(plan, "Continue the installation there"));
+        CHECK(result.code == EXIT_RESTART && !setup_view.nothing_changed && !asks_open &&
+              (steps_seen & (1 << WZ_DRIVERS)) && (steps_seen & (1 << WZ_PROGRAMS)) && !setup_view.result.items);
+        CHECK(!find(RECORD, "First"));
+        next_start();
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(setup_view.state.was == WW_SAME && setup_view.plan.nothing && !setup_view.first &&
+              view_has(setup_view.state.item, setup_view.state.items, 0, WH_DEVICE, WK_PS2));
+        /* One of its items gone from the Start menu is a change. */
+        for (at = 0; at < 8 && strcmp(menu[at], "Read Me"); ++at)
+            ;
+        CHECK(at < 8);
+        menu[at & 7][0] = 0;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(!setup_view.plan.nothing && real_menu_there(NULL, "Read Me"));
+        next_start();
+        /* A repair installs a driver again that seems to work. */
+        {
+            unsigned before = fakeinf.device[mouse].installs;
+            go_to = WT_REPAIR;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            CHECK(!setup_view.plan.nothing && setup_view.task == WT_REPAIR &&
+                  fakeinf.device[mouse].installs > before && installed() && !setup_view.state.no_repair);
+            next_start();
+        }
+        /* Windows refuses it: the driver works as before, and the page says so. */
+        strcpy(fakeinf.device[mouse].fails_from, "oem0.inf");
+        go_to = WT_REPAIR;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(installed() && result.code == EXIT_PENDING &&
+              view_has(setup_view.result.item, setup_view.result.items, WI_NOT, WH_DEVICE, WK_PS2));
+        fakeinf.device[mouse].fails_from[0] = 0;
+        next_start();
+        /* A repair without its devices still has the programs. */
+        fakeinf.device[mouse].present = 0;
+        for (at = 0; at < 8 && strcmp(menu[at], "Read Me"); ++at)
+            ;
+        menu[at & 7][0] = 0;
+        go_to = WT_REPAIR;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(real_menu_there(NULL, "Read Me") && installed());
+        next_start();
+        /* A device Windows cannot open is not taken for an unplugged one. */
+        fakeinf.hook = no_open;
+        fakeinf.fault_error = ERROR_NOT_ENOUGH_MEMORY;
+        for (at = 0; at < 8 && strcmp(menu[at], "Read Me"); ++at)
+            ;
+        menu[at & 7][0] = 0;
+        go_to = WT_REPAIR;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(installed() && result.code == EXIT_PENDING && real_menu_there(NULL, "Read Me"));
+        fakeinf.hook = NULL;
+        fakeinf.fault_at = 0;
+        fakeinf.fault_error = 0;
+        fakeinf.device[mouse].present = 1;
+        next_start();
+        /* The removal of the first page, back once, then taken. */
+        go_to = WT_REMOVE;
+        back_once = 1;
+        answer = 0;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_REFUSED && installed() && setup_view.nothing_changed);
+        answer = 1;
+        go_to = WT_REMOVE;
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(result.code == EXIT_RESTART && !installed() && setup_view.task == WT_REMOVE && !find(RECORD, "State") &&
+              view_has(setup_view.plan.item, setup_view.plan.items, WP_REMOVE, WH_DEVICE, WK_PS2));
+        next_start();
+        programs = 0;
+        /* A first installation that was cut can be taken back. */
+        for (at = 40; at < 400; at += 40) {
+            world(systems[i][0], systems[i][1], 0);
+            if (!cut_run(SETUP_INSTALL, at, 0))
+                break;
+            if (!find(RECORD, "State") || strcmp((const char *)find(RECORD, "State")->data, "installing"))
+                continue;
+            go_to = WT_UNDO;
+            run(SETUP_INSTALL, SETUP_INTERACTIVE);
+            CHECK(setup_view.state.was == WW_CUT_INSTALL && !setup_view.state.no_undo);
+            CHECK(result.code == EXIT_RESTART && !installed() && !find(RECORD, "State"));
+        }
+        /* A cut update is only finished. */
+        world(systems[i][0], systems[i][1], 0);
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        next_start();
+        set_text(RECORD, "State", "installing");
+        run(SETUP_INSTALL, SETUP_INTERACTIVE);
+        CHECK(setup_view.state.was == WW_CUT_INSTALL && setup_view.state.no_undo &&
+              setup_view.state.task == WT_FINISH);
+    }
+}
+
+static void setup_programs(void)
+{
+    programs_of();
+    elsewhere = 1;
+    programs_of();
+    elsewhere = 0;
 }
 
 /* The setting the ELAN row writes: 1, or -1 where it is not there. */
@@ -4359,10 +4623,21 @@ static void setup_maker_later(void)
         run(SETUP_INSTALL, SETUP_INTERACTIVE);
         CHECK(warned && installed());
         next_start();
+        run(SETUP_UNINSTALL, SETUP_UNATTENDED);
+        CHECK(result.code == EXIT_REFUSED && result.reason == REASON_CONSENT && installed());
         run(SETUP_UNINSTALL, SETUP_INTERACTIVE);
         next_start();
         CHECK(original(1));
     }
+    /* A maker's INF that lies in Windows' folder under its own name asks too. */
+    world(5, 0, 1);
+    strcpy(fakeinf.device[mouse].inf_path, "maker.inf");
+    fakeinf_driver_key(mouse, "maker.inf", "PS2_Inst", "*PNP0F13", "5.1.2600.0", "Maker");
+    run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    next_start();
+    CHECK(installed());
+    run(SETUP_UNINSTALL, SETUP_UNATTENDED);
+    CHECK(result.code == EXIT_REFUSED && result.reason == REASON_CONSENT && installed());
     /* Ours cannot be installed over it, nor the maker's again: that one was
      * never replaced, and has its filter back. */
     world(5, 1, 0);
@@ -6089,6 +6364,8 @@ static void setup_given_back(void)
     fakeinf.device[padusb].problem = 48;
     args.restore = 1;
     run(SETUP_INSTALL, SETUP_INTERACTIVE);
+    CHECK(setup_view.task == WT_GIVE_BACK && setup_view.plan.items == 1 &&
+          view_has(setup_view.plan.item, setup_view.plan.items, WP_REMOVE, WH_DEVICE, WK_GAMEPAD));
     args.restore = 0;
     CHECK(!runs(padusb, "RDCUPAD"));
     gamepad = 0;
@@ -7913,7 +8190,7 @@ int main(int argc, char **argv)
         { "setup_i2c", setup_i2c }, { "setup_i2c_none", setup_i2c_none },
         { "setup_i2c_same", setup_i2c_same }, { "setup_i2c_two", setup_i2c_two }, { "setup_i2c_hubs", setup_i2c_hubs }, { "setup_i2c_ctrls", setup_i2c_ctrls }, { "setup_i2c_used", setup_i2c_used }, { "setup_i2c_left", setup_i2c_left },
         { "setup_cut_i2c", setup_cut_i2c }, { "setup_elan", setup_elan }, { "setup_elan_once", setup_elan_once }, { "setup_cut_elan", setup_cut_elan }, { "setup_touch", setup_touch }, { "setup_cut_touch", setup_cut_touch }, { "setup_touchpad", setup_touchpad }, { "setup_cut_touchpad", setup_cut_touchpad },
-        { "setup_screens", setup_screens }, { "setup_cut_screens", setup_cut_screens }, { "setup_screens_windows", setup_screens_windows }, { "setup_worker_pair", setup_worker_pair }, { "setup_programs", setup_programs }, { "setup_fault_i2c_1", setup_fault_i2c_1 }, { "setup_fault_i2c_2", setup_fault_i2c_2 }, { "setup_fault_i2c_3", setup_fault_i2c_3 }, { "setup_fault_i2c_4", setup_fault_i2c_4 }, { "setup_fault_i2c_5", setup_fault_i2c_5 }, { "setup_fault_i2c_6", setup_fault_i2c_6 }, { "setup_fault_i2c_7", setup_fault_i2c_7 }, { "setup_fault_i2c_8", setup_fault_i2c_8 }, { "setup_cut_maker", setup_cut_maker }, { "setup_fault", setup_fault }, { "setup_pads", setup_pads }, { "setup_untried_touch", setup_untried_touch }, { "setup_untried_apple", setup_untried_apple },
+        { "setup_screens", setup_screens }, { "setup_cut_screens", setup_cut_screens }, { "setup_screens_windows", setup_screens_windows }, { "setup_worker_pair", setup_worker_pair }, { "setup_programs", setup_programs }, { "setup_pages", setup_pages }, { "setup_fault_i2c_1", setup_fault_i2c_1 }, { "setup_fault_i2c_2", setup_fault_i2c_2 }, { "setup_fault_i2c_3", setup_fault_i2c_3 }, { "setup_fault_i2c_4", setup_fault_i2c_4 }, { "setup_fault_i2c_5", setup_fault_i2c_5 }, { "setup_fault_i2c_6", setup_fault_i2c_6 }, { "setup_fault_i2c_7", setup_fault_i2c_7 }, { "setup_fault_i2c_8", setup_fault_i2c_8 }, { "setup_cut_maker", setup_cut_maker }, { "setup_fault", setup_fault }, { "setup_pads", setup_pads }, { "setup_untried_touch", setup_untried_touch }, { "setup_untried_apple", setup_untried_apple },
         { "setup_held", setup_held }, { "setup_hidfiles", setup_hidfiles },
         { "setup_serial", setup_serial }, { "setup_serial_window", setup_serial_window }, { "setup_serial_refused", setup_serial_refused },
         { "setup_cut_serial", setup_cut_serial }, { "setup_log", setup_log_lines_of_a_run }
@@ -7924,6 +8201,8 @@ int main(int argc, char **argv)
     sprintf(base + strlen(base), "\\w%lu", GetCurrentProcessId());
     CreateDirectoryA(base, NULL);
     inf_setup_roles = every_role;
+    if (argc > 2 && (sscanf(argv[2], "%u/%u", &sweep_part, &sweep_parts) != 2 || sweep_part >= sweep_parts))
+        return 2;
     for (i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
         if (argc > 1 && strcmp(argv[1], tests[i].name))
             continue;

@@ -53,6 +53,13 @@ static int bad_view, allow_child, bad_worker, peer_pending, accepted, bad_guidan
 static int shell_summary, shell_restart, nothing_recorded, retained_launch, launched_installed;
 /* A change over an installed record, and how often it was applied. */
 static int upgrade_plan, upgrades;
+/* A run with a folder to make, which the facts show once it is there; and a
+ * change of someone else's from that reading on. */
+static unsigned folder_chosen, folder_made, folder_fails, theirs_at, theirs_after_page;
+static unsigned check_pages, steps_differ;
+static unsigned long applied_over;     /* the facts the applied plan was made from */
+/* How often the setup lock is held: now, as the folder was made, at the change. */
+static int lock_depth, folder_locked, applied_locked;
 static int removal_clears;             /* finishing it leaves nothing installed */
 static int items_left;                 /* the removal left items to clear away */
 /* The record between two runs, as setupapply.c keeps it on NT 3.x: the first
@@ -60,7 +67,7 @@ static int items_left;                 /* the removal left items to clear away *
  * items waited. Whoever goes on with it closes it and gets that observation
  * once more, although the helper may have made the items since. A part that
  * was blocked closes it with EXIT_PENDING. */
-static struct { int on, open, blocked, removal, undo; unsigned selected, note, items; } between;
+static struct { int on, open, blocked, removal, undo, kept; unsigned selected, note, items; } between;
 static enum setup_operation launched_operation;
 /* The gathering that reads another recorded choice, as a second Setup. */
 static unsigned changed_record;
@@ -275,6 +282,8 @@ static BOOL WINAPI fake_read(HANDLE file, LPVOID buffer, DWORD size, LPDWORD cou
         if (length >= sizeof(prompt) - 1 &&
             !strcmp(output + length - (sizeof(prompt) - 1), prompt))
             ++decision_questions;
+        if (theirs_after_page && !theirs_at)
+            theirs_at = seen + 1;
         memcpy(buffer, takeover_prompt && decision_questions > 1 ? "N\r\n" : "Y\r\n", 3);
         *count = 3;
         return TRUE;
@@ -347,7 +356,6 @@ static BOOL WINAPI fake_write(HANDLE file, LPCVOID data, DWORD length,
     return TRUE;
 }
 
-static int WINAPI fake_dialog(HINSTANCE, LPCSTR, HWND, DLGPROC, LPARAM);
 
 static int newer_reported, native_version_mode;
 static unsigned native_version_reads, native_build;
@@ -616,9 +624,11 @@ enum setup_status real_gather_facts(struct real_system *s, const struct setup_po
         f->record_present = f->record_valid = 1;
         f->recorded_components = seen == (int)changed_record || seen <= (int)alone_until ||
                                  (alone_from && seen >= (int)alone_from) ? CMP_PS2 : next_previous;
-        f->exact_routes = s->request->previous == next_previous ? 0 : 1;
+        f->exact_routes = s->request->previous == next_previous || alone_until ? 0 : 1;
         f->kept_components = kept_fake;
     }
+    if (folder_chosen)
+        f->observation = 100 + folder_made + (theirs_at && seen >= (int)theirs_at ? 10 : 0);
     if (removal_clears && !next_previous) {
         f->record_present = f->record_valid = 0;
         f->recorded_components = f->kept_components = 0;
@@ -639,6 +649,8 @@ static struct setup_result fake_apply(const struct setup_apply_port *p,
     }
     if (upgrade_plan) {
         ++upgrades;
+        applied_over = plan->observation;
+        applied_locked = lock_depth;
         r.code = EXIT_DONE;
         r.unresolved = items_left ? CMP_COMMON : 0;
         return r;
@@ -676,7 +688,11 @@ static struct setup_result fake_apply(const struct setup_apply_port *p,
     return r;
 }
 
+/* 2: a change that was cut while it was written, which asks in the window. */
 static int summary_phase;
+static int continue_undid;             /* the last run that went on took the change back */
+static int undo_ends;                  /* 1 undone, 2 stopped before a restart, 3 stopped, 4 an item stayed, 5 a key */
+static int window_opened, work_shown;  /* the window was there when that work began */
 static int recorded_quiet;             /* the recorded change was unattended */
 static struct setup_result fake_inspect(const struct setup_apply_port *p,
                                         struct setup_workspace *w, struct setup_stamp *stamp)
@@ -730,12 +746,34 @@ static struct setup_result fake_inspect(const struct setup_apply_port *p,
 static struct setup_result fake_continue(const struct setup_apply_port *p,
                                          struct setup_workspace *w, const struct setup_resume *d)
 {
-    static struct setup_target_result rows[2];
+    static struct setup_target_result rows[3];
     struct setup_result r = { 0 };
     ++continued;
+    continue_undid = d->cancel;
+    work_shown = window_opened;
+    if (undo_ends) {
+        /* As setupapply.c reports an undo. */
+        r.code = EXIT_FAILED;
+        r.reason = REASON_RECOVERY;
+        r.undone = undo_ends == 1 || undo_ends > 3;
+        r.restart = undo_ends == 2;
+        if (r.undone) {
+            memset(rows, 0, sizeof(rows));
+            rows[0].component = CMP_COMMON;
+            rows[0].step_id = 1;
+            rows[0].status = undo_ends == 4 ? PORT_FAILURE : undo_ends == 5 ? PORT_CONFLICT : PORT_NO_CHANGE;
+            rows[0].reason = undo_ends == 4 ? REASON_UNQUALIFIED : undo_ends == 5 ? REASON_RECOVERY : REASON_NONE;
+            rows[0].shell_item = undo_ends == 5 ? NULL : &summary_item;
+            r.targets = rows;
+            r.target_count = 1;
+            r.unresolved = undo_ends > 3 ? CMP_COMMON : 0;
+        }
+        return r;
+    }
     if (!shell_summary && !between.on)
         return setup_continue(p, w, d);
     memset(rows, 0, sizeof(rows));
+    rows[0].component = rows[1].component = CMP_COMMON;
     rows[0].step_id = 1;
     rows[0].status = PORT_PENDING;
     rows[0].reason = REASON_UNQUALIFIED;
@@ -750,8 +788,16 @@ static struct setup_result fake_continue(const struct setup_apply_port *p,
     if (shell_restart) {
         /* NT 3.x: the items are made at the logon after the restart. */
         r.code = EXIT_RESTART;
-        r.unresolved = 0;
         r.restart = 1;
+        /* The restart itself is a step of the driver's plan, not done yet. */
+        rows[2].component = CMP_PS2;
+        rows[2].step_id = 3;
+        rows[2].status = PORT_NO_CHANGE;
+        r.reason = REASON_PENDING;
+        r.unresolved |= CMP_PS2;
+        r.target_count = 3;
+        if (shell_restart == 2)
+            rows[1].status = PORT_FAILURE, rows[1].reason = REASON_UNQUALIFIED;
         return r;
     }
     if (between.undo) {
@@ -765,6 +811,14 @@ static struct setup_result fake_continue(const struct setup_apply_port *p,
         while (!setup_closed(w))
             ++w->progress[0].phase;
         between.open = 0;
+        if (between.kept) {
+            /* A finished removal: the key that holds the kept settings stays. */
+            rows[0].status = PORT_CONFLICT;
+            rows[0].reason = REASON_RECOVERY;
+            rows[0].shell_item = NULL;
+            if (between.kept == 2)
+                rows[1].status = PORT_FAILURE, rows[1].reason = REASON_ACCESS, rows[1].shell_item = NULL;
+        }
         if (removal_clears)
             next_previous = 0;
         if (between.blocked) {
@@ -777,12 +831,11 @@ static struct setup_result fake_continue(const struct setup_apply_port *p,
 
 /* The check box of the plan window: how often it was offered, whether it was
  * ticked then, the clicks still to come and what each plan was asked for. */
-static unsigned serial_clicks, port_picks, box_last;
+static unsigned serial_clicks, port_picks;
 static int swap_blocked;
 static unsigned box_purges, box_offers, box_clicks, box_ticks, box_plans[4], box_plan_count, box_bad;
 #define CHECK_BOX(x) (box_bad |= !(x))
 /* A click on the PS/2 row, during which another Setup writes a removal. */
-#define FIXTURE_PS2 902
 static int removal_click;
 
 static char host_commands_run[80];
@@ -828,8 +881,13 @@ static void fake_plan(const struct setup_system *f, const struct setup_request *
         p->preview = r->mode == SETUP_PREVIEW;
         p->result = EXIT_DONE;
         p->selected = CMP_HIDI;
-        p->count = 1;
-        memset(p->steps, 0, sizeof(*p->steps));
+        p->observation = f->observation;
+        p->generation = f->generation;
+        p->count = steps_differ == 1 && folder_made ? 2 : 1;
+        memset(p->steps, 0, p->count * sizeof(*p->steps));
+        /* Another file for the same step, or another value to replace. */
+        p->steps[0].intended.bytes[0] = (unsigned char)(steps_differ == 2 && folder_made);
+        p->steps[0].expected.bytes[0] = (unsigned char)(steps_differ == 3 && folder_made);
         p->steps[0].action = STEP_WRITE;
         p->steps[0].component = CMP_HIDI;
         return;
@@ -883,7 +941,7 @@ static void fake_plan(const struct setup_system *f, const struct setup_request *
 static int second_runs;
 static unsigned handed_over;
 /* The status program's start. */
-static unsigned monitor_starts;
+static unsigned monitor_starts, runs_again;
 static DWORD WINAPI fake_image(HMODULE module, LPSTR path, DWORD size)
 {
     (void)module;
@@ -900,6 +958,10 @@ static BOOL WINAPI fake_start(LPCSTR image, LPSTR line, LPSECURITY_ATTRIBUTES a,
         /* Not while Setup still holds its lock. */
         if (!line && !flags)
             ++monitor_starts;
+        return TRUE;
+    }
+    if (image && !flags && line && !strcmp(line, "setup")) {
+        ++runs_again;
         return TRUE;
     }
     /* A second process that does not run of itself does no work. */
@@ -944,113 +1006,175 @@ static BOOL WINAPI fake_console_mode(HANDLE h, LPDWORD mode)
 #define SetFilePointer fake_seek
 #define FlushFileBuffers fake_flush
 #define WriteFile fake_write
-#define DialogBoxParamA fake_dialog
-#define display display_dialog
-#define SendDlgItemMessageA fake_rows
-/* The fixture's answer for a tick of the I2C row. */
-#define FIXTURE_I2C 901
-/* The wizard's window: its requests are answered as the dialogs were. */
-#define setupwiz_show fake_wizard
-#define setupwiz_close fake_wizard_close
-#define setupwiz_window fake_wizard_window
-#define setupwiz_icon fake_wizard_icon
-/* The two serial lists: port first, then controller. */
-static char combo_rows[2][12][16];
+/* The window (src/win32/setupwiz) is played here: what a page shows as text
+ * is answered as a dialog. */
+struct dialog {
+    const char *text;
+    int question;
+};
 #include "../setupui.h"
-static int combo_count[2], combo_at[2];
-static LRESULT WINAPI fake_rows(HWND dialog, int item, UINT message, WPARAM w, LPARAM l)
-{
-    int list = item == IDC_SETUP_CONTROLLER;
-    (void)dialog;
-    if (item == IDC_SETUP_PORT || item == IDC_SETUP_CONTROLLER) {
-        if (message == CB_ADDSTRING && combo_count[list] < 12)
-            lstrcpynA(combo_rows[list][combo_count[list]++], (const char *)l, 16);
-        if (message == CB_SETCURSEL)
-            combo_at[list] = (int)w;
-        if (message == CB_GETCURSEL)
-            return combo_at[list];
-        if (message == CB_GETLBTEXTLEN)
-            return (int)strlen(combo_rows[list][w]);
-        if (message == CB_GETLBTEXT)
-            strcpy((char *)l, combo_rows[list][w]);
-        return 0;
-    }
-    return 0;
-}
-static unsigned checked_boxes;  /* a bit for each control from IDC_SETUP_SERIAL */
-static UINT WINAPI fake_checked(HWND dialog, int control)
-{
-    (void)dialog;
-    return (checked_boxes >> (control - IDC_SETUP_SERIAL)) & 1;
-}
-#define IsDlgButtonChecked fake_checked
-#include "../setupui.c"
-#include "../../../win32/setupwiz/wizflow.c"
-#undef IsDlgButtonChecked
-#undef SendDlgItemMessageA
-#undef display
+#include "../setupreal.h"
+static unsigned window_pages;           /* 1 << each kind of page that was shown */
+enum { PAGE_START, PAGE_DEVICES, PAGE_FOLDER, PAGE_CHECK, PAGE_WORK, PAGE_FINISH, PAGE_STOP };
+static int start_next = -1;             /* the choice when the page comes again */
+static int start_choice = -1;           /* enum wiz_task chosen on the first page, or what it opens with */
+static int purge_tick;                  /* the tick beside the removal's question */
+static struct wiz_state start_seen;
+static struct wiz_plan check_seen;
+static struct wiz_result finish_seen;
+static struct wiz_stop stop_seen;
+static int stop_answer, undo_seen;
 
-/* The rows come from the facts, which this fixture fakes; the pages' own
- * reading of rows is checked on rows made here. */
+/* The ports of this fixture's PC. */
+static LONG WINAPI fake_open_ports(HKEY root, LPCSTR path, DWORD o, REGSAM access, PHKEY key)
+{
+    (void)root; (void)path; (void)o; (void)access;
+    *key = (HKEY)1;
+    return ERROR_SUCCESS;
+}
+static LONG WINAPI fake_enum_ports(HKEY key, DWORD index, LPSTR name, LPDWORD chars, LPDWORD reserved,
+                                   LPDWORD type, LPBYTE data, LPDWORD size)
+{
+    (void)key; (void)name; (void)chars; (void)reserved;
+    if (index > 1)
+        return ERROR_NO_MORE_ITEMS;
+    *type = REG_SZ;
+    *size = (DWORD)sprintf((char *)data, "COM%lu", index + 1) + 1;
+    return ERROR_SUCCESS;
+}
+
+/* The folder has its own fixture (tportdir.c), save that a run is given one
+ * to make. */
+static char folder_named[SETUP_FOLDER]; /* the registry's word */
+static int folder_default, folder_unread;
+static enum setup_folder_code folder_answer;
+static int folder_free;                /* no installation is in the folder: the page asks for it */
+enum setup_folder_code real_folder_find(struct real_system *r, int removal)
+{
+    (void)removal;
+    r->folder_bound = !folder_free;
+    return folder_answer;
+}
+enum setup_folder_code real_folder_take(struct real_system *r, const char *path, int known)
+{
+    (void)path; (void)known;
+    r->folder_due = folder_chosen;
+    folder_named[0] = r->folder_was[0] = 0;
+    return FOLDER_TAKEN;
+}
+void real_folder_default(const struct real_system *r, char *path) { (void)r; strcpy(path, "C:\\WINNT\\RDCHID"); }
+int real_folder_exposed(const struct real_system *r) { (void)r; return 0; }
+const char *real_folder_line(const struct real_system *r) { (void)r; return ""; }
+int real_folder_prepare(struct real_system *r)
+{
+    if (!r->folder_due)
+        return 1;
+    ++folder_made;
+    folder_locked = lock_depth;
+    /* As portdir.c: the name is the one it was, and a default gets none. */
+    if (folder_fails || strcmp(folder_named, r->folder_was))
+        return 0;
+    if (!folder_default)
+        strcpy(folder_named, r->install_dir);
+    r->folder_due = 0;
+    return 1;
+}
+static int fixture_folder_named(const struct real_system *r, char *name)
+{
+    (void)r;
+    strcpy(name, folder_named);
+    return !folder_unread;
+}
+int real_folder_forget(struct real_system *r) { (void)r; return 1; }
+
+#define display display_dialog
+#define RegOpenKeyExA fake_open_ports
+#define RegEnumValueA fake_enum_ports
+#define setup_ui_finish window_finish
+static int WINAPI fake_box(HWND, LPCSTR, LPCSTR, UINT);
+#define MessageBoxA fake_box
+#define check window_check
+#define pages window_pages_of
+#include "../setupui.c"
+#undef pages
+#undef check
+#undef setup_ui_finish
+#undef MessageBoxA
+#undef RegOpenKeyExA
+#undef RegEnumValueA
+#undef display
+#include "../setupview.c"
+#define clear early_clear
+#include "../setupearly.c"
+#undef clear
+
+const char *const wiz_controllers[] = { "auto", "elo", "mtouch", "penmount", "egalax", "elo6b", "penmount6000" };
+unsigned wiz_controller_count(void) { return 7; }
+
+/* A PC with a PS/2 pad and an I2C bus, whose rows can always be ticked. */
 void setup_device_rows(const struct setup_system *system, unsigned selected, struct setup_devices *out)
 {
-    (void)system; (void)selected;
-    out->count = 0;
+    static const enum setup_device_kind kinds[] = { DEVICE_PS2, DEVICE_I2C };
+    unsigned i;
+    (void)system;
+    memset(out, 0, sizeof(*out));
+    out->count = 2;
+    for (i = 0; i < 2; ++i) {
+        out->row[i].kind = kinds[i];
+        out->row[i].found = out->row[i].can_leave = 1;
+        out->row[i].selected = (selected & setup_kind_component[kinds[i]]) != 0;
+    }
 }
 
-/* Two devices of one model read apart by their instances; a device alone,
- * and one of another model, show none. */
+/* Two devices of one model are told apart by a number; a device alone has
+ * none. */
 static int devices_twins(void)
 {
     struct setup_choice choice;
-    struct dialog view;
-    static struct setupwiz_row rows[SETUPWIZ_ROWS];
     static struct setup_devices devs;
     unsigned i;
 
     memset(&choice, 0, sizeof(choice));
-    memset(&view, 0, sizeof(view));
     memset(&devs, 0, sizeof(devs));
-    view.choice = &choice;
     choice.devices = &devs;
     choice.screens = 1;
     devs.count = 3;
     for (i = 0; i < devs.count; ++i) {
-        devs.row[i].kind = DEVICE_USB_SCREEN;
+        devs.row[i].kind = i == 2 ? DEVICE_USB_TOUCHPAD : DEVICE_USB_SCREEN;
         devs.row[i].found = 1;
         strcpy(devs.row[i].name, "panel");
-        /* The page leaves the revision out. */
-        strcpy(devs.row[i].hardware_id, i == 2 ? "USB\\B" : i ? "USB\\A&REV_0200" : "USB\\A&REV_0100");
+        strcpy(devs.row[i].hardware_id, i ? "USB\\A&REV_0200" : "USB\\A&REV_0100");
         sprintf(devs.row[i].instance, "USB\\X\\PORT%u", i);
     }
-    return devices_rows(&view, rows, SETUPWIZ_ROWS) == 3 && strstr(rows[0].detail, "USB\\X\\PORT0") &&
-           strstr(rows[1].detail, "USB\\X\\PORT1") && !strstr(rows[2].detail, "PORT2") &&
-           strcmp(rows[0].detail, rows[1].detail);
+    fill_devices(&choice);
+    /* The page leaves the revision out. */
+    return devices.rows == 3 && devices.row[0].twin == 1 && devices.row[1].twin == 2 && !devices.row[2].twin &&
+           !strcmp(devices.row[1].place, "USB\\X\\PORT1") && !strcmp(devices.row[0].id, "USB\\A") &&
+           !strcmp(devices.row[1].id, "USB\\A");
 }
 
-/* The lists show a port given on the command line beside COM1 to COM4, start
- * at the choice, and write it back with its baud rate kept. */
+/* The lists show the ports of the PC and the one given on the command line,
+ * start at the choice, and write it back with its baud rate kept. */
 static int serial_lists(void)
 {
     struct setup_serial_pick pick = { "COM7 9600 elo" };
-    combo_count[0] = combo_count[1] = 0;
-    fill_lists(NULL, pick.choice);
-    if (combo_count[0] != 5 || combo_count[1] != 10 || combo_at[0] != 4 || combo_at[1] != 1 ||
-        strcmp(combo_rows[0][4], "COM7") || !read_lists(NULL, &pick) || strcmp(pick.choice, "COM7 9600 elo"))
+    memset(&devices, 0, sizeof(devices));
+    fill_ports(pick.choice, 1);
+    if (devices.ports != 3 || devices.port != 2 || devices.controller != 1 || strcmp(devices.port_name[2], "COM7") ||
+        !read_serial(&pick) || strcmp(pick.choice, "COM7 9600 elo"))
         return 0;
-    combo_at[0] = 2;
-    combo_at[1] = 1;
-    if (!read_lists(NULL, &pick) || strcmp(pick.choice, "COM3 9600 elo"))
+    devices.port = 1;
+    if (!read_serial(&pick) || strcmp(pick.choice, "COM2 9600 elo"))
         return 0;
-    combo_at[0] = 1;
-    combo_at[1] = 2;
-    if (!read_lists(NULL, &pick) || strcmp(pick.choice, "COM2 mtouch"))
+    devices.port = 0;
+    devices.controller = 2;
+    if (!read_serial(&pick) || strcmp(pick.choice, "COM1 mtouch"))
         return 0;
-    combo_count[0] = combo_count[1] = 0;
-    fill_lists(NULL, "COM3");
-    strcpy(pick.choice, "COM3");
-    return combo_count[0] == 4 && combo_at[0] == 2 && combo_at[1] == 0 && read_lists(NULL, &pick) &&
-           !strcmp(pick.choice, "COM3 auto");
+    memset(&devices, 0, sizeof(devices));
+    fill_ports("COM2", 0);
+    strcpy(pick.choice, "COM2");
+    return devices.ports == 2 && devices.port == 1 && !devices.controller && read_serial(&pick) &&
+           !strcmp(pick.choice, "COM2 auto");
 }
 
 /* The page's rows and serial lists become a choice with the parts that
@@ -1059,8 +1183,6 @@ static int devices_changes(void)
 {
     struct setup_serial_pick pick = { "COM1 auto" };
     struct setup_choice choice;
-    struct dialog view;
-    static struct setupwiz_row rows[SETUPWIZ_ROWS];
     static struct setup_devices devs;
     static const enum setup_device_kind kinds[] = {
         DEVICE_PS2, DEVICE_I2C, DEVICE_USB_PAD, DEVICE_USB_SCREEN
@@ -1068,10 +1190,8 @@ static int devices_changes(void)
     unsigned i;
 
     memset(&choice, 0, sizeof(choice));
-    memset(&view, 0, sizeof(view));
     memset(&devs, 0, sizeof(devs));
-    view.choice = &choice;
-    view.text = (char *)"";
+    memset(&setup_view, 0, sizeof(setup_view));
     choice.serial = &pick;
     choice.devices = &devs;
     choice.usable = CMP_PS2 | CMP_HIDI | CMP_SERIAL | CMP_PAD;
@@ -1082,40 +1202,34 @@ static int devices_changes(void)
         devs.row[i].kind = kinds[i];
         strcpy(devs.row[i].name, "device");
     }
-    devs.row[0].found = devs.row[0].selected = devs.row[0].can_leave = 1;
+    devs.row[0].found = devs.row[0].can_leave = 1;
     devs.row[2].found = devs.row[2].can_leave = 1;
     strcpy(devs.row[0].hardware_id, "ACPI\\X&Rev_01");
     strcpy(devs.row[0].driver, "i8042prt");
-    combo_count[0] = combo_count[1] = 0;
-    fill_lists(NULL, pick.choice);
-    checked_boxes = 0;
-    for (i = 0; i < devs.count; ++i)
-        planned[i] = devs.row[i].selected != 0;
-    /* A found device is headed by its kind; the ID is written in capitals
-     * without the revision. An I2C device cannot be detected here; a kind
-     * Windows has none of is greyed. */
-    if (devices_rows(&view, rows, SETUPWIZ_ROWS) != 4 || !rows[0].enabled || !rows[0].on ||
-        strcmp(rows[0].name, "PS/2 touch pad or mouse") ||
-        !strstr(rows[0].detail, "ACPI\\X  -  i8042prt") || !rows[1].enabled || rows[1].state[0] ||
-        !rows[2].enabled || strcmp(rows[3].state, "Not found") || rows[3].enabled ||
-        devices_changed(NULL, &view))
+    setup_view.hosted_reason = WR_NEEDS_WINWDM;
+    fill_devices(&choice);
+    /* The ID is written in capitals without the revision. An I2C device cannot
+     * be detected here; a kind Windows has none of is locked. */
+    if (devices.rows != 5 || devices.row[0].locked || !devices.row[0].on || devices.row[0].kind != WK_PS2 ||
+        strcmp(devices.row[0].id, "ACPI\\X") || strcmp(devices.row[0].driver, "i8042prt") ||
+        devices.row[1].locked || devices.row[1].on || devices.row[1].found != WF_BLIND ||
+        devices.row[2].locked || !devices.row[3].locked || devices.row[3].reason != WR_NEEDS_WINWDM ||
+        devices.row[4].kind != WK_SERIAL || devices.row[4].locked || devices_changed(&choice))
         return 0;
-    devices_toggle(&view, 0, 0);
-    devices_toggle(&view, 1, 1);
-    devices_toggle(&view, 2, 1);
-    if (devices_changed(NULL, &view) != 1 || choice.selected != (CMP_HIDI | CMP_PAD) ||
+    devices.row[0].on = 0;
+    devices.row[1].on = devices.row[2].on = 1;
+    if (devices_changed(&choice) != 1 || choice.selected != (CMP_HIDI | CMP_PAD) ||
         choice.clicked != (CMP_PS2 | CMP_HIDI | CMP_PAD))
         return 0;
-    for (i = 0; i < devs.count; ++i)
-        planned[i] = devs.row[i].selected != 0;
-    checked_boxes = 1u;
-    combo_at[0] = 1;
-    if (devices_changed(NULL, &view) != 1 || choice.clicked != CMP_SERIAL ||
-        strcmp(pick.choice, "COM2 auto"))
+    fill_devices(&choice);
+    devices.row[4].on = 1;
+    devices.port = 1;
+    if (devices_changed(&choice) != 1 || choice.clicked != CMP_SERIAL || strcmp(pick.choice, "COM2 auto"))
         return 0;
     /* The same port and controller written another way is no change. */
     strcpy(pick.choice, "COM2");
-    if (devices_changed(NULL, &view))
+    fill_devices(&choice);
+    if (devices_changed(&choice))
         return 0;
     /* Windows 2000 to 7: the engine's rows as they are; a tick changes its row
      * only, also that of a screen Windows serves. */
@@ -1128,55 +1242,19 @@ static int devices_changes(void)
     devs.row[1].can_leave = devs.row[3].can_leave = 1;
     devs.row[1].selected = devs.row[3].selected = 0;
     devs.row[1].windows_screen = devs.row[3].windows_screen = 1;
-    for (i = 0; i < devs.count; ++i)
-        planned[i] = devs.row[i].selected != 0;
-    checked_boxes = 1u;
-    devices_toggle(&view, 1, 1);
-    return devices_rows(&view, rows, SETUPWIZ_ROWS) == 4 && rows[1].on && !rows[3].on &&
-           !strcmp(rows[1].state, "Found") && !strcmp(rows[1].name, "USB touch screen") &&
-           devices_changed(NULL, &view) == 1 && choice.selected == CMP_SERIAL && !choice.clicked;
+    fill_devices(&choice);
+    if (!devices.row[1].apart || devices.row[1].locked || devices.row[1].reason != WR_TICK_YOURSELF)
+        return 0;
+    devices.row[1].on = 1;
+    return devices_changed(&choice) == 1 && choice.selected == CMP_SERIAL && !choice.clicked &&
+           devs.row[1].selected && !devs.row[3].selected;
 }
 
-static int WINAPI fake_dialog(HINSTANCE module, LPCSTR resource, HWND owner,
-                              DLGPROC proc, LPARAM param)
+static int fake_dialog(const struct dialog *view)
 {
-    const struct dialog *view = (const struct dialog *)param;
-    (void)module; (void)resource; (void)owner; (void)proc;
     lstrcpynA(output, view->text, sizeof(output));
     ++dialogs;
     kept_shown |= strstr(view->text, "could not put back an earlier driver file") != NULL;
-    if (view->choice) {
-        CHECK_BOX(!view->choice->screens &&
-                  view->choice->clicked == (box_offers ? box_last : 0U));
-        box_ticks |= (unsigned)((view->choice->selected & CMP_HIDI) != 0) << box_offers++;
-        if (port_picks) {
-            /* COM2 in the list of ports, with everything else as it is. */
-            --port_picks;
-            combo_count[0] = combo_count[1] = 0;
-            fill_lists(NULL, view->choice->serial->choice);
-            combo_at[0] = 1;
-            CHECK_BOX(read_lists(NULL, view->choice->serial));
-            box_last = CMP_SERIAL;
-            return IDC_SETUP_PORT;
-        }
-        if (serial_clicks) {
-            --serial_clicks;
-            box_last = CMP_SERIAL;
-            return IDC_SETUP_SERIAL;
-        }
-        if (removal_click) {
-            removal_click = 0;
-            between.on = between.open = between.removal = 1;
-            between.selected = CMP_HIDI;
-            box_last = CMP_PS2;
-            return FIXTURE_PS2;
-        }
-        box_last = CMP_HIDI;
-        if (box_clicks) {
-            --box_clicks;
-            return FIXTURE_I2C;
-        }
-    }
     if (takeover_prompt && view->question && !strstr(view->text, "Continue?"))
         lstrcpynA(ownership_prompt, view->text, sizeof(ownership_prompt));
     if (strstr(view->text, "finished."))
@@ -1199,60 +1277,131 @@ static int WINAPI fake_dialog(HINSTANCE module, LPCSTR resource, HWND owner,
     return fail_dialog == (int)dialogs ? -1 : IDCANCEL;
 }
 
-/* The user of the Devices page: Next, or Cancel where nothing is asked. */
+
+/* The user of the pages: goes on until Check, back from there while clicks are
+ * left, and answers there as the dialog says. */
 static int cancel_page;
-static int fake_wizard(const struct setupwiz_request *r)
+static int no_window;
+int wiz_open(const char *title) { (void)title; window_opened = 1; return !no_window; }
+/* Without the window a question is a box with its text. */
+static int WINAPI fake_box(HWND owner, LPCSTR text, LPCSTR title, UINT kind)
 {
-    static const struct { int control; unsigned component; } parts[] = {
-        { FIXTURE_I2C, CMP_HIDI }, { IDC_SETUP_SERIAL, CMP_SERIAL },
-        { FIXTURE_PS2, CMP_PS2 }
-    };
     struct dialog view;
-    struct setup_choice *choice = NULL;
-    unsigned i;
-    int got;
-
-    memset(&view, 0, sizeof(view));
-    if (r->devices) {
-        view = *(const struct dialog *)r->devices->context;
-        choice = view.choice;
-    } else {
-        view.text = (char *)r->text;
-        view.question = r->question;
-    }
-    got = fake_dialog(NULL, NULL, NULL, NULL, (LPARAM)&view);
-    if (got == -1)
-        return SETUPWIZ_ERROR;
-    if (r->kind == SETUPWIZ_FINISH) {
-        if (!r->restart)
-            return SETUPWIZ_OK;
-        view.text = (char *)"Restart Windows now?\r\n";
-        view.question = 1;
-        got = fake_dialog(NULL, NULL, NULL, NULL, (LPARAM)&view);
-        return got == IDOK ? SETUPWIZ_RESTART : got == -1 ? SETUPWIZ_ERROR : SETUPWIZ_OK;
-    }
-    if (got == IDOK)
-        return SETUPWIZ_OK;
-    if (got == IDCANCEL)
-        return choice && !view.question && !cancel_page ? SETUPWIZ_OK : SETUPWIZ_CANCEL;
-    if (!choice)
-        return SETUPWIZ_ERROR;
-    if (got == IDC_SETUP_PORT) {
-        choice->clicked = CMP_SERIAL;
-        return SETUPWIZ_CHANGE;
-    }
-    for (i = 0; i < sizeof(parts) / sizeof(parts[0]); ++i)
-        if (got == parts[i].control) {
-            choice->selected ^= parts[i].component;
-            choice->clicked = parts[i].component;
-            return SETUPWIZ_CHANGE;
-        }
-    return SETUPWIZ_ERROR;
+    (void)owner; (void)title;
+    view.text = text;
+    view.question = (kind & MB_YESNO) == MB_YESNO;
+    return fake_dialog(&view) == IDOK ? view.question ? IDYES : IDOK : view.question ? IDNO : IDOK;
 }
+void wiz_look(void) {}
+int wiz_start(struct wiz_state *s)
+{
+    window_pages |= 1U << PAGE_START;
+    start_seen = *s;
+    if (start_choice >= 0) {
+        s->task = (BYTE)start_choice;
+        start_choice = start_next;
+        start_next = -1;
+    }
+    return WA_NEXT;
+}
+static struct wiz_row *row_of(struct wiz_devices *d, int kind)
+{
+    unsigned i;
+    for (i = 0; i < d->rows; ++i)
+        if (d->row[i].kind == kind)
+            return &d->row[i];
+    CHECK_BOX(0);
+    return &d->row[0];
+}
+int wiz_choose(struct wiz_devices *d)
+{
+    window_pages |= 1U << PAGE_DEVICES;
+    if (cancel_page)
+        return WA_CANCEL;
+    box_ticks |= (unsigned)(row_of(d, WK_I2C)->on != 0) << box_offers++;
+    if (port_picks) {
+        /* COM2 in the list of ports, with everything else as it is. */
+        --port_picks;
+        d->port = 1;
+    } else if (serial_clicks) {
+        --serial_clicks;
+        row_of(d, WK_SERIAL)->on ^= 1;
+    } else if (removal_click) {
+        removal_click = 0;
+        between.on = between.open = between.removal = 1;
+        between.selected = CMP_HIDI;
+        row_of(d, WK_PS2)->on ^= 1;
+    } else if (box_clicks) {
+        --box_clicks;
+        row_of(d, WK_I2C)->on ^= 1;
+    }
+    return WA_NEXT;
+}
+int wiz_folder(struct wiz_folder *f) { (void)f; window_pages |= 1U << PAGE_FOLDER; return WA_NEXT; }
+int wiz_check(struct wiz_plan *p)
+{
+    struct dialog view;
+    int got;
+    window_pages |= 1U << PAGE_CHECK;
+    if (++check_pages == 1 && theirs_after_page)
+        theirs_at = seen + 1;
+    check_seen = *p;
+    view.text = p->details;
+    view.question = !p->nothing;
+    got = fake_dialog(&view);
+    if (got == -1)
+        return WA_ERROR;
+    if (p->can_back && (port_picks || serial_clicks || removal_click || box_clicks))
+        return WA_BACK;
+    if (got == IDOK && purge_tick)
+        p->purge = 1;
+    return got == IDOK ? WA_NEXT : WA_CANCEL;
+}
+void wiz_work(int task, unsigned steps) { (void)task; (void)steps; window_pages |= 1U << PAGE_WORK; }
+void wiz_step(int step, int kind, int twin) { (void)kind; (void)twin; undo_seen |= step == WZ_UNDO; }
+void wiz_windows_asks(int on) { (void)on; }
+int wiz_calibrate(void) { return WA_CANCEL; }
+static const char *finish_text;
+static int last_page(int restart)
+{
+    struct dialog view;
+    int got;
+    view.text = finish_text;
+    view.question = 0;
+    if (fake_dialog(&view) == -1)
+        return WA_ERROR;
+    if (!restart)
+        return WA_NEXT;
+    view.text = "Restart Windows now?\r\n";
+    view.question = 1;
+    got = fake_dialog(&view);
+    return got == IDOK ? WA_RESTART : got == -1 ? WA_ERROR : WA_NEXT;
+}
+int wiz_finish(struct wiz_result *r)
+{
+    window_pages |= 1U << PAGE_FINISH;
+    finish_seen = *r;
+    return last_page(r->restart);
+}
+int wiz_stop(struct wiz_stop *s)
+{
+    int answer = stop_answer;
+    window_pages |= 1U << PAGE_STOP;
+    stop_seen = *s;
+    if (s->code == WX_TEXT)
+        finish_text = s->text;
+    stop_answer = 0;
+    return answer ? answer : last_page(0);
+}
+HWND wiz_window(void) { return NULL; }
+void wiz_close(void) {}
 
-static void fake_wizard_close(void) {}
-static HWND fake_wizard_window(void) { return NULL; }
-static void fake_wizard_icon(HWND dialog) { (void)dialog; }
+int setup_ui_finish(char *text, enum setup_exit exit, enum setup_reason reason, int restart, const char *log)
+{
+    finish_text = text;
+    lstrcpynA(output, text, sizeof(output));
+    return window_finish(text, exit, reason, restart, log);
+}
 
 #define setup_plan(f, r, p) fake_plan(f, r, p)
 #define setup_apply fake_apply
@@ -1323,6 +1472,14 @@ int real_shell_unreachable(void)
     return later_unreachable;
 }
 #endif
+static enum setup_status items_repaired = PORT_NO_CHANGE;
+static unsigned item_repairs;
+enum setup_status real_shell_repair(struct real_system *r)
+{
+    (void)r;
+    ++item_repairs;
+    return items_repaired;
+}
 static int monitor_made;               /* the installation has its Startup item */
 int real_shell_monitor(struct real_system *r)
 {
@@ -1423,10 +1580,11 @@ void calkeep_put_back(HKEY root, unsigned drivers, int forget)
     (void)root; (void)drivers; (void)forget;
 }
 void calkeep_purge(HKEY root, unsigned drivers) { (void)root; (void)drivers; }
-enum setup_status fixture_hold(void *ctx) { (void)ctx; return PORT_OK; }
-void fixture_unhold(void *ctx) { (void)ctx; }
+enum setup_status fixture_hold(void *ctx) { (void)ctx; ++lock_depth; return PORT_OK; }
+void fixture_unhold(void *ctx) { (void)ctx; --lock_depth; }
 #define real_lock fixture_hold
 #define real_unlock fixture_unhold
+#define real_folder_named fixture_folder_named
 /* Most tests here are of a user who has ticked what Setup found; with
  * first_ticks the page opens as it does for a user. */
 #include "../setupargs.h"
@@ -1579,10 +1737,188 @@ static void clear_fixture(void)
     native_version_reads = 0;
     native_build = 26100;
     preview_output[0] = 0;
+    memset(&setup_view, 0, sizeof(setup_view));
+    window = window_pages = 0;
+    at = AT_START;
+    start_choice = start_next = -1;
+    purge_tick = undo_seen = stop_answer = 0;
     memset(&facts, 0, sizeof(facts));
     memset(&system_adapter, 0, sizeof(system_adapter));
     last_path[0] = output[0] = logged[0] = 0;
 }
+
+#if !SETUP_CONSOLE
+static const struct wiz_item *item_of(const struct wiz_item *list, unsigned count, int thing, int kind)
+{
+    unsigned i;
+    for (i = 0; i < count; ++i)
+        if (list[i].thing == thing && (thing != WH_DEVICE || list[i].kind == kind))
+            return &list[i];
+    return NULL;
+}
+
+/* The window's pages in their order, and what each task becomes. */
+static unsigned window_tasks(void)
+{
+    unsigned failures = 0;
+    const struct wiz_item *n;
+
+    /* A first installation asks for the folder; the plan names what comes. */
+    clear_fixture();
+    upgrade_plan = accepted = preview_plan = folder_free = nothing_recorded = 1;
+    next_previous = 0;
+    box_clicks = 0;
+    run("setup /i2c");
+    CHECK(start_seen.was == WW_NOTHING && start_seen.task == WT_INSTALL && start_seen.found == 2);
+    CHECK((window_pages & (1U << PAGE_FOLDER)) && (window_pages & (1U << PAGE_WORK)));
+    n = item_of(check_seen.item, check_seen.items, WH_DEVICE, WK_I2C);
+    CHECK(check_seen.task == WT_INSTALL && check_seen.can_back && n && n->what == WP_INSTALL);
+    CHECK(code == EXIT_DONE && finish_seen.outcome == WO_DONE);
+    n = item_of(finish_seen.item, finish_seen.items, WH_DEVICE, WK_I2C);
+    CHECK(n && n->what == WI_DONE);
+    folder_free = 0;
+
+    /* The first page's removal is planned as one, with its own tick; back
+     * from it, everything is as before. */
+    clear_fixture();
+    upgrade_plan = accepted = preview_plan = nothing_recorded = 1;
+    next_previous = CMP_PS2 | CMP_HIDI;
+    box_plan_count = box_purges = 0;
+    start_choice = WT_REMOVE;
+    purge_tick = 1;
+    run("setup");
+    CHECK(start_seen.was == WW_OLDER && item_of(start_seen.item, start_seen.items, WH_DEVICE, WK_PS2));
+    CHECK(args.request.operation == SETUP_UNINSTALL && check_seen.task == WT_REMOVE && check_seen.can_back);
+    CHECK(args.request.purge && box_purges == 1 && code == EXIT_DONE && finish_seen.task == WT_REMOVE);
+    CHECK(!(window_pages & (1U << PAGE_DEVICES)));
+    purge_tick = 0;
+
+    clear_fixture();
+    upgrade_plan = accepted = preview_plan = nothing_recorded = 1;
+    next_previous = CMP_PS2 | CMP_HIDI;
+    start_choice = WT_REMOVE;
+    start_next = WT_CHANGE;
+    box_offers = box_ticks = 0;
+    box_clicks = 1;                     /* back from the question, then a tick */
+    run("setup");
+    CHECK(box_offers == 1 && args.request.operation == SETUP_INSTALL && !args.request.purge);
+    CHECK(check_seen.task == WT_CHANGE && finish_seen.task == WT_CHANGE);
+    box_clicks = 0;
+
+    /* Without the window the question about another driver is a box. */
+    clear_fixture();
+    ownership_prompt[0] = 0;
+    decision_questions = 0;
+    upgrade_plan = nothing_recorded = 0;
+    takeover_prompt = accepted = preview_plan = no_window = 1;
+    run("setup");
+    CHECK(!window_pages && decision_questions == 1 && strstr(ownership_prompt, "Do another pointer and keyboard work?"));
+    CHECK(code == EXIT_REFUSED);
+    takeover_prompt = no_window = 0;
+
+    /* A repair is the update to the same version. */
+    clear_fixture();
+    upgrade_plan = accepted = preview_plan = nothing_recorded = 1;
+    next_previous = CMP_HIDI;
+    start_choice = WT_REPAIR;
+    run("setup");
+    CHECK(args.request.operation == SETUP_UPGRADE && check_seen.task == WT_REPAIR && finish_seen.task == WT_REPAIR);
+    CHECK(!start_seen.no_repair && !(window_pages & (1U << PAGE_DEVICES)) && code == EXIT_DONE);
+
+    /* From the shortcut there is no first page and no way back. */
+    clear_fixture();
+    upgrade_plan = accepted = preview_plan = nothing_recorded = 1;
+    next_previous = CMP_HIDI;
+    run("setup /uninstall");
+    CHECK(!(window_pages & (1U << PAGE_START)) && check_seen.task == WT_REMOVE && !check_seen.can_back);
+    CHECK(finish_seen.task == WT_REMOVE && code == EXIT_DONE);
+    upgrade_plan = nothing_recorded = 0;
+
+    /* Nothing to change is read on its page; no last page follows. */
+    clear_fixture();
+    shell_summary = 0;
+    preview_plan = 1;
+    next_previous = CMP_PS2;
+    alone_until = 99;
+    start_choice = WT_CHANGE;
+    run("setup");
+    alone_until = 0;
+    CHECK(check_seen.nothing && code == EXIT_DONE && dialogs == 1);
+    CHECK(!(window_pages & (1U << PAGE_FINISH | 1U << PAGE_STOP)));
+
+    /* A second run makes the menu items that are missing, or says so. */
+    clear_fixture();
+    preview_plan = 1;
+    next_previous = CMP_PS2;
+    alone_until = 99;
+    start_choice = WT_CHANGE;
+    items_repaired = PORT_FAILURE;
+    item_repairs = 0;
+    run("setup");
+    alone_until = 0;
+    items_repaired = PORT_NO_CHANGE;
+    CHECK(item_repairs == 1 && code == EXIT_PENDING && strstr(output, "Not every menu item could be made."));
+    CHECK(finish_seen.outcome == WO_PART && finish_seen.items == 1 && finish_seen.item[0].thing == WH_PROGRAMS &&
+          finish_seen.item[0].cause == WC_PROGRAM_MANAGER);
+
+    /* A change that was cut while it was written: finished, or taken back. */
+    summary_phase = 2;
+    clear_fixture();
+    preview_plan = transaction_pending = shell_summary = accepted = 1;
+    run("setup");
+    CHECK(start_seen.was == WW_CUT_INSTALL && start_seen.task == WT_FINISH && !start_seen.no_undo);
+    CHECK(continued == 1 && !continue_undid && check_seen.task == WT_FINISH && finish_seen.task == WT_FINISH);
+    clear_fixture();
+    preview_plan = transaction_pending = shell_summary = accepted = 1;
+    start_choice = WT_UNDO;
+    run("setup");
+    CHECK(continued == 1 && continue_undid == 1 && check_seen.task == WT_UNDO);
+    CHECK(strstr(resumed, "Reverse the recorded transaction?") && finish_seen.task == WT_UNDO);
+    /* An undo that was chosen and is done, stopped, or left a menu item or a key. */
+    {
+        int i;
+        for (i = 1; i < 6; ++i) {
+            clear_fixture();
+            preview_plan = transaction_pending = shell_summary = accepted = 1;
+            start_choice = WT_UNDO;
+            undo_ends = i;
+            run("setup");
+            undo_ends = 0;
+            CHECK(continue_undid == 1 && finish_seen.task == WT_UNDO);
+            CHECK(finish_seen.outcome == (i == 1 ? WO_DONE : i > 3 ? WO_UNDONE : WO_UNDOING) &&
+                  !finish_seen.nothing_changed &&
+                  (i == 1 ? !finish_seen.more && finish_seen.advice == WV_NONE : finish_seen.more != NULL));
+        }
+    }
+    summary_phase = 0;
+    /* One that only waits for the restart is finished without a page. */
+    clear_fixture();
+    shell_summary = 0;
+    memset(&between, 0, sizeof(between));
+    between.on = between.open = preview_plan = 1;
+    between.selected = CMP_HIDI;
+    continued = 0;
+    run("setup");
+    CHECK(continued == 1 && !continue_undid && start_seen.was != WW_CUT_INSTALL);
+    memset(&between, 0, sizeof(between));
+
+    /* What stops Setup has its own page; "Try again" starts it once more. */
+    clear_fixture();
+    preview_plan = fact_concurrent = 1;
+    runs_again = 0;
+    stop_answer = WA_RETRY;
+    run("setup");
+    CHECK(stop_seen.code == WX_OTHER_SETUP && stop_seen.again && !stop_seen.changed && runs_again == 1 && code == EXIT_REFUSED);
+    CHECK(!(window_pages & (1U << PAGE_START | 1U << PAGE_CHECK)));
+    clear_fixture();
+    preview_plan = 1;
+    folder_answer = FOLDER_GONE;
+    run("setup");
+    CHECK(stop_seen.code == WX_FOLDER_GONE && !stop_seen.again && code == EXIT_REFUSED);
+    folder_answer = FOLDER_TAKEN;
+    return failures;
+}
+#endif
 
 static unsigned s5_entry_routes(void)
 {
@@ -2277,7 +2613,9 @@ int main(void)
     CHECK(strstr(output, takeover_warning) && code == EXIT_REFUSED && decision_questions == 2);
 #else
     run("setup");
-    CHECK(strstr(ownership_prompt, takeover_warning) && code == EXIT_REFUSED);
+    /* The window's page has the tick for it: no question follows. */
+    CHECK(check_seen.notes & WN_ASK_SPARE && !(check_seen.notes & WN_ASK_MAKER) && decision_questions == 1 &&
+          !ownership_prompt[0] && (window_pages & (1U << PAGE_WORK)));
 #endif
     clear_fixture();
     decision_questions = 0;
@@ -2290,8 +2628,8 @@ int main(void)
           !strstr(output, takeover_warning) && code == EXIT_REFUSED && decision_questions == 2);
 #else
     run("setup");
-    CHECK(strstr(ownership_prompt, "Allow the displayed ownership changes?") &&
-          !strstr(ownership_prompt, takeover_warning) && code == EXIT_REFUSED);
+    CHECK(check_seen.notes & WN_ASK_MAKER && !(check_seen.notes & WN_ASK_SPARE) && decision_questions == 1 &&
+          !ownership_prompt[0] && (window_pages & (1U << PAGE_WORK)));
 #endif
     takeover_prompt = accepted = 0;
 
@@ -2359,7 +2697,7 @@ int main(void)
     box_offers = box_ticks = box_plan_count = box_bad = 0;
     box_clicks = 2;
     run("setup");
-    CHECK(box_offers == 3 && box_ticks == 2 && !box_bad);
+    CHECK(box_offers == 2 && box_ticks == 2 && !box_bad);
     CHECK(serial_lists() && devices_changes() && devices_twins());
     /* The window names the switch only RDCHCMD.EXE takes. */
     clear_fixture();
@@ -2418,6 +2756,7 @@ int main(void)
     preview_plan = accepted = swap_blocked = 1;
     next_previous = CMP_PS2;
     decision_questions = 0;
+    start_choice = WT_CHANGE;
     run("setup");
     CHECK(code == setup_exit_code(EXIT_REFUSED) && !decision_questions);
     swap_blocked = accepted = 0;
@@ -2428,14 +2767,14 @@ int main(void)
     box_offers = box_ticks = box_plan_count = box_bad = 0;
     serial_clicks = 2;
     run("setup");
-    CHECK(box_offers == 3 && box_plan_count == 3 && !(box_plans[0] & CMP_SERIAL) &&
+    CHECK(box_offers == 2 && box_plan_count == 3 && !(box_plans[0] & CMP_SERIAL) &&
           (box_plans[1] & CMP_SERIAL) && box_plans[2] == box_plans[0] && !box_bad);
     clear_fixture();
     preview_plan = 1;
     box_offers = box_ticks = box_plan_count = box_bad = 0;
     serial_clicks = 1;
     run("setup");
-    CHECK(box_offers == 2 && !strcmp(args.request.serial, "COM1 auto") && args.serial == 1);
+    CHECK(box_offers == 1 && !strcmp(args.request.serial, "COM1 auto") && args.serial == 1);
     /* Another port keeps the baud rate and the long controller name of a
      * choice, which the request holds in its short form. */
     clear_fixture();
@@ -2443,7 +2782,7 @@ int main(void)
     box_offers = box_ticks = box_plan_count = box_bad = 0;
     port_picks = 1;
     run("setup /serial=COM1,115200,penmount6000");
-    CHECK(box_offers == 2 && !box_bad && !strcmp(args.request.serial, "COM2 115200 pm6000"));
+    CHECK(box_offers == 1 && !box_bad && !strcmp(args.request.serial, "COM2 115200 pm6000"));
     /* The switch presets it, and an uninstall has none. */
     clear_fixture();
     preview_plan = 1;
@@ -2457,7 +2796,7 @@ int main(void)
     box_offers = box_ticks = box_plan_count = box_bad = 0;
     box_clicks = 1;
     run("setup");
-    CHECK(box_offers == 2 && box_ticks == 1 && !box_bad && box_plans[1] == CMP_PS2);
+    CHECK(box_offers == 1 && box_ticks == 1 && !box_bad && box_plans[1] == CMP_PS2);
     /* A driver on a newer file than its settings is planned out, and the
      * user is told why. An uninstall is left as it is. */
     clear_fixture();
@@ -2906,6 +3245,7 @@ int main(void)
 
     {
         const char *line;
+        summary_phase = 2;
         clear_fixture();
         preview_plan = transaction_pending = shell_summary = accepted = 1;
         run(SETUP_CONSOLE ? "rdchcmd /nopause" : "setup");
@@ -2947,10 +3287,12 @@ int main(void)
     CHECK(strstr(SETUP_CONSOLE ? output : resumed, "Reverse the recorded transaction?"));
     summary_phase = 0;
     /* A continued change keeps its own choice of the I2C drivers. */
+    summary_phase = 2;
     clear_fixture();
     preview_plan = transaction_pending = shell_summary = accepted = 1;
     run(SETUP_CONSOLE ? "rdchcmd /noi2c /nopause" : "setup /noi2c");
-    CHECK(code == EXIT_REFUSED && shell_summary);
+    /* The window asks what is to become of the cut change instead. */
+    CHECK(code == (SETUP_CONSOLE ? EXIT_REFUSED : EXIT_DONE) && shell_summary);
     clear_fixture();
     preview_plan = transaction_pending = shell_summary = accepted = 1;
     run(SETUP_CONSOLE ? "rdchcmd /i2c /nopause" : "setup /i2c");
@@ -2958,8 +3300,40 @@ int main(void)
     clear_fixture();
     preview_plan = transaction_pending = shell_summary = accepted = shell_restart = 1;
     run(SETUP_CONSOLE ? "rdchcmd /nopause" : "setup");
+    summary_phase = 0;
     /* The restart finishes them: nothing reads like a failure. */
     CHECK(code == EXIT_RESTART && !strstr(SETUP_CONSOLE ? output : logged, "Not done"));
+#if !SETUP_CONSOLE
+    {
+        const struct wiz_item *n = item_of(finish_seen.item, finish_seen.items, WH_PROGRAMS, 0);
+        CHECK(finish_seen.outcome == WO_DONE && (!n || n->what != WI_NOT));
+        n = item_of(finish_seen.item, finish_seen.items, WH_DEVICE, WK_PS2);
+        CHECK(!n || n->what != WI_NOT);
+        /* One that failed beside them is still told. */
+        clear_fixture();
+        preview_plan = transaction_pending = shell_summary = accepted = 1;
+        shell_restart = summary_phase = 2;
+        run("setup");
+        summary_phase = 0;
+        n = item_of(finish_seen.item, finish_seen.items, WH_PROGRAMS, 0);
+        CHECK(code == EXIT_RESTART && n && n->what == WI_NOT && n->cause == WC_PROGRAM_MANAGER);
+#ifndef SETUP_INF_ENGINE
+        /* The restart alone does not finish it: the page says what is left, and to run Setup again. */
+        clear_fixture();
+        preview_plan = transaction_pending = shell_summary = accepted = shell_restart = later_unreachable = 1;
+        version_override = (1057UL << 16) | (51UL << 8) | 3;
+        summary_phase = 2;
+        run("setup");
+        later_unreachable = summary_phase = 0;
+        n = item_of(finish_seen.item, finish_seen.items, WH_DEVICE, WK_PS2);
+        CHECK(code == EXIT_RESTART && rerun_finishes && finish_seen.outcome == WO_PART &&
+              finish_seen.advice == WV_RESTART_RERUN && n && n->what == WI_NOT &&
+              n->cause == WC_NONE);
+        n = item_of(finish_seen.item, finish_seen.items, WH_PROGRAMS, 0);
+        CHECK(n && n->what == WI_NOT && n->cause == WC_PROGRAM_MANAGER);
+#endif
+    }
+#endif
     shell_summary = accepted = shell_restart = 0;
 
     clear_fixture();
@@ -3046,6 +3420,16 @@ int main(void)
         shell_retry = -1;
         finish_later(&waiting, &none);
         CHECK(shell_retry == 1);
+        /* An undo that is done took the program back: nothing is left to run. */
+        waiting.undone = 1;
+        finish_later(&waiting, &none);
+        CHECK(shell_retry == 0);
+        system_adapter.os = OS_NT31;
+        shell_finishers = 0;
+        finish_later(&waiting, &none);
+        CHECK(!shell_finishers);
+        system_adapter.os = OS_NT40;
+        waiting.undone = 0;
         none.request.operation = SETUP_UNINSTALL;
         finish_later(&waiting, &none);
         CHECK(shell_retry == 0);
@@ -3122,6 +3506,50 @@ int main(void)
         items_left = 0;
         entry_family = family;
     }
+#ifndef SETUP_INF_ENGINE
+    /* A folder to make: it is there before the plan that is applied, which
+     * the user is not asked about again. What someone else changed since the
+     * page still stops the run, and so does a plan that is another one. */
+    {
+        unsigned i;
+        for (i = 0; i < (SETUP_CONSOLE ? 7U : 6U); ++i) {
+            int differ = i == 2 || i == 4 || i == 5;
+            clear_fixture();
+            preview_plan = accepted = upgrade_plan = folder_chosen = 1;
+            next_previous = CMP_PS2 | CMP_HIDI;
+            upgrades = folder_made = check_pages = applied_over = 0;
+            lock_depth = folder_locked = applied_locked = 0;
+            theirs_after_page = i == 1;
+            steps_differ = i == 2 ? 1 : i == 4 ? 2 : i == 5 ? 3 : 0;
+            folder_fails = i == 3;
+            folder_default = i == 5;
+            /* The last one has nobody to ask. */
+            run(i == 6 ? "rdchcmd /upgrade /yes /nopause" :
+                SETUP_CONSOLE ? "rdchcmd /upgrade /nopause" : "setup /upgrade");
+            theirs_at = theirs_after_page = steps_differ = folder_fails = folder_chosen = 0;
+            /* A run that starts over makes it again, under the lock again. */
+            CHECK(folder_made == (differ ? 2U : 1U) && folder_locked == 1 && lock_depth == 0);
+            if (i == 3) {
+                CHECK(code == EXIT_FAILED && !upgrades);
+                continue;
+            }
+            CHECK(upgrades == 1 && code == EXIT_DONE && applied_over == (i == 1 ? 111U : differ ? 102U : 101U));
+            CHECK(SETUP_CONSOLE || check_pages == (i == 1 || differ ? 2U : 1U));
+            /* No other Setup can come between the folder and the change. */
+            CHECK(applied_locked == 2);
+        }
+        /* The name cannot be read back: the run ends and does not start over. */
+        clear_fixture();
+        preview_plan = accepted = upgrade_plan = folder_chosen = folder_unread = 1;
+        next_previous = CMP_PS2 | CMP_HIDI;
+        upgrades = folder_made = lock_depth = 0;
+        steps_differ = 1;
+        run(SETUP_CONSOLE ? "rdchcmd /upgrade /nopause" : "setup /upgrade");
+        steps_differ = folder_chosen = folder_unread = 0;
+        CHECK(code == EXIT_FAILED && !upgrades && folder_made == 1 && !lock_depth);
+        upgrade_plan = 0;
+    }
+#endif
     /* An empty file in the root may be anyone's. */
     clear_fixture();
     ntfs = 0;
@@ -3361,6 +3789,25 @@ int main(void)
                 }
             }
             between.blocked = 0;
+#if !SETUP_CONSOLE
+            /* Its last page tells of a removal, also the one at the logon of
+             * NT 4.0, and kept settings are not something left over. */
+            for (i = 0; i < 4; ++i) {
+                between.removal = between.open = 1;
+                between.kept = 1 + (i > 1);
+                clear_fixture();
+                preview_plan = accepted = 1;
+                version_override = i % 2 ? (1381UL << 16) | 4 : versions[2];
+                finish_tried = window_opened = 0;
+                run(i % 2 ? "setup /shellitems /nopause" : "setup");
+                CHECK(work_shown || i % 2);
+                CHECK(!between.open && continued == 1 && code == EXIT_DONE);
+                CHECK(finish_seen.task == WT_REMOVE && finish_seen.outcome == WO_DONE);
+                CHECK(i < 2 ? !finish_seen.items : finish_seen.items == 1 && finish_seen.item[0].what == WI_LEFT &&
+                      finish_seen.item[0].thing == WH_PROGRAMS && finish_seen.item[0].cause == WC_ACCESS);
+            }
+            between.kept = 0;
+#endif
             /* An upgrade is not an installation: it does not go on. */
             between.removal = between.open = 1;
             clear_fixture();
@@ -3389,6 +3836,9 @@ int main(void)
     }
 
     failures += s5_entry_routes();
+#if !SETUP_CONSOLE
+    failures += window_tasks();
+#endif
     {
         static const struct {
             DWORD reported;

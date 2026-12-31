@@ -129,8 +129,8 @@ controller driver it needs.
    the same folder instead of SETUP.EXE.
    A serial touch screen moves no pointer until it is calibrated. After the
    restart choose "Calibrate touch screen" in the RDC WinHID group (on
-   Windows NT, log on as an administrator; the keyboard is enough), or File,
-   Calibrate in RDC WinHID Settings (on Windows NT 3.1 and 3.5,
+   Windows NT, log on as an administrator; the keyboard is enough), or the
+   Calibrate page of the screen in RDC WinHID Settings (on Windows NT 3.1 and 3.5,
    RDCHCFN.EXE /calibrate). Follow the prompts: touch and move on the screen
    when asked, then touch the marks.
 
@@ -150,8 +150,8 @@ controller driver it needs.
    group in the Start menu (in Program Manager on Windows NT 3.x). 64-bit
    Windows has no Control Panel entry for it, so use the group. See
    SETTINGS.TXT for settings and when changes take effect. To calibrate
-   a screen, use "Calibrate touch screen" in the RDC WinHID group, or File,
-   Calibrate in that program. On Windows NT, Setup adds that item for every
+   a screen, use "Calibrate touch screen" in the RDC WinHID group, or the
+   screen's Calibrate page in that program. On Windows NT, Setup adds that item for every
    I2C input device it installs, also a touch pad. On Windows NT 3.1
    and 3.5, run the installed RDCHCFN.EXE with /calibrate. On Windows 7
    in native touch mode, use Tablet PC Settings. On some laptops,
@@ -177,9 +177,9 @@ controller driver it needs.
    For a serial touch screen it keeps the settings you changed and a
    calibration made before that Setup.
 
-   On Windows NT 3.1, 3.5 and 3.51, if Setup says "Restart Windows, then run
-   Setup again to finish." after a removal, the restart alone does not
-   finish it: run Setup once more after restarting.
+   On Windows NT 3.1, 3.5 and 3.51, if Setup says "Restart Windows and run
+   Setup again. It does only what is left." after a removal, the restart
+   alone does not finish it: run Setup once more after restarting.
 
 5. If SETUP.EXE is missing, extract a complete copy of the package.
    To remove an existing installation, you can also use its installed
